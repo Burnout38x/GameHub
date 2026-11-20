@@ -1,17 +1,22 @@
 'use client';
-import type { LiveType } from '@/lib/live/types';
+import ModeSelect from '@/components/duet/ModeSelect';
+import { lengths, type DuetMode } from '@/lib/duet/types';
+import { tripLengths } from '@/lib/postcards/types';
+import { isUntimedPairGame, type LiveType } from '@/lib/live/types';
 import { MIXED, SECTIONS } from '@/lib/bowl/types';
 import { MIXED_TOPIC, TOPICS } from '@/lib/dilemma/types';
 
 /** Room-creation choices for the live games: section, topic, mode, length and pace. */
-export interface LiveOptions { section: string; topic: string; mode: 'classic' | 'spotlight'; rounds: string; seconds: string; difficulty: 'easy' | 'mixed' | 'hard' }
+export interface LiveOptions { duetMode?: DuetMode; section: string; topic: string; mode: 'classic' | 'spotlight'; rounds: string; seconds: string; difficulty: 'easy' | 'mixed' | 'hard' }
 
 const ROUNDS: Record<LiveType, { label: string; options: string[]; fallback: string }> = {
+  postcard: { label: 'Stops per trip', options: tripLengths.map(String), fallback: '4' },
+  duet: { label: 'Cards per game', options: lengths.map(String), fallback: '10' },
   bowl: { label: 'Questions', options: ['8', '12', '16', '20', '30'], fallback: '12' },
   dilemma: { label: 'Situations', options: ['6', '10', '15', '20'], fallback: '10' },
   whot: { label: 'Match length', options: ['1', '3', '5'], fallback: '3' },
 };
-const SECONDS: Record<LiveType, { label: string; options: string[]; fallback: string }> = {
+const SECONDS: Record<Exclude<LiveType, 'duet' | 'postcard'>, { label: string; options: string[]; fallback: string }> = {
   bowl: { label: 'Time per question', options: ['10', '15', '20', '30'], fallback: '20' },
   dilemma: { label: 'Time to choose', options: ['30', '45', '60', '90'], fallback: '45' },
   whot: { label: 'Time per turn', options: ['20', '30', '45'], fallback: '30' },
@@ -22,6 +27,8 @@ export const defaultLiveOptions = (): LiveOptions => ({ section: 'mixed', topic:
 /** What the create-room request sends for a live game. */
 export function liveRequest(type: LiveType, options: LiveOptions) {
   const rounds = ROUNDS[type].options.includes(options.rounds) ? options.rounds : ROUNDS[type].fallback;
+  if (type === 'postcard') return { totalRounds: Number(rounds), answerSeconds: null, mode: 'classic', difficulty: 'mixed', setup: {} };
+  if (type === 'duet') return { totalRounds: Number(rounds), answerSeconds: null, mode: 'classic', difficulty: 'mixed', setup: { mode: options.duetMode ?? 'sync' } };
   const seconds = SECONDS[type].options.includes(options.seconds) ? options.seconds : SECONDS[type].fallback;
   return {
     totalRounds: Number(rounds),
@@ -33,6 +40,8 @@ export function liveRequest(type: LiveType, options: LiveOptions) {
 }
 
 export const LIVE_PLAYER_NOTE: Record<LiveType, string> = {
+  postcard: 'Exactly two players. Take turns leading a mystery date, add a line each, then stamp your shared postcard.',
+  duet: 'Exactly two players. Both picks stay private until the reveal. Take as long as you like.',
   bowl: 'Play solo or with up to 9 friends. Everyone answers on their own phone; the fastest right answers win.',
   dilemma: 'For 2–10 players. Everyone picks secretly, then the room argues about the reveal.',
   whot: 'For 2–4 players. Your cards stay on your phone; the table is shared.',
@@ -44,6 +53,7 @@ export default function LiveRoomOptions({ type, value, onChange }: { type: LiveT
   return (
     <>
       <p className="mt-2 text-xs text-indigo-200">{LIVE_PLAYER_NOTE[type]}</p>
+      {type === 'duet' && <ModeSelect value={value.duetMode ?? 'sync'} change={duetMode => set({ duetMode })} />}
       {type === 'bowl' && <>
         <label className="field-label" htmlFor="section">Section</label>
         <select id="section" className="input" value={value.section} onChange={event => set({ section: event.target.value })}>
@@ -74,11 +84,11 @@ export default function LiveRoomOptions({ type, value, onChange }: { type: LiveT
       <select id="rounds" className="input" value={String(request.totalRounds)} onChange={event => set({ rounds: event.target.value })}>
         {ROUNDS[type].options.map(option => <option key={option} value={option}>{type === 'whot' ? (option === '1' ? 'Single hand' : `Best of ${option} hands`) : option}</option>)}
       </select>
-      <label className="field-label" htmlFor="timer">{SECONDS[type].label}</label>
+      {!isUntimedPairGame(type) && <><label className="field-label" htmlFor="timer">{SECONDS[type].label}</label>
       <select id="timer" className="input" value={String(request.answerSeconds)} onChange={event => set({ seconds: event.target.value })}>
         {SECONDS[type].options.map(option => <option key={option} value={option}>⏱ {option} seconds</option>)}
       </select>
-      <p className="mt-2 text-xs text-white/50">{type === 'whot' ? 'Run out of time and you go to market automatically.' : 'The server keeps time for everyone.'}</p>
+      <p className="mt-2 text-xs text-white/50">{type === 'whot' ? 'Run out of time and you go to market automatically.' : 'The server keeps time for everyone.'}</p></>}
     </>
   );
 }

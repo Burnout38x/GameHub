@@ -2,7 +2,9 @@ import './dom-environment';
 import React, { act } from 'react';
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { render, cleanup, type RenderResult } from '@testing-library/react';
+import { render, cleanup, fireEvent, type RenderResult } from '@testing-library/react';
+import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import EndScreen from '../src/components/room/EndScreen';
 import QuizPlay from '../src/components/room/QuizPlay';
 import ChainPlay from '../src/components/room/ChainPlay';
 import MemoryPlay from '../src/components/room/MemoryPlay';
@@ -68,4 +70,24 @@ test('Chain final review pauses entry and exposes acceptance without a repeated 
   assert.ok(Array.from(view.container.querySelectorAll('input')).every(i=>i.disabled));
   assert.ok(!(view.container.textContent ?? '').includes('Challenge “'));
   act(()=>view.unmount());
+});
+
+test('rematches carry the selected trivia section or dilemma topic into the next room', async t => {
+  const pushes: string[] = [];
+  const bodies: { setup?: unknown }[] = [];
+  const router = { push: (url: string) => pushes.push(url) } as unknown as AppRouterInstance;
+  t.mock.method(globalThis, 'fetch', async (_url: RequestInfo | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Response.json({ code: 'NEW123' });
+  });
+  for (const [type, setup] of [['bowl', { section: 'science' }], ['dilemma', { topic: 'money' }]] as const) {
+    const props = bundle(type);
+    props.room = { ...props.room, host_id: 'a', winner_ids: [], status: 'finished', round_state: { view: { kind: type, ...setup } } };
+    const view = render(<AppRouterContext.Provider value={router}><EndScreen {...props} /></AppRouterContext.Provider>);
+    assert.ok(view.getByRole('heading', { name: 'No winner this game' }));
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: /Rematch/ })); });
+    assert.deepEqual(bodies.at(-1)?.setup, setup);
+    assert.equal(pushes.at(-1), '/room/NEW123');
+    view.unmount();
+  }
 });

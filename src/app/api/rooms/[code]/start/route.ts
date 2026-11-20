@@ -8,6 +8,7 @@ import { randomInt } from 'node:crypto';
 import { buildRuleRound } from '@/lib/server/rule-round';
 import { createOnlineSiege } from '@/lib/fortress/online';
 import { battleAiLevel } from '@/lib/fortress/rooms';
+import { isUntimedPairGame } from '@/lib/live/types';
 import { engineFor } from '@/lib/live/registry';
 
 /** POST /api/rooms/[code]/start — host starts the game. */
@@ -40,9 +41,20 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   if (live) {
     if (players.length < live.minPlayers || players.length > live.maxPlayers)
       return jsonError(live.minPlayers === live.maxPlayers ? `This game needs exactly ${live.minPlayers} players` : `This game needs ${live.minPlayers}–${live.maxPlayers} players`, 409);
+    let setup = room.round_state?.setup;
+    if (isUntimedPairGame(game.type)) {
+      // Read only deck history for these same two people, including games in a fresh room.
+      const { data: previous, error } = await admin.from('rooms')
+        .select('seen:round_state->seen, first:room_players!inner(profile_id), second:room_players!inner(profile_id)')
+        .eq('game_id', game.id).eq('status', 'finished').eq('round_state->>ended', 'true')
+        .eq('first.profile_id', players[0].profile_id).eq('second.profile_id', players[1].profile_id)
+        .order('created_at', { ascending: false }).order('id').limit(1).maybeSingle();
+      if (error) return jsonError('Could not deal your cards. Please try again.', 503);
+      setup = { mode: setup?.mode, seen: previous?.seen ?? [] };
+    }
     const created = live.create({
       players: players.map(p => ({ id: p.profile_id, name: p.display_name })),
-      setup: live.parseSetup(room.round_state?.setup),
+      setup: live.parseSetup(setup),
       difficulty: room.difficulty, mode: room.mode, rounds: room.total_rounds, seconds: room.answer_seconds,
       seed: randomInt(1, 2147483647), now: Date.now(),
     });
@@ -96,9 +108,10 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     const max = game.config?.max ?? 100;
     const secret = Math.floor(Math.random() * (max - min + 1)) + min;
     update.round_state = { min, max, guesses: [], guessRound: 0 };
-    await admin
+    const { error: secretError } = await admin
       .from('room_secrets')
       .upsert({ room_id: room.id, secret: { value: secret } });
+    if (secretError) return jsonError('Could not prepare the round. Please try again.', 500);
   } else if (game.type === 'code') {
     // Code length comes from the difficulty choice: easy=4, mixed=5, hard=6 digits.
     const length = room.difficulty === 'easy' ? 4 : room.difficulty === 'hard' ? 6 : 5;
@@ -111,12 +124,14 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
       turnCount: 0,
       maxTurns: game.config?.maxTurns ?? 18,
     };
-    await admin.from('room_secrets').upsert({ room_id: room.id, secret: { code: digits } });
+    const { error: secretError } = await admin.from('room_secrets').upsert({ room_id: room.id, secret: { code: digits } });
+    if (secretError) return jsonError('Could not prepare the round. Please try again.', 500);
   } else if (game.type === 'rule') {
     const { ruleId, state, usedRuleIds } = buildRuleRound([]);
     update.total_rounds = Math.min(room.total_rounds, 5);
     update.round_state = { ...state, ruleRound: 0 };
-    await admin.from('room_secrets').upsert({ room_id: room.id, secret: { ruleId, usedRuleIds } });
+    const { error: secretError } = await admin.from('room_secrets').upsert({ room_id: room.id, secret: { ruleId, usedRuleIds } });
+    if (secretError) return jsonError('Could not prepare the round. Please try again.', 500);
   } else if (game.type === 'chain') {
     const starters: string[] = game.config?.starters ?? ['ocean', 'music', 'fire', 'dream', 'travel'];
     if (!starters.length) return jsonError('Word Chain needs a starter word', 409);

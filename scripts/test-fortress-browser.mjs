@@ -156,9 +156,13 @@ async function soloResult() {
 async function createRoom(host, slug, setup) {
   await host.page.goto(`${app}/rooms/new?game=${slug}`);
   await host.page.getByRole('button', { name: 'Create room →' }).waitFor();
-  await setup?.(host.page);
+  if (setup) {
+    await host.page.getByText('Game settings', { exact: true }).click();
+    await setup(host.page);
+  }
   await host.page.getByRole('button', { name: 'Create room →' }).click();
   await host.page.waitForURL('**/room/*');
+  await host.page.getByText('Game rules and settings', { exact: true }).click();
   return host.page.url().split('/room/')[1];
 }
 async function join(guest, code) {
@@ -270,9 +274,9 @@ async function truthOrDare(host, guest) {
 async function libraryChecks() {
   const { ctx, page } = await context({ width: 390, height: 844 });
   await page.goto(app + '/games?q=fortress');
-  await page.getByRole('link', { name: 'Enter the war room →' }).waitFor();
+  await page.getByRole('link', { name: 'Solo battle' }).waitFor();
   await page.getByRole('link', { name: 'Create Fortress Feud room' }).waitFor();
-  await page.getByText('1 game to explore across all play modes.').waitFor();
+  await page.getByText('1 game', { exact: true }).waitFor();
   await page.goto(app + '/games?q=after%20dark');
   const status = await page.getByRole('status').first().textContent();
   assert.ok(!/After Dark \(18\+\)/.test(await page.locator('main').innerText()), 'the retired After Dark game is hidden');

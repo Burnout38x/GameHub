@@ -3,7 +3,7 @@ import { useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { DILEMMAS } from '@/lib/dilemma/bank';
 import { MIXED_TOPIC, TOPICS, topicById, type Dilemma, type TopicChoice } from '@/lib/dilemma/types';
-import { shuffle } from '@/lib/game-utils';
+import { sampleQuestions } from '@/lib/local-games/logic';
 import PlayersEditor from '@/components/local/PlayersEditor';
 import { useSfx } from './sfx';
 import { LETTERS, MuteButton, Podium, TILE_COLORS } from './parts';
@@ -16,7 +16,7 @@ interface Game { players: string[]; cards: Dilemma[]; index: number; phase: Phas
 
 function deal(topic: TopicChoice, count: number): Dilemma[] {
   const pool = topic === 'mixed' ? DILEMMAS : DILEMMAS.filter(card => card.topic === topic);
-  return shuffle(pool).slice(0, count);
+  return sampleQuestions(pool, count);
 }
 
 export default function DilemmaLocal() {
@@ -31,9 +31,9 @@ export default function DilemmaLocal() {
     const players = names.map((name, index) => name.trim() || `Player ${index + 1}`);
     if (new Set(players.map(name => name.toLowerCase())).size !== players.length) { setError('Give everyone a different name.'); return; }
     const cards = deal(topic, Math.min(players.length * Number(turns), 40));
-    const rounds = Math.floor(cards.length / players.length) * players.length;
+
     setError('');
-    setGame({ players, cards: cards.slice(0, rounds), index: 0, phase: 'card', pick: null, right: [], scores: players.map(() => 0) });
+    setGame({ players, cards, index: 0, phase: 'card', pick: null, right: [], scores: players.map(() => 0) });
   };
 
   if (!game) {
@@ -66,10 +66,11 @@ export default function DilemmaLocal() {
 
   if (game.index >= game.cards.length) {
     const rows = game.players.map((name, index) => ({ id: String(index), name, points: game.scores[index] })).sort((a, b) => b.points - a.points);
+    const leaders = rows.filter(row => row.points === rows[0].points);
     return (
       <section className="mx-auto flex w-full max-w-xl flex-col gap-4" aria-label="Final scores">
         <Podium rows={rows} unit="reads" />
-        <p className="text-center text-sm text-white/70">Best mind-reader: <b>{rows[0].name}</b>.</p>
+        <p className="text-center text-sm text-white/70">{leaders.length === 1 ? 'Best mind-reader' : 'Tied for first'} · <b>{leaders.map(row => row.name).join(', ')}</b></p>
         <button type="button" className="btn" onClick={start}>Play again</button>
         <button type="button" className="btn-secondary" onClick={() => setGame(null)}>Change players or topic</button>
       </section>
@@ -95,11 +96,11 @@ export default function DilemmaLocal() {
         <h2 className={`${s.prompt} mt-2`}>{card.scenario}</h2>
       </div>
 
-      {game.phase === 'card' && <>
+      {(game.phase === 'card' || game.phase === 'guess') && <>
         <ol className={s.answers}>{card.options.map((option, index) => (
           <li key={index} className={s.answer} style={{ ['--tile' as string]: TILE_COLORS[index] } as CSSProperties}><span className={s.letter} aria-hidden="true">{LETTERS[index]}</span><span className={s.answerText}>{option}</span></li>
         ))}</ol>
-        <button type="button" className="btn" onClick={() => { play('flip'); set({ phase: 'secret' }); }}>📱 Hand the phone to {seatName}</button>
+        {game.phase === 'card' && <button type="button" className="btn" onClick={() => { play('flip'); set({ phase: 'secret' }); }}>📱 Hand the phone to {seatName}</button>}
       </>}
 
       {game.phase === 'secret' && <>
@@ -131,7 +132,7 @@ export default function DilemmaLocal() {
           <div className="flex flex-wrap gap-2">
             {guessers.map(({ name, index }) => {
               const on = game.right.includes(index);
-              return <button key={index} type="button" className={on ? 'btn !w-auto !px-4' : 'btn-secondary !w-auto !px-4'} aria-pressed={on}
+              return <button key={index} type="button" className={on ? 'btn !w-auto !px-4 !transition-none' : 'btn-secondary !w-auto !px-4 !transition-none'} aria-pressed={on}
                 onClick={() => set({ right: on ? game.right.filter(id => id !== index) : [...game.right, index] })}>{on ? '✓ ' : ''}{name}</button>;
             })}
           </div>

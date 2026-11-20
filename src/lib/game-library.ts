@@ -5,7 +5,9 @@ export const GAME_CATEGORIES = [
   { id: 'conversation', label: 'Conversation' },
   { id: 'couples', label: 'Couples & connection' },
   { id: 'party', label: 'Party challenges' },
-  { id: 'strategy', label: 'Build & strategy' },
+  { id: 'board', label: 'Board games' },
+  { id: 'cards', label: 'Card games' },
+  { id: 'strategy', label: 'Action & strategy' },
   { id: 'memory', label: 'Memory' },
 ] as const;
 export type GameCategory = typeof GAME_CATEGORIES[number]['id'];
@@ -17,12 +19,12 @@ export type LibraryFilters = { search: string; category: GameCategory | 'all'; a
 // Categories describe play, rather than the engine used to run a game.
 // Family picks are a narrow set of puzzles; conversation banks are not age-rated.
 const taxonomy: Record<string, { category: GameCategory; audiences: GameAudience[] }> = {
-  'pocket-paradise': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
-  'market-day': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
+  'pocket-paradise': { category: 'board', audiences: ['family', 'groups', 'couples'] },
+  'market-day': { category: 'board', audiences: ['family', 'groups', 'couples'] },
   'fortress-feud': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
   'brain-bowl': { category: 'trivia', audiences: ['groups', 'couples', 'family'] },
   'what-would-you-do': { category: 'conversation', audiences: ['groups', 'couples'] },
-  whot: { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
+  whot: { category: 'cards', audiences: ['family', 'groups', 'couples'] },
   'doctor-dash': { category: 'trivia', audiences: ['groups', 'couples'] },
   'riddle-rush': { category: 'words', audiences: ['groups', 'couples'] },
   'emoji-movie': { category: 'trivia', audiences: ['groups', 'couples'] },
@@ -38,13 +40,15 @@ const taxonomy: Record<string, { category: GameCategory; audiences: GameAudience
   'mystery-card': { category: 'words', audiences: ['groups', 'couples', 'family'] },
   'reverse-definition': { category: 'words', audiences: ['groups', 'couples', 'family'] },
   'mental-math-duel': { category: 'logic', audiences: ['couples', 'family'] },
+  'postcards-for-two': { category: 'couples', audiences: ['couples'] },
+  'which-of-us': { category: 'couples', audiences: ['couples'] },
   'know-your-partner': { category: 'couples', audiences: ['couples'] },
   'who-remembers': { category: 'couples', audiences: ['couples'] },
   'code-crackers': { category: 'logic', audiences: ['groups', 'couples', 'family'] },
   'rule-discoverer': { category: 'logic', audiences: ['groups', 'couples', 'family'] },
   'word-chain': { category: 'words', audiences: ['groups', 'couples'] },
 };
-const engineCategories: Record<string, GameCategory> = { bowl: 'trivia', dilemma: 'conversation', whot: 'strategy', quiz: 'trivia', prompt: 'conversation', memory: 'memory', predict: 'couples', code: 'logic', rule: 'logic', chain: 'words', guess: 'logic' };
+const engineCategories: Record<string, GameCategory> = { bowl: 'trivia', dilemma: 'conversation', whot: 'cards', battle: 'strategy', market: 'board', quiz: 'trivia', prompt: 'conversation', memory: 'memory', predict: 'couples', code: 'logic', rule: 'logic', chain: 'words', guess: 'logic' };
 export function gameCategory(game: LibraryGame): GameCategory | undefined {
   return taxonomy[game.slug]?.category ?? engineCategories[game.type ?? ''];
 }

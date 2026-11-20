@@ -1,14 +1,14 @@
 'use client';
 import Link from 'next/link';
 import LiveLobbyInfo from '@/components/live/LiveLobbyInfo';
-import { isLiveType } from '@/lib/live/types';
+import { isLiveType, isUntimedPairGame } from '@/lib/live/types';
 import { useState } from 'react';
 import type { RoomBundle } from './RoomClient';
 import { callRoomApi } from '@/lib/room-api';
 import LeaveButton from './LeaveButton';
 import RoomFriendsInvite from '@/components/social/RoomFriendsInvite';
 import { TRUTH_OR_DARE_VIBES } from '@/lib/truth-or-dare';
-import { roomCapacity } from '@/lib/game-utils';
+import { minimumRoomPlayers, roomCapacity } from '@/lib/game-utils';
 import { BATTLE_DIFFICULTY_LABELS } from '@/lib/fortress/rooms';
 
 export default function Lobby(props: RoomBundle & { code: string; inRoom: boolean }) {
@@ -19,11 +19,11 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
   const [copyMessage, setCopyMessage] = useState('');
   const isPredict = game.type === 'predict';
   const isBattle = game.type === 'battle';
-  const exactlyTwo = isPredict || isBattle;
   const live = isLiveType(game.type) ? game.type : null;
-  const needsPartner = isPredict || game.type === 'market' || game.type === 'rule' || game.type === 'chain' || game.type === 'dilemma' || game.type === 'whot';
-  const canStart = exactlyTwo ? players.length === 2 : players.length >= (needsPartner ? 2 : 1);
+  const minimum = minimumRoomPlayers(game.type);
+  const needsPartner = minimum > 1;
   const capacity = roomCapacity(game.type);
+  const canStart = players.length >= minimum && players.length <= capacity;
   const countLabel = game.type === 'memory' ? 'pairs'
     : game.type === 'code' ? 'codes'
     : game.type === 'rule' ? 'rules'
@@ -57,9 +57,21 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
   return (
     <div className="mx-auto mt-6 flex w-full max-w-xl flex-col gap-4">
       <section className="glass p-5 text-center sm:p-7" aria-labelledby="lobby-title">
-        <p className="text-xs font-bold uppercase tracking-widest text-indigo-200">Game night starts here</p>
+        <p className="text-xs font-bold uppercase tracking-widest text-indigo-200">Room lobby</p>
         <h1 id="lobby-title" className="mt-3 text-3xl font-black tracking-tight">{game.emoji} {game.name}</h1>
         <p className="mt-2 text-sm text-white/65">{game.description}</p>
+        <h2 className="mt-6 text-sm font-bold text-white/70">Invite with your room code</h2>
+        <button
+          type="button"
+          className="mx-auto mt-3 block max-w-full select-text rounded-2xl border border-white/[0.14] bg-black/[0.25] px-4 py-4 font-mono text-3xl font-black tracking-[0.15em] text-indigo-200 sm:px-8 sm:text-4xl sm:tracking-[0.3em]"
+          onClick={copyCode}
+          aria-label={`Copy room code ${code}`}
+        >
+          {code}
+        </button>
+        <p className="mt-2 text-sm text-white/65">Tap to copy. Your guests can enter it on Join a Room.</p>
+        <p role="status" className="mt-2 text-sm text-indigo-200">{copyMessage}</p>
+        <details className="category-menu mt-4 text-left"><summary>Game rules and settings</summary>
         {game.type === 'market' && <div className="glass-sm mt-4 p-4 text-left">
           <h2 className="font-bold">Your goal: finish with the most prosperity</h2>
           <p className="mt-2 text-sm text-white/70">Buy businesses, build district sets and fulfill shared contracts before your rivals. Trade to complete a set or secure supplies. Everyone gets ten turns; equal final scores share the win.</p>
@@ -80,27 +92,16 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
           {['quiz', 'code'].includes(game.type) && <span className="pill">{game.type === 'code' ? `Code length: ${room.difficulty === 'easy' ? 4 : room.difficulty === 'hard' ? 6 : 5} digits` : `${room.difficulty} difficulty`}</span>}
           {['quiz', 'chain'].includes(game.type) && <span className="pill">{room.answer_seconds ? `${room.answer_seconds}s timer` : 'No timer'}</span>}
         </div>}
-        <h2 className="mt-6 text-sm font-bold text-white/70">Invite with your room code</h2>
-        <button
-          type="button"
-          className="mx-auto mt-3 block max-w-full select-text rounded-2xl border border-white/[0.14] bg-black/[0.25] px-4 py-4 font-mono text-3xl font-black tracking-[0.15em] text-indigo-200 sm:px-8 sm:text-4xl sm:tracking-[0.3em]"
-          onClick={copyCode}
-          aria-label={`Copy room code ${code}`}
-        >
-          {code}
-        </button>
-        <p className="mt-2 text-sm text-white/65">Tap to copy. Your guests can enter it on Join a Room.</p>
-        <p role="status" className="mt-2 text-sm text-indigo-200">{copyMessage}</p>
+        </details>
       </section>
 
-      {inRoom && <RoomFriendsInvite code={code} />}
       <section className="glass p-5 sm:p-6" aria-labelledby="players-title" aria-busy={busy}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="players-title" className="text-lg font-black">Players <span className="text-white/60">{players.length}/{capacity}</span></h2>
-          <span className="pill">Waiting room</span>
+
         </div>
         <p className="mt-1 text-sm text-white/65">
-          {isBattle ? (room.mode === 'coop' ? 'Exactly two players, side by side against the Machine.' : 'Exactly two players. May the best fortress win.') : isPredict ? 'Exactly two players. You’ll take turns answering and predicting.' : game.type === 'whot' ? 'Two to four players around the table.' : needsPartner ? 'At least two players are needed to start.' : 'Invite your group or start a solo game.'}
+          {isBattle ? (room.mode === 'coop' ? 'Exactly two players, side by side against the Machine.' : 'Exactly two players. May the best fortress win.') : isPredict ? 'Exactly two players. You’ll take turns answering and predicting.' : isUntimedPairGame(game.type) ? 'Exactly two players. Invite your partner to join.' : game.type === 'whot' ? 'Two to four players around the table.' : needsPartner ? 'At least two players are needed to start.' : 'Invite your group or start a solo game.'}
         </p>
         {players.length === 0 && <p role="status" className="mt-4 text-sm text-white/65">No players have joined yet.</p>}
         <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -131,6 +132,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
           {inRoom && <LeaveButton code={code} status={room.status} isHost={isHost} />}
         </div>
       </section>
+      {inRoom && <RoomFriendsInvite code={code} />}
     </div>
   );
 }

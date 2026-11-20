@@ -51,7 +51,7 @@ test('library filters show accurate per-mode counts, preserve launch links, and 
   assert.equal(view.getAllByRole('searchbox').length, 1);
   assert.equal(view.queryByRole('combobox'), null);
   fireEvent.change(view.getByLabelText('Find a game'), { target: { value: 'logic' } });
-  assert.match(view.getByRole('status').textContent ?? '', /4 games/);
+  assert.match(view.getByRole('status').textContent ?? '', /3 games/);
   assert.ok(view.getByRole('button', { name: 'Online rooms 1' }));
   assert.ok(view.getByRole('button', { name: 'Pass & play 3' }));
   fireEvent.click(view.getByRole('button', { name: 'Pass & play 3' }));
@@ -61,7 +61,7 @@ test('library filters show accurate per-mode counts, preserve launch links, and 
   assert.ok(view.getByRole('heading', { name: 'No games found' }));
   fireEvent.click(view.getByRole('button', { name: 'Show all games' }));
   assert.equal((view.getByLabelText('Find a game') as HTMLInputElement).value, '');
-  assert.equal(view.getByRole('button', { name: 'All ways to play 13' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(view.getByRole('button', { name: 'All ways to play 12' }).getAttribute('aria-pressed'), 'true');
   assert.equal(view.getByRole('link', { name: 'Create Mental Math room' }).getAttribute('href'), '/rooms/new?game=mental-math-duel');
 });
 
@@ -79,8 +79,9 @@ test('navigation search initializes both catalogs and can be cleared without los
 test('category buttons keep All games and combine with search and play mode', t => {
   const view = render(<GameLibrary online={online} local={LOCAL_GAMES} />);
   t.after(cleanup);
+  fireEvent.click(view.getByText('Categories · All games'));
   const categoryButtons = view.getByRole('group', { name: 'Game categories' });
-  assert.equal(categoryButtons.querySelectorAll('button').length, 9);
+  assert.equal(categoryButtons.querySelectorAll('button').length, 11);
   fireEvent.click(view.getByRole('button', { name: /Couples & connection/ }));
   assert.ok(view.getByRole('link', { name: 'Create Know Your Partner room' }));
   assert.equal(view.queryByRole('link', { name: 'Create Mental Math room' }), null);
@@ -103,7 +104,8 @@ test('new strategy games retain distinct solo and online launch flows', () => {
     { id: 'm', slug: 'market-day', name: 'Market Day', description: 'Trade and grow stalls.', emoji: '🏘️', type: 'market' },
   ];
   const view = render(<GameLibrary online={games} local={[]} />);
-  fireEvent.click(view.getByRole('button', { name: /Build & strategy/ }));
+  fireEvent.click(view.getByText('Categories · All games'));
+  fireEvent.click(view.getByRole('button', { name: /Board games/ }));
   assert.equal(view.getByRole('link', { name: 'Build your paradise →' }).getAttribute('href'), '/play/pocket-paradise');
   assert.equal(view.getByRole('link', { name: 'Create Market Day room' }).getAttribute('href'), '/rooms/new?game=market-day');
   assert.ok(view.getByText('2–4 players'));

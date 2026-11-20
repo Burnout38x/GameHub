@@ -69,6 +69,8 @@ export class Stage {
   private rain: { x: number; y: number; speed: number }[] = [];
   private birds: Bird[] = [];
   private resize: ResizeObserver;
+  private intersection: IntersectionObserver;
+  private visible = true;
   private destroyed = false;
   aim: AimGuide | null = null;
   drag: DragLine | null = null;
@@ -91,13 +93,25 @@ export class Stage {
     this.resize = new ResizeObserver(() => this.measure());
     this.resize.observe(canvas);
     this.measure();
-    this.frame = requestAnimationFrame(this.tick);
+    this.intersection = new IntersectionObserver(([entry]) => {
+      this.visible = entry.isIntersecting;
+      this.scheduleFrame();
+    });
+    this.intersection.observe(canvas);
+    this.scheduleFrame();
+  }
+
+  private scheduleFrame(): void {
+    if (this.destroyed || this.frame) return;
+    if (this.visible || this.playback) this.frame = requestAnimationFrame(this.tick);
+    else this.last = 0;
   }
 
   destroy(): void {
     this.destroyed = true;
     cancelAnimationFrame(this.frame);
     this.resize.disconnect();
+    this.intersection.disconnect();
     this.playback?.resolve();
   }
 
@@ -130,6 +144,7 @@ export class Stage {
         replay, after, side, clock: 0, applied: 0, event: 0, shots: new Map(), moved: new Set(), hold: 0, focus: null,
         path: this.paths[side], primary: null, resolve: () => { this.playback = null; resolve(); },
       };
+      this.scheduleFrame();
     });
   }
 
@@ -368,6 +383,8 @@ export class Stage {
 
   private tick = (now: number): void => {
     if (this.destroyed) return;
+    this.frame = 0;
+    if (!this.visible && !this.playback) { this.last = 0; return; }
     const real = Math.min(MAX_DT, this.last ? (now - this.last) / 1000 : 0);
     this.last = now;
     this.slowmo = Math.max(0, this.slowmo - real);
@@ -393,8 +410,8 @@ export class Stage {
     this.updateWeather(real);
     this.effects.update(dt, this.ground);
     this.updateCamera(real);
-    this.draw(alpha);
-    this.frame = requestAnimationFrame(this.tick);
+    if (this.visible) this.draw(alpha);
+    this.scheduleFrame();
   };
 
   /** The arm sweeps up over the top from behind, follows through, then drops back to reload. */

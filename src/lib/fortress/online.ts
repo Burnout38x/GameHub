@@ -70,6 +70,7 @@ export function submitDesign(siege: OnlineSiege, userId: string, input: unknown,
   const seat = seatOf(siege, userId);
   if (seat < 0) return { error: 'You are not in this battle.' };
   if (siege.stage !== 'build') return { error: 'The battle has already begun.' };
+  if (now >= siege.deadline) return { error: 'Build time has ended.' };
   // Shape-check the untrusted design first; only then is it safe to price it.
   const design = parseDesign(input, Infinity);
   if (!design) return { error: 'That fortress design is not valid.' };
@@ -112,6 +113,7 @@ export function playerOrder(siege: OnlineSiege, userId: string, input: unknown, 
   if (siege.stage !== 'battle' || !siege.match) return { error: 'Build your fortress first.' };
   if (siege.match.result) return { error: 'The battle is over.' };
   if (activePlayerIndex(siege.match) !== seatPlayer(siege, seat)) return { error: 'Wait for your turn.' };
+  if (now >= siege.deadline) return { error: 'Time is up for this turn.' };
   const order = parseOrder(input);
   if (!order) return { error: 'That order is not recognised.' };
   const outcome = applyAction(siege.match, order);

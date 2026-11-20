@@ -26,25 +26,21 @@ export async function loadRoomContext(code: string): Promise<RoomContext | NextR
   if (!user) return jsonError('Not logged in', 401);
 
   const admin = createAdminClient();
-  const { data: room } = await admin
-    .from('rooms')
-    .select('*')
+  const { data, error } = await admin.from('rooms')
+    .select('*, games(*), room_players(*)')
     .eq('code', code.toUpperCase())
-    .single();
-  if (!room) return jsonError('Room not found', 404);
-
-  const [{ data: game }, { data: players }] = await Promise.all([
-    admin.from('games').select('*').eq('id', room.game_id).single(),
-    admin.from('room_players').select('*').eq('room_id', room.id).order('joined_at'),
-  ]);
-  if (!game) return jsonError('Game not found', 404);
-
-  const list = (players ?? []) as RoomPlayer[];
+    .order('joined_at', { referencedTable: 'room_players' })
+    .maybeSingle();
+  if (error) return jsonError('Could not load the room. Please retry.', 503);
+  if (!data) return jsonError('Room not found', 404);
+  const { games, room_players, ...room } = data;
+  if (!games) return jsonError('Game not found', 404);
+  const list = room_players as RoomPlayer[];
   return {
     admin,
     userId: user.id,
     room: room as Room,
-    game: game as Game,
+    game: games as Game,
     players: list,
     me: list.find((p) => p.profile_id === user.id),
   };

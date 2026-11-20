@@ -27,6 +27,8 @@ export interface DilemmaState extends LiveBase {
   standings: DilemmaStanding[];
   /** Hot Seat: chosen when the round starts and kept even if someone leaves. */
   seat: string | null;
+  /** Original order survives departures during a round or its reveal. */
+  seatOrder?: string[];
 }
 
 const topics: readonly string[] = ['mixed', ...TOPIC_IDS];
@@ -35,8 +37,16 @@ const validOption = (value: unknown): value is number => typeof value === 'numbe
 
 /** Hot Seat rotates through the players; Read the Room has no seat. */
 export const seatOf = (state: DilemmaState): string | null => (state.mode === 'hotseat' ? state.seat : null);
-const seatFor = (state: DilemmaState, index: number): string | null =>
-  state.mode === 'hotseat' && state.players.length ? state.players[index % state.players.length].id : null;
+function nextSeat(state: DilemmaState): string | null {
+  if (state.mode !== 'hotseat') return null;
+  const order = state.seatOrder ?? state.players.map(player => player.id);
+  const current = order.indexOf(state.seat ?? '');
+  for (let offset = 1; offset <= order.length; offset++) {
+    const id = order[(current + offset) % order.length];
+    if (state.players.some(player => player.id === id)) return id;
+  }
+  return null;
+}
 
 /** A mixed deck deals topics in turn so one theme never dominates. */
 export function dealCards(topic: TopicChoice, count: number, random: () => number): Dilemma[] {
@@ -89,12 +99,12 @@ function reveal(state: DilemmaState, now: number): DilemmaState {
 
 function nextRound(state: DilemmaState, now: number): DilemmaState {
   if (state.index + 1 >= state.cards.length) return { ...state, ended: true };
-  return { ...state, index: state.index + 1, seat: seatFor(state, state.index + 1), phase: 'choose', deadline: now + state.seconds * 1000, picks: {}, ready: [], gained: {} };
+  return { ...state, index: state.index + 1, seat: nextSeat(state), phase: 'choose', deadline: now + state.seconds * 1000, picks: {}, ready: [], gained: {} };
 }
 
 function pick(state: DilemmaState, userId: string, action: Record<string, unknown>, now: number): LiveUpdate<DilemmaState> {
   if (state.phase !== 'choose') return { error: 'This round is already revealed.' };
-  if (now > state.deadline) return { error: 'Time is up for this round.' };
+  if (now >= state.deadline) return { error: 'Time is up for this round.' };
   const seat = seatOf(state);
   const needsChoice = state.mode === 'room' || userId === seat;
   const needsGuess = state.mode === 'room' || userId !== seat;
@@ -195,7 +205,7 @@ export const dilemmaEngine: LiveEngine<DilemmaState, DilemmaSetup> = {
     delete picks[userId];
     const seatLeft = seatOf(state) === userId;
     let next: DilemmaState = {
-      ...state, picks,
+      ...state, picks, seatOrder: state.seatOrder ?? state.players.map(player => player.id),
       players: state.players.filter(player => player.id !== userId),
       standings: state.standings.filter(standing => standing.id !== userId),
       ready: state.ready.filter(id => id !== userId),

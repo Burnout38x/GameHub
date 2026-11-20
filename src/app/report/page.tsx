@@ -1,10 +1,9 @@
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { getPageUser } from '@/lib/supabase/server';
 import ReportForm from './report-form';
 export const dynamic = 'force-dynamic';
 export default async function ReportPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getPageUser();
   if (!user) redirect('/login');
   return <div className="mx-auto w-full max-w-2xl"><div className="glass p-6 sm:p-8">
     <span className="pill">Help improve game night</span>

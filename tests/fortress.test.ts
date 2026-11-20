@@ -166,6 +166,7 @@ test('online duel: build, take turns, refuse out-of-turn shots, settle the resul
   assert.deepEqual(visible.built, [true, true]);
   assert.ok(parseOnlineSiege(JSON.parse(JSON.stringify(siege))));
   assert.equal(forfeitSiege(siege, HOST), null, 'walking out before both sides fire records nothing');
+  assert.ok('error' in playerOrder(siege, GUEST, { type: 'fire', angle: 45, power: 0.7, ammo: 'stone' }, siege.deadline), 'expired turns do not accept shots');
   const timedOut = advanceSiege(siege, siege.deadline + 1);
   assert.ok(!('error' in timedOut) && timedOut.changed, 'an idle player is skipped');
   assert.equal(forfeitSiege(timedOut.siege, GUEST), null, 'a skipped turn is not a shot');
@@ -224,6 +225,7 @@ test('online co-op: one shared fortress and the server fires for the Machine', (
 
 test('build time running out starts the battle with the standard keep', () => {
   const siege = createOnlineSiege('duel', 3, [HOST, GUEST], 9, 0);
+  assert.ok('error' in submitDesign(siege, HOST, DEFAULT_DESIGN, siege.deadline), 'late builds close before the timeout poll');
   const update = advanceSiege(siege, siege.deadline + 1);
   assert.ok(!('error' in update));
   assert.equal(update.siege.stage, 'battle');

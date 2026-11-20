@@ -13,7 +13,6 @@ export default function PasswordInput({ className = 'input', ...props }: Props) 
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? 'Hide password' : 'Show password'}
         className="absolute inset-y-0 right-0 flex items-center px-3 text-white/50 hover:text-white/90"
-        tabIndex={-1}
       >
         {visible ? (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

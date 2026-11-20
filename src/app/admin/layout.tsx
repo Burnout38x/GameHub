@@ -1,14 +1,14 @@
 import AdminNav from '@/components/admin/AdminNav';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { getPageClient, getPageUser } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient();
+  const supabase = await getPageClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await getPageUser();
   if (!user) redirect('/login?next=/admin');
 
   const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single();

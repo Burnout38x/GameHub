@@ -22,7 +22,7 @@ export default function EndScreen({ room, game, players, userId, controlsOnly = 
     ? 'Solo round complete 🎉'
     : winners.length > 1
       ? "It's a tie! 🤝"
-      : `${winners[0]?.display_name ?? 'Someone'} wins ${game.emoji}`;
+      : winners[0] ? `${winners[0].display_name} wins ${game.emoji}` : 'No winner this game';
 
   async function rematch() {
     setBusy(true);
@@ -38,6 +38,9 @@ export default function EndScreen({ room, game, players, userId, controlsOnly = 
           mode: room.mode,
           isPublic: room.is_public,
           answerSeconds: room.answer_seconds,
+          setup: game.type === 'duet' ? { mode: room.round_state.view?.mode }
+            : game.type === 'bowl' ? { section: room.round_state.view?.section }
+            : game.type === 'dilemma' ? { topic: room.round_state.view?.topic } : undefined,
           rematchOf: room.id,
         }),
       });
@@ -57,7 +60,7 @@ export default function EndScreen({ room, game, players, userId, controlsOnly = 
         <div aria-hidden="true" className="grid h-24 w-24 place-items-center rounded-[2rem] border border-white/15 text-5xl shadow-lg" style={{ background: 'linear-gradient(135deg, var(--surface), var(--surface-end))', boxShadow: 'inset 0 0 0 5px var(--surface), 0 10px 28px #00000015' }}>{solo ? '⭐' : winners.length > 1 ? '🤝' : '🏆'}</div>
         <div className="pill">{game.emoji} {game.name} · Complete</div>
         <h1 className="min-w-0 max-w-full text-3xl font-black sm:text-4xl leading-tight tracking-tight [overflow-wrap:anywhere]">{title}</h1>
-        {!solo && (
+        {!solo && (coopBattle || winners.length > 0) && (
           <p className="max-w-sm text-sm text-white/70">{coopBattle ? (iWon ? 'Teamwork makes the dream work 🤝' : 'Regroup and storm it again!') : iWon ? 'You took the crown 👑' : 'Better luck next round!'}</p>
         )}
         <section className="w-full min-w-0" aria-labelledby="final-scores-title">

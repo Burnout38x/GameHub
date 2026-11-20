@@ -116,7 +116,8 @@ test('the 50/50 removes two wrong answers once per match', () => {
   assert.ok(!cut.includes(correctOf(state)));
   assert.ok('error' in bowlEngine.act(state, 'ada', { type: 'answer', question: 0, choice: cut[0] }, at + 10));
   assert.equal((bowlEngine.view(state, 'bayo', at) as BowlView).cut.length, 0, 'only for the player who used it');
-  state = ok(bowlEngine.advance(ok(bowlEngine.advance(state, state.deadline + 1)), Infinity));
+  state = ok(bowlEngine.advance(state, state.deadline));
+    state = ok(bowlEngine.advance(state, state.deadline));
   assert.ok('error' in bowlEngine.act(state, 'ada', { type: 'lifeline', question: 1 }, state.startedAt + 10));
 });
 
@@ -318,7 +319,8 @@ test('Brain Bowl leaderboard points are one per right answer, like the other qui
   let state = bowl('science', 5);
   for (let round = 0; round < 5; round++) {
     state = ok(bowlEngine.act(state, 'ada', { type: 'answer', question: round, choice: correctOf(state) }, state.startedAt + 100));
-    state = ok(bowlEngine.advance(ok(bowlEngine.advance(state, state.deadline + 1)), Infinity));
+    state = ok(bowlEngine.advance(state, state.deadline));
+    state = ok(bowlEngine.advance(state, state.deadline));
   }
   assert.deepEqual(bowlEngine.settle(state)!.scores, { ada: 5, bayo: 0 });
   assert.ok(bowlEngine.progressed(state));
@@ -334,6 +336,8 @@ test('Hot Seat keeps the same seat when someone else leaves mid-round', () => {
   assert.equal(state.seat, 'bayo', 'the seat did not move');
   state = ok(dilemmaEngine.act(state, 'chi', { type: 'pick', round: 1, guess: 2 }, T0));
   assert.equal(state.phase, 'reveal', 'the round finishes instead of stalling');
+  state = ok(dilemmaEngine.advance(state, state.deadline));
+  assert.equal(state.seat, 'chi', 'the next remaining player gets the seat');
 });
 
 test('a Whot leaver between hands keeps the result pointing at the right seats', () => {
@@ -347,4 +351,15 @@ test('a Whot leaver between hands keeps the result pointing at the right seats',
   const before = state.deal.step;
   state = ok(whotEngine.advance(state, Infinity));
   assert.ok(state.deal.step > before, 'move numbers never repeat across hands');
+  assert.equal(state.deal.seats[state.first].id, 'bayo', 'the player after the previous starter opens the next hand');
+});
+
+test('live games close input when their timer reaches zero', () => {
+  const quiz = bowl();
+  assert.ok('error' in bowlEngine.act(quiz, 'ada', { type: 'answer', question: 0, choice: 0 }, quiz.deadline));
+  assert.ok('error' in bowlEngine.act(quiz, 'ada', { type: 'lifeline', question: 0 }, quiz.deadline));
+  const room = dilemma('classic');
+  assert.ok('error' in dilemmaEngine.act(room, 'ada', { type: 'pick', round: 0, choice: 0, guess: 0 }, room.deadline));
+  const table = whotEngine.create({ players: P, setup: {}, difficulty: 'mixed', mode: 'classic', rounds: 1, seconds: 30, seed: 2, now: T0 }) as WhotState;
+  assert.ok('error' in whotEngine.act(table, table.deal.seats[table.deal.turn].id, { type: 'draw', step: table.deal.step }, table.deadline));
 });

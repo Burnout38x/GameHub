@@ -1,15 +1,15 @@
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { getPageClient, getPageUser } from '@/lib/supabase/server';
 import Link from 'next/link';
 import ProgressTracker from './ProgressTracker';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ProfilePage() {
-  const supabase = await createClient();
+  const supabase = await getPageClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await getPageUser();
   if (!user) redirect('/login');
 
   const [{ data: profile }, { data: earned }, { data: all }, { data: history }] = await Promise.all([

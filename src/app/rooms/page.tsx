@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { getPageUser } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { roomCapacity } from '@/lib/game-utils';
 
@@ -41,7 +41,7 @@ function RoomCard({ room, userId }: { room: BrowserRoom; userId: string }) {
         <div className="text-lg font-black">{room.games?.name ?? 'Game'}</div>
         <p className="mt-1 text-sm text-white/65">
           Hosted by <span className="font-bold">{host?.display_name ?? '…'}</span> ·{' '}
-          {room.difficulty} · {room.total_rounds} rounds
+          {room.is_public ? 'Public room' : 'Private room'}
         </p>
       </div>
       <div className="mt-auto flex items-center justify-between pt-2">
@@ -106,10 +106,9 @@ async function loadRoomBrowser(userId: string) {
 }
 
 export default async function RoomsPage() {
-  const supabase = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await getPageUser();
   if (!user) redirect('/login?next=/rooms');
 
   const { data, error, membershipError } = await loadRoomBrowser(user.id);

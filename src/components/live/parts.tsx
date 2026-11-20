@@ -29,7 +29,7 @@ export function Standings({ rows, me, title = 'Standings' }: { rows: BoardRow[];
       <ol className={s.board}>
         {rows.map((row, index) => (
           <li key={row.id} className={`${s.row} ${row.id === me ? s.rowMe : ''}`} style={{ animationDelay: `${index * 60}ms` }}>
-            <span className={s.rank}>{index + 1}</span>
+            <span className={s.rank}>{rows.findIndex(entry => entry.points === row.points) + 1}</span>
             <span className={s.name}>{row.name}{row.id === me ? ' (you)' : ''}{row.note ? <span className="ml-2 text-xs font-bold text-white/60">{row.note}</span> : null}</span>
             {row.gain ? <span className={s.gain}>+{row.gain}</span> : null}
             <span className={s.pts}>{row.points.toLocaleString()}</span>
@@ -41,6 +41,9 @@ export function Standings({ rows, me, title = 'Standings' }: { rows: BoardRow[];
 }
 
 export function Podium({ rows, unit }: { rows: BoardRow[]; unit: string }) {
+  if (rows.length > 3 || new Set(rows.map(row => row.points)).size < rows.length) {
+    return <div className={s.card}><Standings rows={rows} me="" title="Final standings" /></div>;
+  }
   const [first, second, third] = rows;
   const step = (row: BoardRow | undefined, place: 1 | 2 | 3) => (
     <div className={s.step}>

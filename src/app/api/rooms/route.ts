@@ -3,6 +3,9 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { generateRoomCode, spotlightEligible } from '@/lib/game-utils';
 import { jsonError } from '@/lib/server/room-actions';
+import { tripLength } from '@/lib/postcards/types';
+import { gameLength } from '@/lib/duet/types';
+import { isUntimedPairGame } from '@/lib/live/types';
 import { engineFor } from '@/lib/live/registry';
 
 /** POST /api/rooms — create a room and add the host as first player. */
@@ -66,8 +69,8 @@ export async function POST(req: NextRequest) {
         difficulty,
         mode: roomMode,
         is_public: !!isPublic,
-        answer_seconds: timer,
-        total_rounds: game.type === 'market' ? 10 : isBattle ? 1 : rounds,
+        answer_seconds: isUntimedPairGame(game.type) ? null : timer,
+        total_rounds: game.type === 'postcard' ? tripLength(rounds) : game.type === 'duet' ? gameLength(rounds) : game.type === 'market' ? 10 : isBattle ? 1 : rounds,
         // Live games keep their lobby choices (section, topic) until the host starts.
         ...(live ? { round_state: { setup: live.parseSetup(setup) } } : {}),
       })

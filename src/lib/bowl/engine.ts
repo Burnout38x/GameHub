@@ -75,7 +75,7 @@ const bump = (state: BowlState): BowlState => ({ ...state, version: state.versio
 function answer(state: BowlState, userId: string, choice: unknown, now: number): LiveUpdate<BowlState> {
   if (state.phase !== 'question') return { error: 'This question is closed.' };
   if (now < state.startedAt) return { error: 'The question has not started yet.' };
-  if (now > state.deadline) return { error: 'Time is up for this question.' };
+  if (now >= state.deadline) return { error: 'Time is up for this question.' };
   if (state.entries[userId]) return { error: 'You already locked in an answer.' };
   if (typeof choice !== 'number' || !Number.isInteger(choice) || choice < 0 || choice > 3) return { error: 'Pick one of the four answers.' };
   if (state.cut[userId]?.includes(choice)) return { error: 'Your 50/50 removed that answer.' };
@@ -90,7 +90,7 @@ function answer(state: BowlState, userId: string, choice: unknown, now: number):
 }
 
 function lifeline(state: BowlState, userId: string, now: number): LiveUpdate<BowlState> {
-  if (state.phase !== 'question' || now < state.startedAt || now > state.deadline) return { error: 'Use your 50/50 while a question is live.' };
+  if (state.phase !== 'question' || now < state.startedAt || now >= state.deadline) return { error: 'Use your 50/50 while a question is live.' };
   if (state.lifelines.includes(userId)) return { error: 'You already used your 50/50 this match.' };
   if (state.entries[userId]) return { error: 'You already answered this one.' };
   const slot = state.questions[state.index];

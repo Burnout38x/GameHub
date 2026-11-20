@@ -95,9 +95,13 @@ export function useLiveRoom<V extends LiveViewBase>(code: string, initial: V, on
 
   // A smooth clock for countdowns, and a nudge when a timed phase is due.
   useEffect(() => {
-    const id = setInterval(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const tick = () => {
+      if (stopped) return;
       const serverNow = Date.now() + offsetRef.current;
-      setNow(serverNow);
+      const visible = document.visibilityState === 'visible';
+      if (visible) setNow(serverNow);
       const current = viewRef.current;
       const key = `${current.version}:${current.deadline}`;
       if (!current.ended && serverNow > current.deadline + ADVANCE_GRACE_MS && advancedRef.current !== key) {
@@ -106,9 +110,20 @@ export function useLiveRoom<V extends LiveViewBase>(code: string, initial: V, on
         const retry = () => { setTimeout(() => { if (advancedRef.current === key) advancedRef.current = ''; }, RETRY_MS); };
         void post({ action: 'advance' }).then(result => { if (!result.ok) retry(); }, retry);
       }
-    }, TICK_MS);
-    return () => clearInterval(id);
-  }, [post]);
+      // Keep the deadline nudge working even when every player backgrounds the tab.
+      // Only the foreground countdown needs intermediate ticks.
+      const remaining = current.deadline + ADVANCE_GRACE_MS - serverNow;
+      timer = setTimeout(tick, visible ? TICK_MS : remaining > 0 ? Math.min(remaining + 1, 30_000) : 1000);
+    };
+    const visibility = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === 'visible') refresh();
+      tick();
+    };
+    timer = setTimeout(tick, TICK_MS);
+    document.addEventListener('visibilitychange', visibility);
+    return () => { stopped = true; clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
+  }, [post, refresh]);
 
   return { view, now, busy, error, send, refresh, offset };
 }

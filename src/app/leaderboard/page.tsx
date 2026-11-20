@@ -1,11 +1,11 @@
-import { createClient } from '@/lib/supabase/server';
+import { getPageClient, getPageUser } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
 export default async function LeaderboardPage() {
-  const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
+  const supabase = await getPageClient();
+  const { data: { user }, error } = await getPageUser();
   if (error || !user) redirect('/login?next=/leaderboard');
   const { data: players } = await supabase
     .from('profiles')

@@ -1,5 +1,10 @@
 export const LOCAL_GAMES = [
   {
+    slug: 'which-of-us', emoji: '💌', name: 'Which of Us?',
+    description: 'Who’s the romantic one? Pick a name in secret, compare answers or predict your partner’s pick.',
+    meta: 'Exactly 2 players · 72 cards · one phone',
+  },
+  {
     slug: 'brain-bowl',
     emoji: '🏆',
     name: 'Brain Bowl: Buzzer Duel',

@@ -1,0 +1,30 @@
+.paper { width: 100%; margin: 0 auto; max-width: 39rem; overflow: hidden; border: 1px solid #a8afa4; border-radius: 1.05rem; color: #1d3437; background: #fcf4df; box-shadow: 0 .5rem 2rem #09232c25; overflow-wrap: anywhere; }
+.top { display: flex; justify-content: space-between; gap: 1rem; align-items: center; background: #124b51; color: #fff4d6; padding: .85rem clamp(1.15rem,4vw,2rem); font-size: .85rem; font-weight: 750; }
+.body { border-top: .35rem solid transparent; border-image: repeating-linear-gradient(115deg,#b35038 0 12px,#faf0d3 12px 24px,#236469 24px 36px,#faf0d3 36px 48px) 6; display: grid; gap: 1rem; padding: clamp(1.1rem,4vw,2.2rem); }
+.body h1 { color: #184346; font: 650 clamp(2.1rem,6.5vw,3.6rem)/1.04 Georgia,serif; letter-spacing: -.045em; }
+.body p { line-height: 1.55; }
+.label,.tickets small { color: #83442e; font-size: .82rem; font-weight: 750; }
+.tickets { display: grid; gap: .75rem; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.tickets button { text-align: left; display: grid; align-content: start; gap: .65rem; padding: 1rem; background: #fffaf0; color: #284c4f; border: 1px dashed #8b7454; border-radius: .45rem; cursor: pointer; }
+.tickets button:disabled { cursor: default; }
+.tickets button:not(:disabled):hover { background: #f9e9c3; }
+.tickets strong { font: 650 1.2rem/1.2 Georgia,serif; }
+.tickets span { justify-self: end; }
+.question { border-left: 3px solid #a24b30; padding: .55rem .8rem; font-weight: 650; }
+.entries { display: grid; gap: .7rem; }
+.entries:empty { display: none; }
+.entries dt { color: #4f6764; font-size: .82rem; font-weight: 750; }
+.entries dd { margin-top: .2rem; white-space: pre-line; }
+.form { display: grid; gap: .7rem; }
+.form label { display: grid; gap: .45rem; font-weight: 700; }
+.form textarea { width: 100%; min-height: 5rem; padding: .7rem; font: inherit; font-weight: 450; color: #193f42; background: #fffdf6; border: 1px solid #7c8d80; border-radius: .5rem; resize: vertical; }
+.primary,.pass,.paper summary { min-height: 44px; cursor: pointer; }
+.primary { padding: .7rem 1rem; border-radius: .5rem; color: white; background: #164f54; font-weight: 750; }
+.primary:disabled { opacity: .64; cursor: default; }
+.pass { color: #67462f; justify-self: start; padding: .5rem .2rem; text-decoration: underline; }
+.album details,.previous { border-top: 1px solid #bac2b2; }
+.paper summary { padding-block: .75rem; color: #19484a; font-weight: 750; }
+.album .entries,.album .question { margin: .45rem 0 .9rem; }
+.cover { width: 100%; height: clamp(7rem,23vw,12rem); object-fit: cover; }
+.paper :focus-visible { outline: 3px solid #a14727; outline-offset: 3px; }
+@media(max-width: 375px) { .tickets { grid-template-columns: 1fr; } }

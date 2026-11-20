@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/client';
+import AccountSpread from '@/components/AccountSpread';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -13,23 +13,29 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setBusy(true);
     setError('');
-    const { error } = await createClient().auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    if (error) {
-      setError(/rate limit/i.test(error.message)
-        ? 'Too many reset emails sent recently — the email service needs to cool down. Please try again in about an hour.'
-        : error.message);
+    try {
+      const { createClient } = await import('@/lib/supabase/client');
+      const { error } = await createClient().auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) {
+        setError(/rate limit/i.test(error.message)
+          ? 'Too many reset emails sent recently — the email service needs to cool down. Please try again in about an hour.'
+          : error.message);
+        setBusy(false);
+        return;
+      }
+      setSent(true);
       setBusy(false);
-      return;
+    } catch {
+      setError('Connection interrupted. Please try again.');
+      setBusy(false);
     }
-    setSent(true);
-    setBusy(false);
   }
 
   return (
-    <div className="mx-auto mt-10 w-full max-w-md">
-      <form onSubmit={submit} className="glass p-7">
+    <AccountSpread>
+      <form onSubmit={submit} className="account-form">
         <h1 className="text-3xl font-black tracking-tight">Forgot password</h1>
         {sent ? (
           <p className="mt-4 text-sm text-emerald-300">
@@ -44,7 +50,7 @@ export default function ForgotPasswordPage() {
             <label className="field-label" htmlFor="email">Email</label>
             <input id="email" type="email" required className="input" value={email}
               onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-            {error && <p className="mt-3 text-sm font-bold text-red-300">{error}</p>}
+            {error && <p role="alert" className="account-error">{error}</p>}
             <button className="btn mt-6" disabled={busy}>
               {busy ? 'Sending…' : 'Send reset link'}
             </button>
@@ -55,6 +61,6 @@ export default function ForgotPasswordPage() {
           <Link href="/login" className="font-bold text-indigo-300">Back to log in</Link>
         </p>
       </form>
-    </div>
+    </AccountSpread>
   );
 }

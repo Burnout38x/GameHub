@@ -45,6 +45,7 @@ export default function BowlBuzzer() {
       const data = await response.json();
       if (!response.ok || !Array.isArray(data.deck) || !data.deck.length) throw new Error('No questions');
       setDeck(data.deck);
+      setClock(Date.now());
       setScores([0, 0]);
       setRound({ index: 0, stage: 'open', holder: null, tried: [], endsAt: Date.now() + OPEN_MS, result: null });
       play('reveal');
@@ -66,15 +67,15 @@ export default function BowlBuzzer() {
   useEffect(() => { roundRef.current = round; }, [round]);
   const buzz = useCallback((player: number) => {
     const current = roundRef.current;
-    if (!current || current.stage !== 'open') return;
+    if (!current || !deck || current.index >= deck.length || current.stage !== 'open' || Date.now() >= current.endsAt) return;
     const next: Round = { ...current, stage: 'answer', holder: player, endsAt: Date.now() + ANSWER_MS };
     roundRef.current = next;
     play('lock');
     setRound(next);
-  }, [play]);
+  }, [deck, play]);
 
   const choose = (option: number) => {
-    if (!round || !card || round.holder === null || (round.stage !== 'answer' && round.stage !== 'steal')) return;
+    if (!round || Date.now() >= round.endsAt || !card || round.holder === null || (round.stage !== 'answer' && round.stage !== 'steal')) return;
     const player = round.holder;
     if (option === card.answer) { setRound(finish(round, player, round.stage === 'answer' ? BUZZ_RIGHT : STEAL_RIGHT)); return; }
     setScores(previous => previous.map((score, index) => (index === player ? score + WRONG : score)));

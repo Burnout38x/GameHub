@@ -19,7 +19,7 @@ for(let i=0;i<4;i++){
 }
 const [host,partner,third,fourth]=people;
 async function request(person,path,body){
- const res=await fetch(app+path,{method:body===undefined?'GET':'POST',headers:{cookie:person.cookie(),'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const res=await fetch(app+path,{method:body===undefined?'GET':'POST',headers:{origin:app,cookie:person.cookie(),'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const data=await res.json();return {status:res.status,data};
 }
 async function ok(person,path,body){const result=await request(person,path,body);assert.equal(result.status,200,`${path}: ${JSON.stringify(result.data)}`);return result.data;}
@@ -28,7 +28,8 @@ const roundActions=new Set(['answer','guess','memory','crack','predict','rule','
 const act=async(person,code,action,body={})=>ok(person,`/api/rooms/${code}/${action}`,roundActions.has(action)?{fromRound:(await snap(person,code)).room.current_round,...body}:body);
 const current=(bundle)=>people.find((p)=>p.id===bundle.room.turn_player_id);
 const secret=async(code)=>{const b=await snap(host,code);const {data,error}=await admin.from('room_secrets').select('secret').eq('room_id',b.room.id).single();if(error)throw error;return data.secret;};
-const {data:games,error}=await admin.from('games').select('*').order('sort_order');if(error)throw error;
+// Specialized live, siege, market and solo games have separate gameplay suites.
+const {data:games,error}=await admin.from('games').select('*').eq('is_active',true).in('type',['quiz','prompt','memory','guess','predict','code','rule','chain']).order('sort_order');if(error)throw error;
 const rooms=[];
 async function create(game,count=2,rounds=1){
  const {code}=await ok(host,'/api/rooms',{gameId:game.id,totalRounds:rounds,difficulty:'easy'});rooms.push(code);
@@ -60,7 +61,11 @@ for(const game of games){
     const invalid=await request(host,`/api/rooms/${code}/answer`,{answer:'fabricated',fromRound:round});assert.equal(invalid.status,400);
     await Promise.all([host,partner].map(pers=>act(pers,code,'answer',{answer:p.content.answer})));
    }else if(game.type==='prompt'){
-    const turnBased=['truth-or-dare','two-minute-challenge'].includes(game.slug);
+    const turnBased=['truth-or-dare','truth-or-dare-after-dark','two-minute-challenge'].includes(game.slug);
+    if (game.config.pickTruthOrDare) {
+      await act(current(b),code,'pick',{kind:'truth',fromRound:round});
+      b=await snap(host,code);
+    }
     if(game.config.timerSeconds){
      await act(current(b),code,'timer',{action:'start',fromRound:round});
      assert.equal(typeof (await snap(partner,code)).room.round_state.challengeDeadline,'string');
@@ -92,7 +97,7 @@ for(const game of games){
   await act(current(b),code,'chain',{word:'water'});b=await snap(host,code);assert.equal(b.room.round_state.finalReview,true);await act(current(b),code,'chain',{accept:true});
  }
  const end=await snap(host,code);assert.equal(end.room.status,'finished',game.slug);assert.ok(end.room.winner_ids.length>0);
- const expected = game.type==='quiz' || ['never-have-i-ever','would-you-rather'].includes(game.slug) ? [1,1] : game.type==='predict' ? (game.config.freeText ? [2,2] : [1,1]) : game.type==='memory' ? [0,end.room.total_rounds] : game.type==='guess'||game.type==='code' ? [0,10] : game.type==='rule' ? [0,5] : game.type==='chain' ? [0,0,1] : [0,1];
+ const expected = (game.config.pickTruthOrDare || game.slug==='two-minute-challenge') ? Array(2).fill(end.room.total_rounds/2) : game.type==='quiz' || ['never-have-i-ever','would-you-rather'].includes(game.slug) ? [1,1] : game.type==='predict' ? (game.config.freeText ? [2,2] : [1,1]) : game.type==='memory' ? [0,end.room.total_rounds] : game.type==='guess'||game.type==='code' ? [0,10] : game.type==='rule' ? [0,5] : game.type==='chain' ? [0,0,1] : [0,1];
  assert.deepEqual(end.players.map(p=>p.score).sort((a,b)=>a-b),expected,`${game.slug} scores`);
  const {count}=await admin.from('match_history').select('id',{head:true,count:'exact'}).eq('room_id',end.room.id);assert.equal(count,end.players.length);
  console.log(`PASS ${game.slug}: create/join/start/play/score/finish/history`);
@@ -147,4 +152,31 @@ const beforeStale=await snap(host,staleCode);assert.equal(beforeStale.room.curre
 const stale=await request(host,`/api/rooms/${staleCode}/answer`,{answer:beforeStale.prompt.content.options[0],fromRound:oldRound});assert.equal(stale.status,409);
 const afterStale=await snap(host,staleCode);assert.deepEqual(afterStale.answers,[]);assert.deepEqual(afterStale.players,beforeStale.players);
 console.log('PASS a delayed prior-round answer cannot answer or score the next round');
-console.log(`Route integration complete: ${games.length} games and 9 additional lifecycle/concurrency flows passed`);
+// Conditional reads must still enforce access and return the individual player's view.
+const roomUrl = app + '/api/rooms/' + staleCode;
+function readWithTag(person, tag) {
+  const headers = { cookie: person.cookie() };
+  if (tag) headers['If-None-Match'] = tag;
+  return fetch(roomUrl, { headers });
+}
+const initial = await readWithTag(host);
+assert.equal(initial.status, 200);
+const initialTag = initial.headers.get('etag');
+assert.ok(initialTag);
+const unchanged = await readWithTag(host, initialTag);
+assert.equal(unchanged.status, 304);
+assert.equal(await unchanged.text(), '');
+const choice = afterStale.prompt.content.options[0];
+await act(host, staleCode, 'answer', { answer: choice });
+const changed = await readWithTag(host, initialTag);
+assert.equal(changed.status, 200);
+assert.equal((await changed.json()).answers[0].answer.value, choice);
+const hostTag = changed.headers.get('etag');
+assert.ok(hostTag && hostTag !== initialTag);
+const redacted = await readWithTag(partner, hostTag);
+assert.equal(redacted.status, 200);
+assert.deepEqual((await redacted.json()).answers[0].answer, {});
+assert.equal((await readWithTag(fourth, hostTag)).status, 403);
+assert.equal((await fetch(roomUrl, { headers: { 'If-None-Match': hostTag } })).status, 401);
+console.log('PASS unchanged room, changed answer, viewer-specific redaction and authorization on conditional reads');
+console.log(`Route integration complete: ${games.length} games and 10 additional lifecycle/concurrency flows passed`);

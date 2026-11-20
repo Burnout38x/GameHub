@@ -33,8 +33,7 @@ export default function JoinRoomPage() {
 
   return (
     <div className="mx-auto mt-6 w-full max-w-md">
-      <form onSubmit={submit} className="glass p-5 text-center sm:p-7" aria-busy={busy}>
-        <div aria-hidden="true" className="text-4xl">🎟️</div>
+      <form onSubmit={submit} className="glass p-5 sm:p-7" aria-busy={busy}>
         <h1 className="mt-3 text-3xl font-black tracking-tight">Join a Room</h1>
         <p className="mt-1 text-sm text-white/60">Enter the 6-character code your host shared.</p>
         <label htmlFor="room-code" className="field-label">Room code</label>

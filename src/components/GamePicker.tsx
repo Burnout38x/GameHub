@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 
 const picks = [
   { name: 'Know Your Partner', emoji: '💞', slug: 'know-your-partner', detail: 'For two people who still have a few surprises.' },
@@ -16,12 +17,11 @@ export default function GamePicker() {
     setPick(others[Math.floor(Math.random() * others.length)]);
   }
   const game = pick === null ? null : picks[pick];
-  return <div className="glass game-picker overflow-hidden">
-    <div className="flex items-center justify-between border-b border-white/10 px-6 py-4"><span className="text-sm font-semibold text-white/70">Tonight’s plan</span><span aria-hidden="true">✦</span></div>
-    <div className="p-6 sm:p-8">
-      <div className="card-hand" aria-hidden="true">{['💞', '🔐', '🕵️', '🔗'].map((emoji,i)=><span key={emoji} className="dealt-card" style={{ '--card-index': i } as React.CSSProperties}>{emoji}</span>)}</div>
-      <div className="min-h-36" aria-live="polite" aria-atomic="true">
-        {game ? <div className="suggestion-enter" key={game.slug}><p className="text-sm font-semibold text-[#9cddd2]">Your next game</p><h2 className="mt-2 text-2xl font-bold">{game.emoji} {game.name}</h2><p className="mt-3 text-sm leading-relaxed text-white/65">{game.detail}</p></div> : <><h2 className="text-2xl font-bold">Can’t decide?<br />Let’s draw a game.</h2><p className="mt-3 text-sm leading-relaxed text-white/65">Something fun for one shared screen. No account needed.</p></>}
+  return <div className="glass game-picker draw-panel">
+    <div className="draw-art"><Image key={game?.slug ?? 'deck'} src={`/covers/${game?.slug ?? 'whot'}.webp`} alt="" fill sizes="(max-width: 500px) 88px, 140px" /></div>
+    <div className="draw-panel-copy">
+      <div className="draw-content" aria-live="polite" aria-atomic="true">
+        {game ? <div className="suggestion-enter" key={game.slug}><p className="text-sm font-semibold text-[#9cddd2]">Your next game</p><h2 className="mt-2 text-2xl font-bold">{game.name}</h2><p className="mt-3 text-sm leading-relaxed text-white/65">{game.detail}</p></div> : <><h2 className="text-2xl font-bold">Draw a game</h2><p className="mt-3 text-sm leading-relaxed text-white/65">Get a random pass-and-play pick for your group.</p></>}
       </div>
       <div className="mt-5 flex flex-col gap-3">
         {game && <Link href={`/games/local/${game.slug}`} className="btn">Play this game →</Link>}

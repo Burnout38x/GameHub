@@ -4,7 +4,7 @@ import Navbar from '@/components/Navbar';
 import { THEME_BOOTSTRAP } from '@/lib/themes';
 import localFont from 'next/font/local';
 
-const geist = localFont({ src: './fonts/GeistVF.woff', display: 'swap' });
+const geist = localFont({ src: './fonts/GeistVF.woff2', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'GameHub — Play Games With Friends',

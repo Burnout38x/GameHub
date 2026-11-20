@@ -1,11 +1,11 @@
-import { createClient } from '@/lib/supabase/server';
+import { getPageClient, getPageUser } from '@/lib/supabase/server';
 import NavLinks from './NavLinks';
 
 export default async function Navbar() {
-  const supabase = await createClient();
+  const supabase = await getPageClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await getPageUser();
 
   let profile: { username: string; role: string } | null = null;
   if (user) {

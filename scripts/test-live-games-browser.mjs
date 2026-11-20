@@ -72,9 +72,13 @@ async function signIn(viewport, index) {
 async function createRoom(host, slug, setup) {
   await host.page.goto(`${app}/rooms/new?game=${slug}`);
   await host.page.getByRole('button', { name: 'Create room →' }).waitFor();
-  await setup?.(host.page);
+  if (setup) {
+    await host.page.getByText('Game settings', { exact: true }).click();
+    await setup(host.page);
+  }
   await host.page.getByRole('button', { name: 'Create room →' }).click();
   await host.page.waitForURL('**/room/*');
+  await host.page.getByText('Game rules and settings', { exact: true }).click();
   return host.page.url().split('/room/')[1];
 }
 async function join(guest, code) {
@@ -95,7 +99,7 @@ async function expectFinished(code, players) {
 async function libraryChecks() {
   const { ctx, page } = await context({ width: 390, height: 844 });
   await page.goto(app + '/games?q=whot');
-  await page.getByRole('link', { name: 'Deal me in →' }).waitFor();
+  await page.getByRole('link', { name: 'Play solo' }).waitFor();
   await page.getByRole('link', { name: 'Create Whot! room' }).waitFor();
   await page.goto(app + '/games?q=brain%20bowl');
   await page.getByRole('link', { name: 'Create Brain Bowl room' }).waitFor();
@@ -233,7 +237,7 @@ async function soloWhot() {
     await page.getByRole('group', { name: /Your hand/ }).waitFor();
     for (let move = 0; move < 6; move++) {
       await poll(async () => (await page.getByRole('group', { name: /Your hand/ }).getByRole('button', { name: /playable/ }).count()) > 0
-        || (await page.getByRole('button', { name: /^Go to market/ }).isEnabled().catch(() => false))
+        || (await page.getByRole('button', { name: /^Go to market/ }).count())
         || (await page.getByRole('dialog', { name: /wins|win!|share/ }).count()) > 0, 'your turn never came', 60000);
       if (await page.getByRole('dialog').count()) break;
       await playWhotTurn(page);

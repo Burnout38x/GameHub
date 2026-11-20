@@ -90,6 +90,7 @@ export const whotEngine: LiveEngine<WhotState, Record<string, never>> = {
     if (seat < 0) return { error: 'You are not at this table.' };
     if (state.phase !== 'play') return { error: 'The next hand is being dealt.' };
     if (!isRecord(action) || action.step !== state.deal.step) return { error: 'The table has moved on.' };
+    if (now >= state.deadline) return { error: 'Time is up for this turn.' };
     const input = parseMove(action);
     if (!input) return { error: 'Unknown move.' };
     return move(state, seat, input, now);
@@ -129,8 +130,11 @@ export const whotEngine: LiveEngine<WhotState, Record<string, never>> = {
       winners: hand.winners ? hand.winners.filter(index => index !== seat).map(shift) : null,
       tender: hand.tender ? hand.tender.filter((_, index) => index !== seat) : null,
     };
+    // Keep the next opener in seating order, even when the previous opener leaves.
+    const first = (state.first - Number(seat <= state.first) + players.length) % players.length;
+    const deadline = state.phase === 'play' && hand.turn === seat ? now + state.turnSeconds * 1000 : state.deadline;
     return {
-      state: bump({ ...state, players, wins, deal: dealt, first: state.first % players.length, deadline: hand.turn === seat ? now + state.turnSeconds * 1000 : state.deadline }),
+      state: bump({ ...state, players, wins, deal: dealt, first, deadline }),
       changed: true,
     };
   },

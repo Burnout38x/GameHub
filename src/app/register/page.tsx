@@ -1,16 +1,16 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import AccountSpread from '@/components/AccountSpread';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
 import PasswordInput from '@/components/PasswordInput';
 import { registrationAvailable } from '@/lib/config';
 
 export default function RegisterPage() {
   if (!registrationAvailable) {
     return (
-      <div className="mx-auto mt-10 w-full max-w-md">
-        <div className="glass p-7 text-center">
+      <AccountSpread>
+        <div className="account-form">
           <h1 className="text-3xl font-black tracking-tight">Signups are paused</h1>
           <p className="mt-3 text-sm text-white/60">
             New accounts aren&apos;t open right now. If you already have one, log in below.
@@ -19,7 +19,7 @@ export default function RegisterPage() {
             Log in
           </Link>
         </div>
-      </div>
+      </AccountSpread>
     );
   }
   return <RegisterForm />;
@@ -37,48 +37,54 @@ function RegisterForm() {
     e.preventDefault();
     setBusy(true);
     setError('');
-    const supabase = createClient();
-    const name = username.trim();
-    const { data: existing } = await supabase
-      .from('profiles')
-      .select('id')
-      .ilike('username', name.replace(/[%_\\]/g, '\\$&'))
-      .maybeSingle();
-    if (existing) {
-      setError('That display name is already taken — try another.');
-      setBusy(false);
-      return;
-    }
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { username: name } },
-    });
-    if (error) {
-      // A duplicate name that slips past the check fails the profile trigger's unique index.
-      if (error.message.includes('Database error')) {
+    try {
+      const { createClient } = await import('@/lib/supabase/client');
+      const supabase = createClient();
+      const name = username.trim();
+      const { data: existing } = await supabase
+        .from('profiles')
+        .select('id')
+        .ilike('username', name.replace(/[%_\\]/g, '\\$&'))
+        .maybeSingle();
+      if (existing) {
         setError('That display name is already taken — try another.');
-      } else if (/rate limit/i.test(error.message)) {
-        setError('Too many signup emails sent recently — the email service needs to cool down. Please try again in about an hour.');
-      } else {
-        setError(error.message);
+        setBusy(false);
+        return;
       }
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { username: name } },
+      });
+      if (error) {
+        // A duplicate name that slips past the check fails the profile trigger's unique index.
+        if (error.message.includes('Database error')) {
+          setError('That display name is already taken — try another.');
+        } else if (/rate limit/i.test(error.message)) {
+          setError('Too many signup emails sent recently — the email service needs to cool down. Please try again in about an hour.');
+        } else {
+          setError(error.message);
+        }
+        setBusy(false);
+        return;
+      }
+      // If email confirmation is enabled in Supabase, there is no session yet.
+      if (!data.session) {
+        setError('Check your email to confirm your account, then log in.');
+        setBusy(false);
+        return;
+      }
+      router.push('/games');
+      router.refresh();
+    } catch {
+      setError('Connection interrupted. Please try again.');
       setBusy(false);
-      return;
     }
-    // If email confirmation is enabled in Supabase, there is no session yet.
-    if (!data.session) {
-      setError('Check your email to confirm your account, then log in.');
-      setBusy(false);
-      return;
-    }
-    router.push('/games');
-    router.refresh();
   }
 
   return (
-    <div className="mx-auto mt-10 w-full max-w-md">
-      <form onSubmit={submit} className="glass p-7">
+    <AccountSpread>
+      <form onSubmit={submit} className="account-form">
         <h1 className="text-3xl font-black tracking-tight">Create your account</h1>
         <p className="mt-1 text-sm text-white/60">
           One account for playing, scores, streaks and achievements.
@@ -101,6 +107,6 @@ function RegisterForm() {
           <Link href="/login" className="font-bold text-indigo-300">Log in</Link>
         </p>
       </form>
-    </div>
+    </AccountSpread>
   );
 }

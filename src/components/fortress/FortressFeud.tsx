@@ -5,10 +5,14 @@ import { AMMO, AMMO_ORDER, BUILD_MATERIALS, MATERIALS, START_GOLD } from '@/lib/
 import { DEFAULT_DESIGN, parseDesign, type FortressDesign } from '@/lib/fortress/design';
 import { MISSIONS, SKIRMISH_LEVELS } from '@/lib/fortress/missions';
 import { CAMPAIGN_STORAGE_KEY, MAX_STARS, campaignRank, mergeProgress, missionUnlocked, parseProgress, totalStars, type CampaignProgress } from '@/lib/fortress/campaign';
-import { setupRules, type MatchSetup } from '@/lib/fortress/match';
-import BuildScreen from './BuildScreen';
-import LocalSiege, { enemyLabel, type LocalResult } from './LocalSiege';
+import type { MatchSetup } from '@/lib/fortress/match';
+import dynamic from 'next/dynamic';
+import type { LocalResult } from './LocalSiege';
 import hub from './FortressHub.module.css';
+
+const loading = () => <p role="status" className="glass p-6 text-center">Loading fortress…</p>;
+const FortressWorkshop = dynamic(() => import('./FortressWorkshop'), { loading });
+const LocalSiege = dynamic(() => import('./LocalSiege'), { loading });
 
 type View =
   | { phase: 'hub' }
@@ -89,20 +93,8 @@ export default function FortressFeud() {
   }
 
   if (view.phase === 'build') {
-    const rules = setupRules(view.setup, 1);
-    const mission = view.setup.kind === 'mission' ? MISSIONS.find(entry => entry.id === (view.setup as { mission: number }).mission) : null;
-    return (
-      <BuildScreen
-        title={`Fortify for ${enemyLabel(view.setup)}`}
-        budget={rules.gold}
-        initial={readDesign()}
-        confirmLabel="⚔️ To battle!"
-        onConfirm={design => { writeDesign(design); setView({ phase: 'battle', setup: view.setup, design, seed: newSeed(), key: Date.now() }); }}
-        onBack={exit}
-        backLabel="Back to the war room"
-        note={mission && <p className="glass-sm p-3 text-sm text-[#9cddd2]">💡 {mission.tip}</p>}
-      />
-    );
+    return <FortressWorkshop setup={view.setup} initial={readDesign()} onBack={exit}
+      onConfirm={design => { writeDesign(design); setView({ phase: 'battle', setup: view.setup, design, seed: newSeed(), key: Date.now() }); }} />;
   }
 
   return (

@@ -2,7 +2,8 @@
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import type { FortressDesign } from '@/lib/fortress/design';
-import { MISSIONS, SKIRMISH_LEVELS } from '@/lib/fortress/missions';
+import { enemyLabel } from './enemy-label';
+import { MISSIONS } from '@/lib/fortress/missions';
 import { missionStars, sideScore, type MatchSetup, type MatchState } from '@/lib/fortress/match';
 import { royalsOf } from '@/lib/fortress/world';
 import SiegeBattle from './SiegeBattle';
@@ -22,15 +23,6 @@ interface Props {
   onRetry: () => void;
   onRebuild: () => void;
   onNext: (() => void) | null;
-}
-
-export function enemyLabel(setup: MatchSetup): string {
-  if (setup.kind === 'mission') {
-    const mission = MISSIONS.find(entry => entry.id === setup.mission);
-    return mission ? `${mission.emoji} ${mission.name}` : 'The Machine';
-  }
-  if (setup.kind === 'skirmish') return `🤖 ${SKIRMISH_LEVELS[setup.level - 1]?.label ?? 'The Machine'}`;
-  return 'The Machine';
 }
 
 /** One battle against the Machine, its result card and the campaign save. */

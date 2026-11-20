@@ -4,9 +4,13 @@
  * phone only ever sees `view(state, viewer)`. Client-safe: no content banks here.
  */
 
-export type LiveType = 'bowl' | 'dilemma' | 'whot';
-export const LIVE_TYPES: readonly LiveType[] = ['bowl', 'dilemma', 'whot'];
+export type LiveType = 'bowl' | 'dilemma' | 'whot' | 'duet' | 'postcard';
+export const LIVE_TYPES: readonly LiveType[] = ['bowl', 'dilemma', 'whot', 'duet', 'postcard'];
 export const isLiveType = (type: string | null | undefined): type is LiveType => LIVE_TYPES.includes(type as LiveType);
+
+export function isUntimedPairGame(type: string | null | undefined): type is 'duet' | 'postcard' {
+  return type === 'duet' || type === 'postcard';
+}
 
 export interface LivePlayer { id: string; name: string }
 

@@ -1,5 +1,5 @@
 export const THEMES = [
-  { id: 'dark', name: 'Game night', description: 'Warm amber and soft teal for a relaxed evening.', icon: '🌙', canvas: '#10151b', surface: '#1b242d', accent: '#f7bd78', ink: '#f7f4ed' },
+  { id: 'dark', name: 'Game night', description: 'Midnight slate with a soft mint accent.', icon: '🌙', canvas: '#10151b', surface: '#19242c', accent: '#a4e8d0', ink: '#f7f4ed' },
   { id: 'light', name: 'Daylight', description: 'Creamy cards and fresh green for daytime play.', icon: '☀️', canvas: '#fcf7ed', surface: '#ffffff', accent: '#f5b35f', ink: '#243136' },
   { id: 'arcade', name: 'Neon arcade', description: 'Electric lavender and pink with a midnight glow.', icon: '👾', canvas: '#171126', surface: '#28203b', accent: '#d1b3ff', ink: '#faf5ff' },
   { id: 'ocean', name: 'Ocean lounge', description: 'Deep blue, mint, and a calmer kind of game night.', icon: '🌊', canvas: '#0b1d2b', surface: '#163344', accent: '#87e3cf', ink: '#eefaff' },
