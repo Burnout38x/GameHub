@@ -12,3 +12,20 @@ export function accountUnavailable(error: { message: string; name?: string; stat
 export function accountError(error: { message: string; name?: string; status?: number }) {
   return accountUnavailable(error) ? ACCOUNT_UNAVAILABLE : error.message;
 }
+
+export const RECOVERY_UNAVAILABLE = 'We couldn’t send the reset email. Please try again later. Your password hasn’t changed.';
+export const RECOVERY_INVALID = 'This link is missing, expired, or already used. Open the newest email in the same browser you used to request it, or request a new link.';
+
+export function recoveryRequestError(error: { message: string; name?: string; code?: string; status?: number }) {
+  if (error.status === 429 || error.code === 'over_email_send_rate_limit' || /rate limit/i.test(error.message)) {
+    return 'Too many reset requests. Wait a while before requesting another email.';
+  }
+  // Supabase can return 500 when the outgoing mail server rejects its login.
+  // Avoid showing raw mail provider errors or blaming the player's connection.
+  if (error.status === 500 || /smtp|sending (?:recovery )?email|email address not authorized/i.test(error.message)) {
+    return RECOVERY_UNAVAILABLE;
+  }
+  if (accountUnavailable(error)) return ACCOUNT_UNAVAILABLE;
+  if (error.code === 'email_address_invalid' || /invalid email/i.test(error.message)) return 'Check the email address and try again.';
+  return RECOVERY_UNAVAILABLE;
+}

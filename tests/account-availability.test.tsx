@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanup, render } from '@testing-library/react';
 import AccountAlert from '../src/components/AccountAlert';
-import { ACCOUNT_UNAVAILABLE, accountError, accountUnavailable } from '../src/lib/account-errors';
+import { ACCOUNT_UNAVAILABLE, RECOVERY_UNAVAILABLE, accountError, accountUnavailable, recoveryRequestError } from '../src/lib/account-errors';
 import { listingScope, RETIRED_AFTER_DARK } from '../src/lib/game-visibility';
 
 test('network and server failures offer ways to play while preserving credential and rate-limit messages', t => {
@@ -54,4 +54,16 @@ test('a retired lobby offers Truth or Dare without a start or invite action', as
   assert.equal(view.getByRole('link', { name: 'Set up Truth or Dare' }).getAttribute('href'), '/rooms/new?game=truth-or-dare');
   assert.equal(view.queryByRole('button', { name: /start|invite|join/i }), null);
   assert.ok(view.getByRole('button', { name: /close room/i }));
+});
+
+
+test('recovery separates mail failure from network outages and rate limits', () => {
+  for (const message of ['Error sending recovery email', 'unexpected_failure', '535 SMTP authentication failed']) {
+    assert.equal(recoveryRequestError({ message, status: 500 }), RECOVERY_UNAVAILABLE);
+  }
+  assert.equal(recoveryRequestError({ message: 'Email address not authorized' }), RECOVERY_UNAVAILABLE);
+  assert.equal(recoveryRequestError({ message: 'Failed to fetch', status: 0 }), ACCOUNT_UNAVAILABLE);
+  assert.match(recoveryRequestError({ message: 'Too many requests', status: 429 }), /wait/i);
+  assert.match(recoveryRequestError({ message: 'Unavailable', code: 'over_email_send_rate_limit' }), /wait/i);
+  assert.match(recoveryRequestError({ message: 'Invalid email' }), /check the email/i);
 });

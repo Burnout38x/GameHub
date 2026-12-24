@@ -32,7 +32,10 @@ export default async function ProfilePage() {
         <div className="pill">{profile?.role === 'admin' ? '👑 Admin' : '🎮 Player'}</div>
         <h1 className="mt-3 text-3xl font-black tracking-tight">{profile?.username}</h1>
         <p className="mt-2 text-white/65">Your game-night journey, one game at a time.</p>
-        <Link href="/friends" className="btn-secondary mt-4 sm:w-auto">Friends & invitations →</Link>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link href="/friends" className="btn-secondary sm:w-auto">Friends &amp; invitations →</Link>
+          <Link href="/profile/password" className="btn-secondary sm:w-auto">Change password</Link>
+        </div>
       </div>
 
       <ProgressTracker />

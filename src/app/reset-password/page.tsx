@@ -1,69 +1,66 @@
 'use client';
-import { useState } from 'react';
+
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import AccountAlert from '@/components/AccountAlert';
-import { ACCOUNT_UNAVAILABLE, accountError } from '@/lib/account-errors';
 import AccountSpread from '@/components/AccountSpread';
-import { useRouter } from 'next/navigation';
-import PasswordInput from '@/components/PasswordInput';
+import ChangePasswordForm from '@/components/ChangePasswordForm';
+import { ACCOUNT_UNAVAILABLE, RECOVERY_INVALID, accountUnavailable } from '@/lib/account-errors';
+
+type Recovery = { id: string; email?: string } | { error: string };
+
+async function openRecovery(): Promise<Recovery> {
+  const url = new URL(window.location.href);
+  const codes = url.searchParams.getAll('code');
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  // Remove one-time credentials before rendering links or accepting input.
+  if (url.search || url.hash) window.history.replaceState(window.history.state, '', url.pathname);
+  if (codes.length !== 1 || !codes[0] || url.searchParams.has('error') || fragment.has('error')) {
+    return { error: RECOVERY_INVALID };
+  }
+
+  const { createClient } = await import('@/lib/supabase/client');
+  const { auth } = createClient();
+  let recoveredId: string | undefined;
+  const { data: { subscription } } = auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') recoveredId = session?.user.id;
+  });
+  try {
+    // A previous login can survive a failed exchange. Require a new recovery
+    // event for this exact exchange, never an existing cookie alone.
+    const { data, error } = await auth.exchangeCodeForSession(codes[0]);
+    if (error || !data.user || data.user.id !== recoveredId) {
+      return { error: accountUnavailable(error) ? ACCOUNT_UNAVAILABLE : RECOVERY_INVALID };
+    }
+    return { id: data.user.id, email: data.user.email };
+  } finally {
+    subscription.unsubscribe();
+  }
+}
 
 export default function ResetPasswordPage() {
-  const router = useRouter();
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const { createClient } = await import('@/lib/supabase/client');
-      const supabase = createClient();
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) {
-        setError(accountError(sessionError));
-        setBusy(false);
-        return;
-      }
-      if (!session) {
-        setError('This reset link is invalid or has expired. Request a new one below.');
-        setBusy(false);
-        return;
-      }
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) {
-        setError(accountError(error));
-        setBusy(false);
-        return;
-      }
-      router.push('/games');
-      router.refresh();
-    } catch {
-      setError(ACCOUNT_UNAVAILABLE);
-      setBusy(false);
-    }
-  }
+  const once = useRef<Promise<Recovery> | null>(null);
+  const [result, setResult] = useState<Recovery | null>(null);
+  useEffect(() => {
+    let current = true;
+    once.current ??= openRecovery().catch(() => ({ error: ACCOUNT_UNAVAILABLE }));
+    void once.current.then(value => { if (current) setResult(value); });
+    return () => { current = false; };
+  }, []);
 
   return (
     <AccountSpread>
-      <form onSubmit={submit} className="account-form">
-        <h1 className="text-3xl font-black tracking-tight">Choose a new password</h1>
-        <p className="mt-1 text-sm text-white/60">
-          You&apos;re nearly back in — pick a new password for your account.
-        </p>
-        <label className="field-label" htmlFor="password">New password</label>
-        <PasswordInput id="password" required minLength={6} value={password}
-          onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" />
-        <AccountAlert message={error} />
-        <button className="btn mt-6" disabled={busy}>
-          {busy ? 'Saving…' : 'Save new password'}
-        </button>
-        <p className="mt-4 text-center text-sm text-white/60">
-          Link not working?{' '}
-          <Link href="/forgot-password" className="font-bold text-indigo-300">Request a new one</Link>
-        </p>
-      </form>
+      {result && 'id' in result ? (
+        <ChangePasswordForm accountId={result.id} email={result.email} mode="recovery" />
+      ) : (
+        <div className="account-form">
+          <h1>{result ? 'Reset link unavailable' : 'Checking your link…'}</h1>
+          {result && <>
+            <p role="alert">{result.error}</p>
+            <p className="mt-5"><Link href="/forgot-password">Request a new reset link</Link></p>
+            <p className="mt-4"><Link href="/login">Back to log in</Link></p>
+          </>}
+        </div>
+      )}
     </AccountSpread>
   );
 }

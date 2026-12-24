@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import AccountAlert from '@/components/AccountAlert';
-import { ACCOUNT_UNAVAILABLE, accountError } from '@/lib/account-errors';
+import { ACCOUNT_UNAVAILABLE, RECOVERY_UNAVAILABLE, recoveryRequestError } from '@/lib/account-errors';
 import AccountSpread from '@/components/AccountSpread';
 
 export default function ForgotPasswordPage() {
@@ -13,56 +13,50 @@ export default function ForgotPasswordPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy || sent) return;
     setBusy(true);
     setError('');
     try {
       const { createClient } = await import('@/lib/supabase/client');
-      const { error } = await createClient().auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+      const { error } = await createClient().auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: new URL('/reset-password', window.location.origin).href,
       });
-      if (error) {
-        setError(/rate limit/i.test(error.message)
-          ? 'Too many reset emails sent recently — the email service needs to cool down. Please try again in about an hour.'
-          : accountError(error));
-        setBusy(false);
-        return;
-      }
-      setSent(true);
-      setBusy(false);
+      if (error) setError(recoveryRequestError(error));
+      else setSent(true);
     } catch {
       setError(ACCOUNT_UNAVAILABLE);
+    } finally {
       setBusy(false);
     }
   }
 
   return (
     <AccountSpread>
-      <form onSubmit={submit} className="account-form">
-        <h1 className="text-3xl font-black tracking-tight">Forgot password</h1>
+      <div className="account-form">
+        <h1>{sent ? 'Check your email' : 'Forgot password?'}</h1>
         {sent ? (
-          <p className="mt-4 text-sm text-emerald-300">
-            📬 If an account exists for <span className="font-bold">{email}</span>, a reset
-            link is on its way. Open it on this device to choose a new password.
-          </p>
+          <div role="status">
+            <p>If an account uses <strong>{email.trim()}</strong>, look for a password reset email. Check your spam folder too.</p>
+            <p className="mt-3">Open the newest link in this same browser. If your email app opens its own browser, choose “Open in browser”.</p>
+            <button type="button" onClick={() => setSent(false)} className="btn mt-6">Request another link</button>
+          </div>
         ) : (
-          <>
-            <p className="mt-1 text-sm text-white/60">
-              Enter your email and we&apos;ll send you a link to reset it.
-            </p>
+          <form onSubmit={submit} aria-busy={busy}>
+            <p>Enter your GameHub email. Open the reset link in the same browser on this device.</p>
             <label className="field-label" htmlFor="email">Email</label>
-            <input id="email" type="email" required className="input" value={email}
-              onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+            <input id="email" type="email" autoComplete="email" required className="input" value={email}
+              disabled={busy} onChange={e => { setEmail(e.target.value); setError(''); }} placeholder="you@example.com" />
             <AccountAlert message={error} />
-            <button className="btn mt-6" disabled={busy}>
+            {error === RECOVERY_UNAVAILABLE && (
+              <p className="mt-3 text-sm">Still signed in on another device? Open <Link href="/profile/password">Profile → Change password</Link> there.</p>
+            )}
+            <button type="submit" className="btn mt-6" disabled={busy}>
               {busy ? 'Sending…' : 'Send reset link'}
             </button>
-          </>
+          </form>
         )}
-        <p className="mt-4 text-center text-sm text-white/60">
-          Remembered it?{' '}
-          <Link href="/login" className="font-bold text-indigo-300">Back to log in</Link>
-        </p>
-      </form>
+        <p className="mt-5 text-center text-sm"><Link href="/login" className="font-bold">Back to log in</Link></p>
+      </div>
     </AccountSpread>
   );
 }

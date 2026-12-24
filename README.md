@@ -111,8 +111,13 @@ update public.profiles set role = 'admin' where username = 'TheirName';
 3. Add the three environment variables from `.env.example` under **Settings → Environment Variables**.
 4. Deploy. Done — share your URL and play from anywhere. 🌍
 
-> Optional: in Supabase **Authentication → Providers → Email**, disable "Confirm email"
-> if you want signups to work instantly without a confirmation email.
+### Account recovery
+
+- Signed-in players can open **Profile → Change password** on their own device. GameHub verifies the active user again before the update. Supabase enforces the project's password and reauthentication policies.
+- Signed-out players can use **Forgot password**. Request the link and open the newest email in the same browser and profile. The reset page checks the single-use PKCE code before showing the form. Never send a password, code or recovery URL to support.
+- In Supabase Auth, set the production Site URL and allow the exact `https://naijagamehub.vercel.app/reset-password` redirect under URL Configuration. Use the default recovery template with `{{ .ConfirmationURL }}`.
+- For players outside the project team, configure [a production mail sender](https://supabase.com/docs/guides/auth/auth-smtp) under Authentication → Emails → SMTP Settings. A 535 error means the outgoing mail service rejected the SMTP login. Verify the provider's SMTP username and replace the password in Supabase, then test delivery with a test account. Keep mail credentials out of the repository. Turning off signup confirmation does not restore reset mail.
+- With a local server running, use `GAMEHUB_URL=http://127.0.0.1:3000 node scripts/test-recovery.mjs` for a mock email and authentication test. It never sends a real email.
 
 ## How a game flows
 
