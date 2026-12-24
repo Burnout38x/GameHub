@@ -1,6 +1,8 @@
 'use client';
 import { useState, Suspense } from 'react';
 import Link from 'next/link';
+import AccountAlert from '@/components/AccountAlert';
+import { ACCOUNT_UNAVAILABLE, accountError } from '@/lib/account-errors';
 import AccountSpread from '@/components/AccountSpread';
 import { useRouter, useSearchParams } from 'next/navigation';
 import PasswordInput from '@/components/PasswordInput';
@@ -9,10 +11,11 @@ import { registrationAvailable } from '@/lib/config';
 
 function LoginForm() {
   const router = useRouter();
-  const next = returnPath(useSearchParams().get('next'));
+  const params = useSearchParams();
+  const next = returnPath(params.get('next'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(params.get('authError') === 'offline' ? ACCOUNT_UNAVAILABLE : '');
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
@@ -23,14 +26,14 @@ function LoginForm() {
       const { createClient } = await import('@/lib/supabase/client');
       const { error } = await createClient().auth.signInWithPassword({ email, password });
       if (error) {
-        setError(error.message);
+        setError(accountError(error));
         setBusy(false);
         return;
       }
       router.push(next);
       router.refresh();
     } catch {
-      setError('Connection interrupted. Please try again.');
+      setError(ACCOUNT_UNAVAILABLE);
       setBusy(false);
     }
   }
@@ -49,7 +52,7 @@ function LoginForm() {
         <p className="mt-2 text-right text-sm">
           <Link href="/forgot-password" className="font-bold text-indigo-300">Forgot password?</Link>
         </p>
-        {error && <p role="alert" className="account-error">{error}</p>}
+        <AccountAlert message={error} />
         <button className="btn mt-6" disabled={busy}>
           {busy ? 'Logging in…' : 'Log in'}
         </button>

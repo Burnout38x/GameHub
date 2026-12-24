@@ -64,7 +64,7 @@ async function create(slug,count=2,rounds=1,timer=null){
 }
 async function end(code,slug){
  await poll(async()=> (await snap(people[0],code)).room.status==='finished','Game did not finish '+slug);
- await people[0].page.getByRole('heading',{name:'Final scores',exact:true}).waitFor();
+ await people[0].page.getByRole('heading',{name:slug==='predict-memory'?'Shared points':'Final scores',exact:true}).waitFor();
  await bothThemes(people[0].page,`${slug}-result`);
  mark(`${slug}: browser play, score, finish`);
 }
@@ -165,6 +165,11 @@ try{
  code=await create('word-chain',3,1);b=await snap(people[0],code);p=actor(b);other=people.find(person=>person.id!==p.id);
  await p.page.getByRole('textbox',{name:'Your connected word',exact:true}).waitFor();assert.ok(await other.page.getByRole('textbox',{name:'Your connected word',exact:true}).isDisabled());
  await p.page.getByRole('textbox',{name:'Your connected word',exact:true}).fill('123');await p.page.getByRole('button',{name:'Submit word (+1)',exact:true}).click();await p.page.getByRole('alert').waitFor();
+ assert.equal(b.room.total_rounds,3);
+ for(const [fromRound,word] of ['stream','river'].entries()){
+  await req(actor(b),`/api/rooms/${code}/chain`,{fromRound,word});b=await snap(people[0],code);
+ }
+ p=actor(b);
  await p.page.getByRole('textbox',{name:'Your connected word',exact:true}).fill('water');await p.page.getByRole('button',{name:'Submit word (+1)',exact:true}).click();
  b=await poll(async()=>{const state=await snap(people[0],code);return state.room.round_state.finalReview?state:null;},'Final word review missing');p=actor(b);await bothThemes(p.page,'chain-final-review');
  await p.page.getByRole('button',{name:/Challenge “water” instead/}).click();b=await poll(async()=>{const state=await snap(people[0],code);return state.room.round_state.challenge?state:null;},'Challenge not opened');
@@ -172,7 +177,7 @@ try{
  // Deadline expiry is rendered and shared even if no player submits.
  code=await create('riddle-rush',2,1,5);await people[0].page.getByRole('button',{name:/Finish game/}).waitFor();await people[1].page.getByRole('button',{name:/Finish game/}).waitFor();assert.ok(await people[0].page.locator('main .option-btn').first().isDisabled());await people[0].page.getByRole('button',{name:/Finish game/}).click();await people[0].page.getByRole('heading',{name:'Final scores',exact:true}).waitFor();mark('quiz deadline shared expiry and end');
  // Rematch creates a new lobby and gives the partner a route into it.
- await people[0].page.getByRole('button',{name:'🔁 Rematch (new room)',exact:true}).click();
+ await people[0].page.getByRole('button',{name:'Rematch in a new room',exact:true}).click();
  await people[0].page.waitForURL(url=>url.pathname.startsWith('/room/')&&!url.pathname.endsWith(code));
  await people[1].page.getByRole('link',{name:'🔁 Host started a rematch — join it!',exact:true}).click();
  await people[1].page.getByRole('button',{name:'Join this room',exact:true}).click();

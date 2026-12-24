@@ -221,6 +221,9 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
         </select>
         </>}
 
+        {isChain && <p className="mt-2 text-sm text-white/75">
+          The turn count rounds up so everyone gets equal turns. For example, 12 turns become 15 for five players.
+        </p>}
         {(game?.type === 'quiz' || isChain) && (
           <>
             <label className="field-label" htmlFor="timer">{isChain ? 'Timer per turn' : 'Timer per question'}</label>

@@ -1,6 +1,6 @@
 # Pass-and-play review
 
-Reviewed all 11 routes in `src/app/games/local` against `src/lib/local-games/catalog.ts`. Each setup now shows the game cover, rules, player controls, settings and a summary that updates before play. Timed games show the current round and remaining seconds. The five group games use shared score and ranking displays.
+Reviewed the 11 original routes in `src/app/games/local` against `src/lib/local-games/catalog.ts`. Each setup now shows the game cover, rules, player controls, settings and a summary that updates before play. Timed games show the current round and remaining seconds. The five group games use shared score and ranking displays.
 
 | Game | What changed | What was checked |
 | --- | --- | --- |
@@ -15,6 +15,8 @@ Reviewed all 11 routes in `src/app/games/local` against `src/lib/local-games/cat
 | Which of Us? | The setup lists mode and card count. A confirmed exit is available during handoff, selection and reveal. | Played six prediction cards with private handoffs. Passed one card, checked the next player's choices were blank, verified tied predictions and returned to settings. |
 | Know Your Partner | The selected categories show the available question count. Invalid counts block the start with guidance. The final guess advances outside the state updater. | Played both roles with five questions each. Checked handoff privacy, reveal modes, accuracy, reducing the count and replay. |
 | Who Remembers It Better? | Custom prompts are deduplicated and take priority. Punctuation and emoji differences can no longer produce an automatic match. Private inputs disable autocomplete and autocorrect. | Played five questions and replayed. Tested hidden answers, custom-only draws, ambiguous dates, close spellings, exact matches and disagreement scoring. |
+
+See [the release review](release-review.md) for the twelfth game, Lagoon Launch, and its link mode.
 
 ## Verification scope
 

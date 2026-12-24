@@ -1,3 +1,4 @@
+import { accountUnavailable } from '@/lib/account-errors';
 import { returnPath } from '@/lib/return-path';
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
@@ -23,7 +24,7 @@ export async function proxy(request: NextRequest) {
   );
 
   const {
-    data: { user },
+    data: { user }, error,
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
@@ -32,6 +33,7 @@ export async function proxy(request: NextRequest) {
     url.pathname = '/login';
     url.search = '';
     url.searchParams.set('next', path + request.nextUrl.search);
+    if (accountUnavailable(error)) url.searchParams.set('authError', 'offline');
     return NextResponse.redirect(url);
   }
   if (user && (path === '/login' || path === '/register')) {

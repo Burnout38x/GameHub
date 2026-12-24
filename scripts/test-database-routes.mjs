@@ -94,10 +94,16 @@ for(const game of games){
  else if(game.type==='rule'){assert.equal(b.room.round_state.usedRuleIds,undefined);await act(current(b),code,'rule',{guessId:(await secret(code)).ruleId});}
  else if(game.type==='chain'){
   const invalid=await request(current(b),`/api/rooms/${code}/chain`,{word:'123',fromRound:b.room.current_round});assert.equal(invalid.status,400);
-  await act(current(b),code,'chain',{word:'water'});b=await snap(host,code);assert.equal(b.room.round_state.finalReview,true);await act(current(b),code,'chain',{accept:true});
+  assert.equal(b.room.total_rounds,3);
+  for (const word of ['stream','river','water']) {
+    await act(current(b),code,'chain',{word});b=await snap(host,code);
+  }
+  assert.equal(b.room.round_state.finalReview,true);await act(current(b),code,'chain',{accept:true});
  }
- const end=await snap(host,code);assert.equal(end.room.status,'finished',game.slug);assert.ok(end.room.winner_ids.length>0);
- const expected = (game.config.pickTruthOrDare || game.slug==='two-minute-challenge') ? Array(2).fill(end.room.total_rounds/2) : game.type==='quiz' || ['never-have-i-ever','would-you-rather'].includes(game.slug) ? [1,1] : game.type==='predict' ? (game.config.freeText ? [2,2] : [1,1]) : game.type==='memory' ? [0,end.room.total_rounds] : game.type==='guess'||game.type==='code' ? [0,10] : game.type==='rule' ? [0,5] : game.type==='chain' ? [0,0,1] : [0,1];
+ const end=await snap(host,code);assert.equal(end.room.status,'finished',game.slug);
+ if (['would-you-rather','who-remembers'].includes(game.slug)) assert.deepEqual(end.room.winner_ids,[]);
+ else assert.ok(end.room.winner_ids.length>0);
+ const expected = (game.config.pickTruthOrDare || game.slug==='two-minute-challenge') ? Array(2).fill(end.room.total_rounds/2) : game.type==='quiz' || ['never-have-i-ever','would-you-rather'].includes(game.slug) ? [1,1] : game.type==='predict' ? (game.config.freeText ? [2,2] : [1,1]) : game.type==='memory' ? [0,end.room.total_rounds] : game.type==='guess'||game.type==='code' ? [0,10] : game.type==='rule' ? [0,5] : game.type==='chain' ? [1,1,1] : [0,1];
  assert.deepEqual(end.players.map(p=>p.score).sort((a,b)=>a-b),expected,`${game.slug} scores`);
  const {count}=await admin.from('match_history').select('id',{head:true,count:'exact'}).eq('room_id',end.room.id);assert.equal(count,end.players.length);
  console.log(`PASS ${game.slug}: create/join/start/play/score/finish/history`);
@@ -116,6 +122,19 @@ await act(host,leaveCode,'leave');b=await snap(partner,leaveCode);assert.equal(b
 await act(third,leaveCode,'answer',{answer:b.prompt.content.options[0]});await act(partner,leaveCode,'advance',{fromRound:0});
 const rematch=await ok(partner,'/api/rooms',{gameId:quiz.id,totalRounds:1,rematchOf:b.room.id});await act(third,rematch.code,'join');
 console.log('PASS host leave transfers ownership, excludes departed answers, finishes and rematches');
+// An exit after the final reveal should preserve both players and their earned result.
+const lastCode=await create(quiz,2,1);
+await act(host,lastCode,'start');
+const finalRound=await snap(host,lastCode);
+const {data:finalPrompt}=await admin.from('prompts').select('content').eq('id',finalRound.prompt.id).single();
+await act(host,lastCode,'answer',{answer:finalPrompt.content.answer});
+await act(partner,lastCode,'answer',{answer:finalPrompt.content.options.find(value=>value!==finalPrompt.content.answer)});
+await act(partner,lastCode,'leave');
+const settled=await snap(host,lastCode);
+assert.equal(settled.room.status,'finished');
+assert.equal(settled.players.length,2);
+assert.deepEqual(settled.room.winner_ids,[host.id]);
+console.log('PASS final reveal exit retains winner and both scores');
 // Four-player challenge votes must merge, and the same link cannot be challenged again.
 const chain=games.find(g=>g.type==='chain'), chCode=await create(chain,4,3);
 await act(host,chCode,'start');await act(host,chCode,'chain',{word:'water'});await act(partner,chCode,'chain',{challenge:true});

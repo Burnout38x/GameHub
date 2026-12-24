@@ -47,7 +47,7 @@ try {
   const search = await a.page.request.get(app + '/api/social?q=' + b.username);
   assert((await search.json()).results.some(p => p.id === b.id));
   mark('username search, follow counts and idempotency');
-  const game = await admin.from('games').select('id').eq('type', 'predict').eq('is_active', true).limit(1).single(); assert.ifError(game.error);
+  const game = await admin.from('games').select('id').eq('slug', 'know-your-partner').eq('is_active', true).limit(1).single(); assert.ifError(game.error);
   async function room() {
     const r = await a.page.request.post(app + '/api/rooms', { data: { gameId: game.data.id, totalRounds: 1 } }); assert(r.ok(), await r.text());
     const { code } = await r.json(); const record = await admin.from('rooms').select('id').eq('code', code).single(); assert.ifError(record.error); rooms.push(record.data.id); return code;
@@ -96,6 +96,7 @@ try {
   await b.page.getByText('You’re in! Waiting for the host to start…', { exact: true }).waitFor();
   mark('search and follow → lobby invite → returning-player notice → join room UI');
   assert.ifError((await admin.from('rooms').update({ status: 'playing' }).eq('code', uiCode)).error);
+  assert.ifError((await admin.from('room_players').update({ score: 1 }).eq('room_id', rooms[2]).eq('profile_id', b.id)).error);
   const finished = await admin.rpc('finish_room_game', { target_room_id: rooms[2] }); assert.ifError(finished.error); assert.equal(finished.data, true);
   const duplicateFinish = await admin.rpc('finish_room_game', { target_room_id: rooms[2] }); assert.ifError(duplicateFinish.error); assert.equal(duplicateFinish.data, false);
   const completed = await (await b.page.request.get(app + '/api/progress')).json();

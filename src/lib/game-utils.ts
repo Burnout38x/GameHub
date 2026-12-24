@@ -63,6 +63,13 @@ export function spotlightEligible(gameSlug: string, gameType: string): boolean {
   return gameType === 'quiz' || gameType === 'dilemma' || gameSlug === 'never-have-i-ever';
 }
 
+/** Finish whole cycles so every starting seat gets the same number of Word Chain turns. */
+export function chainTurnCount(requested: number, playerCount: number): number {
+  const target = Math.min(60, Math.max(1, requested));
+  if (playerCount < 2) return target;
+  return Math.min(Math.ceil(target / playerCount), Math.floor(60 / playerCount)) * playerCount;
+}
+
 /** Rounds the requested question count to a multiple of the player count for equal turns. */
 export function spotlightRoundCount(requested: number, playerCount: number, available: number): number {
   const cap = Math.min(available, 100);

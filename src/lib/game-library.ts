@@ -21,6 +21,7 @@ export type LibraryFilters = { search: string; category: GameCategory | 'all'; a
 const taxonomy: Record<string, { category: GameCategory; audiences: GameAudience[] }> = {
   'pocket-paradise': { category: 'board', audiences: ['family', 'groups', 'couples'] },
   'market-day': { category: 'board', audiences: ['family', 'groups', 'couples'] },
+  'lagoon-launch': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
   'fortress-feud': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
   'brain-bowl': { category: 'trivia', audiences: ['groups', 'couples', 'family'] },
   'what-would-you-do': { category: 'conversation', audiences: ['groups', 'couples'] },
@@ -74,6 +75,7 @@ const coverSlugs = new Set([
 ]);
 
 export function gameCover(slug: string) {
+  if (slug === 'lagoon-launch') return '/covers/lagoon-launch.svg';
   return coverSlugs.has(slug) ? `/covers/${slug}.webp` : '/brand/game-night.webp';
 }
 

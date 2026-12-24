@@ -1,3 +1,4 @@
+import { listingScope, RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import Link from 'next/link';
 import { getPageClient, getPageUser } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -14,7 +15,7 @@ export default async function AdminDashboard() {
   const admin = createAdminClient();
   const [{ data: games }, { data: prompts }, { count: playerCount }, { count: matchCount }, { count: roomCount }] =
     await Promise.all([
-      supabase.from('games').select('id, name, emoji, type, is_active').order('sort_order'),
+      supabase.from('games').select('id, slug, name, emoji, type, is_active').neq('slug', RETIRED_AFTER_DARK).order('sort_order'),
       supabase.from('prompts').select('game_id, difficulty'),
       supabase.from('profiles').select('*', { count: 'exact', head: true }),
       supabase.from('match_history').select('*', { count: 'exact', head: true }),
@@ -53,7 +54,7 @@ export default async function AdminDashboard() {
               <th className="px-3 py-4 text-right">Easy prompts</th>
               <th className="px-3 py-4 text-right">Hard prompts</th>
               <th className="px-3 py-4 text-right">Total</th>
-              <th className="px-5 py-4 text-right">Status</th>
+              <th className="px-5 py-4 text-right">Library listing</th>
             </tr>
           </thead>
           <tbody>
@@ -73,7 +74,7 @@ export default async function AdminDashboard() {
                   </td>
                   <td className="px-5 py-3.5 text-right">
                     <span className={g.is_active ? 'text-emerald-300' : 'text-white/40'}>
-                      {g.is_active ? '● live' : '○ hidden'}
+                      {g.is_active ? '● Visible' : '○ Hidden'} {listingScope(g)}
                     </span>
                   </td>
                 </tr>

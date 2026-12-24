@@ -63,7 +63,7 @@ export default function JoinRoomPage() {
         <button className="btn mt-6" disabled={busy}>
           {busy ? 'Joining…' : 'Join room →'}
         </button>
-        <p className="mt-5 text-center text-sm">No code? <Link href="/rooms">Browse open rooms</Link></p>
+        <p className="mt-5 text-center text-sm">No code? <Link href="/rooms#open-lobbies">Browse open rooms</Link></p>
       </form>
     </AccountSpread>
   );

@@ -1,3 +1,4 @@
+import { RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import Link from 'next/link';
 import { SOLO_FALLBACK } from '@/lib/game-library';
 import { LOCAL_GAMES } from '@/lib/local-games/catalog';
@@ -28,6 +29,7 @@ export default async function GamesPage({
     .from('games')
     .select('id, slug, name, description, emoji, type')
     .eq('is_active', true)
+    .neq('slug', RETIRED_AFTER_DARK)
     .order('sort_order');
 
   return (

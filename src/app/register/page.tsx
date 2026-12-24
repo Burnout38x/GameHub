@@ -1,6 +1,8 @@
 'use client';
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
+import AccountAlert from '@/components/AccountAlert';
+import { ACCOUNT_UNAVAILABLE, accountError, accountUnavailable } from '@/lib/account-errors';
 import AccountSpread from '@/components/AccountSpread';
 import { returnPath } from '@/lib/return-path';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -47,11 +49,16 @@ function RegisterForm({ next }: { next: string }) {
       const { createClient } = await import('@/lib/supabase/client');
       const supabase = createClient();
       const name = username.trim();
-      const { data: existing } = await supabase
+      const { data: existing, error: checkError, status } = await supabase
         .from('profiles')
         .select('id')
         .ilike('username', name.replace(/[%_\\]/g, '\\$&'))
         .maybeSingle();
+      if (checkError && accountUnavailable({ message: checkError.message, status })) {
+        setError(ACCOUNT_UNAVAILABLE);
+        setBusy(false);
+        return;
+      }
       if (existing) {
         setError('That display name is already taken — try another.');
         setBusy(false);
@@ -63,13 +70,12 @@ function RegisterForm({ next }: { next: string }) {
         options: { data: { username: name } },
       });
       if (error) {
-        // A duplicate name that slips past the check fails the profile trigger's unique index.
-        if (error.message.includes('Database error')) {
+        if (/duplicate.*username|username.*already (taken|exists)/i.test(error.message)) {
           setError('That display name is already taken — try another.');
         } else if (/rate limit/i.test(error.message)) {
           setError('Too many signup emails sent recently — the email service needs to cool down. Please try again in about an hour.');
         } else {
-          setError(error.message);
+          setError(accountError(error));
         }
         setBusy(false);
         return;
@@ -83,7 +89,7 @@ function RegisterForm({ next }: { next: string }) {
       router.push(next);
       router.refresh();
     } catch {
-      setError('Connection interrupted. Please try again.');
+      setError(ACCOUNT_UNAVAILABLE);
       setBusy(false);
     }
   }
@@ -104,7 +110,7 @@ function RegisterForm({ next }: { next: string }) {
         <label className="field-label" htmlFor="password">Password</label>
         <PasswordInput id="password" required minLength={6} value={password}
           onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" />
-        {error && <p role="alert" className="mt-3 text-sm font-bold text-amber-300">{error}</p>}
+        <AccountAlert message={error} />
         <button className="btn mt-6" disabled={busy}>
           {busy ? 'Creating…' : 'Sign up'}
         </button>

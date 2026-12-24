@@ -1,5 +1,10 @@
 export const LOCAL_GAMES = [
   {
+    slug: 'lagoon-launch', emoji: '🌅', name: 'Lagoon Launch',
+    description: 'Topple the beacons in a slingshot duel on one screen or by link. Take three shots each across the Lagos lagoon.',
+    meta: 'Exactly 2 players · one phone or share each turn',
+  },
+  {
     slug: 'which-of-us', emoji: '💌', name: 'Which of Us?',
     description: 'Who’s the romantic one? Pick a name in secret, compare answers or predict your partner’s pick.',
     meta: 'Exactly 2 players · 72 cards · one phone',

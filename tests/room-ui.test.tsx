@@ -91,3 +91,37 @@ test('rematches carry the selected trivia section or dilemma topic into the next
     view.unmount();
   }
 });
+
+test('agreement games present a shared count and points without medals, even for older rooms', () => {
+  const router = {} as AppRouterInstance;
+  for (const [type, slug, score, title] of [
+    ['prompt', 'would-you-rather', 0, 'Everyone agreed in 0 of 3 rounds'],
+    ['predict', 'who-remembers', 2, 'Your memories matched in 2 of 3 rounds'],
+  ] as const) {
+    const props = bundle(type);
+    props.game.slug = slug;
+    props.players = props.players.slice(0, 2).map(player => ({ ...player, score }));
+    props.room = { ...props.room, host_id: 'a', winner_ids: score ? ['a', 'b'] : [], status: 'finished' };
+    const view = render(<AppRouterContext.Provider value={router}><EndScreen {...props} /></AppRouterContext.Provider>);
+    assert.ok(view.getByRole('heading', { name: title }));
+    assert.ok(view.getByRole('heading', { name: 'Shared points' }));
+    assert.ok(view.getByText(/Wins and streaks stay the same/));
+    assert.equal(view.getAllByRole('listitem').length, 2);
+    assert.doesNotMatch(view.container.textContent!, /winner|tie!|crown|🥇/i);
+    view.unmount();
+  }
+});
+
+test('competitive results give medals to positive joint winners and no medals in a scoreless game', () => {
+  const router = {} as AppRouterInstance;
+  const props = bundle('quiz');
+  props.room = { ...props.room, host_id: 'a', winner_ids: ['a', 'b', 'c'], status: 'finished' };
+  const view = render(<AppRouterContext.Provider value={router}><EndScreen {...props} /></AppRouterContext.Provider>);
+  assert.ok(view.getByRole('heading', { name: 'No winner this game' }));
+  assert.doesNotMatch(view.container.textContent!, /🥇|crown/);
+  props.players = props.players.map((player, i) => ({ ...player, score: Number(i < 2) }));
+  props.room = { ...props.room, winner_ids: ['a', 'b'] };
+  view.rerender(<AppRouterContext.Provider value={router}><EndScreen {...props} /></AppRouterContext.Provider>);
+  assert.equal(view.getAllByText('Joint winner').length, 2);
+  assert.equal(view.getAllByLabelText('Rank 1').length, 2);
+});

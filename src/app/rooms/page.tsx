@@ -1,3 +1,4 @@
+import { RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import Link from 'next/link';
 import Image from 'next/image';
 import { gameCover } from '@/lib/game-library';
@@ -28,6 +29,7 @@ function RoomCard({ room, userId }: { room: BrowserRoom; userId: string }) {
   const host = room.room_players.find((p) => p.profile_id === room.host_id);
   const mine = room.room_players.some((p) => p.profile_id === userId);
   const live = room.status === 'playing';
+  const name = room.games?.name ?? 'Game';
   return (
     <div className="glass flex min-w-0 flex-col gap-3 p-5">
       <div className="flex items-start justify-between">
@@ -43,7 +45,7 @@ function RoomCard({ room, userId }: { room: BrowserRoom; userId: string }) {
         </div>
       </div>
       <div>
-        <div className="text-xl font-bold tracking-tight">{room.games?.name ?? 'Game'}</div>
+        <h3 className="text-xl font-bold tracking-tight">{name}</h3>
         <p className="mt-1 text-sm text-white/65">
           Hosted by <span className="font-bold [overflow-wrap:anywhere]">{host?.display_name ?? '…'}</span> ·{' '}
           {room.is_public ? 'Public room' : 'Private room'}
@@ -51,12 +53,14 @@ function RoomCard({ room, userId }: { room: BrowserRoom; userId: string }) {
         </p>
       </div>
       <div className="mt-auto flex items-center justify-between pt-2">
-        <span className="text-xs font-bold text-white/70">
-          {room.room_players.length}/{roomCapacity(room.games?.type)} players
-        </span>
+        <div className="text-xs font-bold text-white/70">
+          {mine && <p className="mb-1">Code <span className="font-mono text-sm tracking-wider text-white">{room.code}</span></p>}
+          <p>{room.room_players.length}/{roomCapacity(room.games?.type)} players</p>
+        </div>
         {mine ? (
           <Link
             href={`/room/${room.code}`}
+            aria-label={`Return to ${name}, room ${room.code}`}
             className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-bold text-[#0a0918]"
             style={{ background: 'var(--accent)' }}
           >
@@ -67,6 +71,7 @@ function RoomCard({ room, userId }: { room: BrowserRoom; userId: string }) {
         ) : (
           <Link
             href={`/room/${room.code}`}
+            aria-label={`Join ${name} hosted by ${host?.display_name ?? 'another player'}`}
             className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-bold text-[#0a0918]"
             style={{ background: 'var(--accent)' }}
           >
@@ -78,17 +83,28 @@ function RoomCard({ room, userId }: { room: BrowserRoom; userId: string }) {
   );
 }
 
-function Section({ title, rooms, userId }: { title: string; rooms: BrowserRoom[]; userId: string }) {
-  if (rooms.length === 0) return null;
-  return (
-    <div>
-      <h2 className="flex items-baseline gap-3 border-b border-white/15 pb-3 text-xl font-bold tracking-tight">{title}<span className="text-sm text-white/70">{rooms.length}</span></h2>
-      <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {rooms.map((r) => (
-          <RoomCard key={r.id} room={r} userId={userId} />
-        ))}
-      </div>
+function Section({ id, title, rooms, userId, preview = rooms.length, empty }: {
+  id: string; title: string; rooms: BrowserRoom[]; userId: string; preview?: number; empty?: React.ReactNode;
+}) {
+  if (!rooms.length && !empty) return null;
+  const cards = (items: BrowserRoom[]) => (
+    <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {items.map(room => <RoomCard key={room.id} room={room} userId={userId} />)}
     </div>
+  );
+  const more = rooms.length - preview;
+  return (
+    <section id={id} tabIndex={-1} aria-labelledby={`${id}-title`} className="scroll-mt-24">
+      <h2 id={`${id}-title`} className="flex items-baseline gap-3 border-b border-white/15 pb-3 text-xl font-bold tracking-tight">{title}<span className="text-sm text-white/70">{rooms.length}</span></h2>
+      {rooms.length ? cards(rooms.slice(0, preview)) : <p className="mt-3 text-sm text-white/75">{empty}</p>}
+      {more > 0 && <details className="directory-more mt-3">
+        <summary>
+          <span>Show {more} more {more === 1 ? 'room' : 'rooms'}</span>
+          <span>Show fewer rooms</span>
+        </summary>
+        {cards(rooms.slice(preview))}
+      </details>}
+    </section>
   );
 }
 
@@ -127,6 +143,7 @@ export default async function RoomsPage() {
   const openLobbies = rooms.filter(
     (r) =>
       r.is_public &&
+      r.games?.slug !== RETIRED_AFTER_DARK &&
       r.status === 'lobby' &&
       r.room_players.length < roomCapacity(r.games?.type) &&
       !r.room_players.some((p) => p.profile_id === user.id)
@@ -140,7 +157,7 @@ export default async function RoomsPage() {
       <header className="room-directory">
         <div>
           <h1 className="room-display">Game rooms<span aria-hidden="true">.</span></h1>
-          <p>Return to a match or join an open table.</p>
+          <p>Return to a match or <a className="text-[var(--accent-cool)] underline underline-offset-4" href="#open-lobbies">browse open lobbies</a>.</p>
         </div>
         <div className="directory-actions">
           <Link href="/rooms/join" className="btn-secondary">Join with code</Link>
@@ -148,17 +165,11 @@ export default async function RoomsPage() {
         </div>
       </header>
 
-      {(error || membershipError) && <p role="alert" className="glass-sm p-4 text-red-200">Rooms could not be loaded. Refresh the page to try again.</p>}
-      <Section title="Your rooms" rooms={mine} userId={user.id} />
-      <Section title="Open lobbies" rooms={openLobbies} userId={user.id} />
-      <Section title="Live now" rooms={liveNow} userId={user.id} />
-
-      {!error && !membershipError && mine.length === 0 && openLobbies.length === 0 && liveNow.length === 0 && (
-        <div className="glass p-8 text-center text-white/60">
-          <div className="text-4xl">🌍</div>
-          <p className="mt-3">No rooms are open right now. Create one and invite your friends.</p>
-        </div>
-      )}
+      {(error || membershipError) && <p id={error ? 'open-lobbies' : undefined} role="alert" className="glass-sm scroll-mt-24 p-4 text-red-200">Rooms could not be loaded. Refresh the page to try again.</p>}
+      <Section id="your-rooms" title="Your rooms" rooms={mine} userId={user.id} preview={3} />
+      {!error && <Section id="open-lobbies" title="Open lobbies" rooms={openLobbies} userId={user.id}
+        empty={<>No public lobbies are available to join right now. <Link className="underline underline-offset-4" href="/rooms/new">Create a room</Link> or <Link className="underline underline-offset-4" href="/rooms/join">join with a code</Link>.</>} />}
+      <Section id="live-now" title="Live now" rooms={liveNow} userId={user.id} />
     </div>
   );
 }

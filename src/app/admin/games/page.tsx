@@ -1,4 +1,5 @@
 'use client';
+import { AFTER_DARK_NOTICE, listingScope, RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { Game } from '@/lib/types';
@@ -22,7 +23,7 @@ export default function AdminGamesPage() {
   const [form, setForm] = useState({ name: '', emoji: '🎲', description: '', type: 'quiz', config: '{}' });
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('games').select('*').order('sort_order');
+    const { data, error } = await supabase.from('games').select('*').neq('slug', RETIRED_AFTER_DARK).order('sort_order');
     if (error) throw error;
     return (data as Game[]) ?? [];
   }, [supabase]);
@@ -42,13 +43,13 @@ export default function AdminGamesPage() {
   }
 
   async function toggleActive(g: Game) {
-    const { error } = await supabase.from('games').update({ is_active: !g.is_active }).eq('id', g.id);
-    flash(error ? `Error: ${error.message}` : `${g.name} is now ${g.is_active ? 'hidden' : 'live'}`);
+    const { error } = await supabase.from('games').update({ is_active: !g.is_active }).eq('id', g.id).neq('slug', RETIRED_AFTER_DARK);
+    flash(error ? `Error: ${error.message}` : `${g.name} is now ${g.is_active ? 'hidden' : 'visible'} ${listingScope(g)}`);
     refresh();
   }
 
   async function saveEdit(g: Game, patch: Partial<Game>) {
-    const { error } = await supabase.from('games').update(patch).eq('id', g.id);
+    const { error } = await supabase.from('games').update(patch).eq('id', g.id).neq('slug', RETIRED_AFTER_DARK);
     flash(error ? `Error: ${error.message}` : 'Saved ✔');
     refresh();
   }
@@ -63,6 +64,7 @@ export default function AdminGamesPage() {
     }
     const slug = form.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     if (!slug) return flash('Name required');
+    if (slug === RETIRED_AFTER_DARK) return flash(AFTER_DARK_NOTICE);
     const { error } = await supabase.from('games').insert({
       slug,
       name: form.name.trim(),
@@ -81,7 +83,8 @@ export default function AdminGamesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      {msg && <div className="glass-sm p-3 text-sm font-bold text-indigo-200">{msg}</div>}
+      <p className="text-sm text-white/75">Visibility controls the online and solo listings shown below. Pass-and-play versions stay available on one device.</p>
+      {msg && <div role="status" className="glass-sm p-3 text-sm font-bold text-indigo-200">{msg}</div>}
 
       <button className="btn !w-auto self-start px-6" onClick={() => setShowNew(!showNew)}>
         {showNew ? 'Cancel' : '➕ Create a new game'}
@@ -149,23 +152,21 @@ function GameEditor({
 
   return (
     <div className="glass p-5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <input className="input !w-16 !p-2 text-center text-xl" value={emoji} onChange={(e) => setEmoji(e.target.value)} maxLength={4} />
-          <input className="input !p-2 font-black" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <span className="pill !text-[11px]">{game.type}</span>
+      <div className="flex items-center gap-2">
+        <input aria-label={`Emoji for ${game.name}`} className="input !w-14 shrink-0 !p-2 text-center text-xl" value={emoji} onChange={(e) => setEmoji(e.target.value)} maxLength={4} />
+        <input aria-label={`Name for ${game.name}`} className="input min-w-0 !p-2 font-black" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
-      <textarea className="input mt-3 min-h-16 text-sm" value={description} onChange={(e) => setDescription(e.target.value)} />
-      <div className="mt-3 flex flex-wrap gap-2">
+      <textarea aria-label={`Description for ${game.name}`} rows={3} className="input mt-3 min-h-16 text-sm" value={description} onChange={(e) => setDescription(e.target.value)} />
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <button className={`btn-secondary !w-auto !px-4 !py-2 text-sm ${game.is_active ? '' : '!border-amber-400/40 !text-amber-200'}`} onClick={onToggle}>
-          {game.is_active ? 'Hide from players' : 'Make live'}
+          {game.is_active ? 'Hide' : 'Show'} {listingScope(game)}
         </button>
         {dirty && (
           <button className="btn !w-auto !px-4 !py-2 text-sm" onClick={() => onSave({ name, description, emoji })}>
             Save changes
           </button>
         )}
+        <span className="pill ml-auto shrink-0 !text-[11px]">{game.type}</span>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { AFTER_DARK_NOTICE, RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextResponse } from 'next/server';
@@ -12,6 +13,7 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
 
   if (me) return NextResponse.json({ ok: true }); // already in — rejoin
   if (room.status !== 'lobby') return jsonError('Game already started', 409);
+  if (ctx.game.slug === RETIRED_AFTER_DARK) return jsonError(AFTER_DARK_NOTICE, 410);
   const maxPlayers = roomCapacity(ctx.game.type);
   if (ctx.players.length >= maxPlayers)
     return jsonError(maxPlayers === 2 ? 'This game is for exactly 2 players' : `Room is full (max ${maxPlayers})`, 409);

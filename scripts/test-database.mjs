@@ -79,4 +79,6 @@ try {
   assert.equal(sql(`select count(*) from match_history where room_id='${r3}';`),'0');
 } finally { sql('drop trigger audit_reject_history on match_history; drop function public.audit_reject_history();'); }
 console.log('PASS finalization rolls back room, history and statistics together on persistence failure');
-console.log('Database verification: 8 check groups passed (isolated local container only)');
+sql(readFileSync('tests/room-results.sql', 'utf8'));
+console.log('PASS shared scores preserve streaks, zero ties award no wins and positive competitive ties credit both players');
+console.log('Database verification: 9 check groups passed (isolated local container only)');

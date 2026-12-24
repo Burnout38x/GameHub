@@ -79,6 +79,8 @@ function OnlineSiegeView({ exit, initial, ...props }: RoomBundle & { initial: Pu
   // Wait for the final shot to land on this phone before showing the results.
   const finalTurn = Math.max(siege.replayTurn, parseOnlineSiege(room.round_state)?.replayTurn ?? -1);
   if ((room.status === 'finished' || driver.status === 'finished') && !driver.playback && driver.seen >= finalTurn) {
+    // The battle poll can finish before the room snapshot contains the credits.
+    if (room.status !== 'finished') return <p role="status" className="glass p-4 text-center">Updating final scores…</p>;
     return <><BattleResultBanner room={room} players={players} /><EndScreen {...props} /></>;
   }
 
@@ -144,8 +146,8 @@ function OnlineSiegeView({ exit, initial, ...props }: RoomBundle & { initial: Pu
 }
 
 const REASONS = {
-  royals: 'Every royal on one side was knocked out!',
-  shots: 'Out of ammunition — the stronger fortress wins.',
+  royals: 'One fortress lost all its royals.',
+  shots: 'All shots used. The stronger fortress wins.',
   forfeit: 'A commander left the battlefield.',
 } as const;
 
@@ -155,14 +157,17 @@ export function BattleResultBanner({ room, players }: Pick<RoomBundle, 'room' | 
   const result = siege?.result;
   if (!siege || !result) return null;
   const coop = siege.mode === 'coop';
+  const reason = result.winner === null
+    ? result.reason === 'royals' ? 'Both fortresses lost all their royals.' : 'All shots used. Both fortresses have equal strength.'
+    : REASONS[result.reason];
   const nameOf = (seat: number) => players.find(player => player.profile_id === siege.players[seat])?.display_name ?? (seat === 0 ? 'Host' : 'Challenger');
   return (
     <section className="glass-sm mx-auto mt-6 w-full max-w-xl p-4 text-center" aria-label="Battle report">
-      <p className="eyebrow">🏰 Battle report</p>
-      <p className="mt-1 font-bold">{REASONS[result.reason]}</p>
+      <p className="eyebrow">🏰 Fortress strength</p>
+      <p className="mt-1 font-bold">{reason}</p>
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-        <div className="glass-sm p-2"><span className="block text-xs text-white/60">{coop ? 'Your team’s fortress' : `${nameOf(0)}’s fortress`}</span><strong>{result.score[0]} pts{result.winner === 0 ? ' · 🏆' : ''}</strong></div>
-        <div className="glass-sm p-2"><span className="block text-xs text-white/60">{coop ? 'The Machine’s fortress' : `${nameOf(1)}’s fortress`}</span><strong>{result.score[1]} pts{result.winner === 1 ? ' · 🏆' : ''}</strong></div>
+        <div className="glass-sm p-2 [overflow-wrap:anywhere]"><span className="block text-xs text-white/60">{coop ? 'Your team’s fortress' : `${nameOf(0)}’s fortress`}</span><strong>{result.score[0]}{result.winner === 0 ? ' · 🏆' : ''}</strong></div>
+        <div className="glass-sm p-2 [overflow-wrap:anywhere]"><span className="block text-xs text-white/60">{coop ? 'The Machine’s fortress' : `${nameOf(1)}’s fortress`}</span><strong>{result.score[1]}{result.winner === 1 ? ' · 🏆' : ''}</strong></div>
       </div>
     </section>
   );

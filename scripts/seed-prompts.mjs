@@ -168,7 +168,7 @@ const EASY_RIDDLES = [
   ['What gets bigger the more you take away from it?', 'A hole', ['A hole', 'A debt', 'A shadow', 'An echo']],
   ['I follow you everywhere but disappear in the dark. What am I?', 'Your shadow', ['Your shadow', 'Your phone', 'A dog', 'The moon']],
   ['What has legs but doesn’t walk?', 'A table', ['A table', 'A snake', 'A fish', 'A wheel']],
-  ['What kind of band never plays music?', 'A rubber band', ['A rubber band', 'A boy band', 'A headband', 'A wristband']],
+  ['What kind of band never plays music?', 'A rubber band', ['A rubber band', 'A boy band', 'A jazz band', 'A marching band']],
   ['What has ears but cannot hear?', 'Corn', ['Corn', 'A wall', 'A cup', 'A book']],
 ];
 

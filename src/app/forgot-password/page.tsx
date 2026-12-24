@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import AccountAlert from '@/components/AccountAlert';
+import { ACCOUNT_UNAVAILABLE, accountError } from '@/lib/account-errors';
 import AccountSpread from '@/components/AccountSpread';
 
 export default function ForgotPasswordPage() {
@@ -21,14 +23,14 @@ export default function ForgotPasswordPage() {
       if (error) {
         setError(/rate limit/i.test(error.message)
           ? 'Too many reset emails sent recently — the email service needs to cool down. Please try again in about an hour.'
-          : error.message);
+          : accountError(error));
         setBusy(false);
         return;
       }
       setSent(true);
       setBusy(false);
     } catch {
-      setError('Connection interrupted. Please try again.');
+      setError(ACCOUNT_UNAVAILABLE);
       setBusy(false);
     }
   }
@@ -50,7 +52,7 @@ export default function ForgotPasswordPage() {
             <label className="field-label" htmlFor="email">Email</label>
             <input id="email" type="email" required className="input" value={email}
               onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-            {error && <p role="alert" className="account-error">{error}</p>}
+            <AccountAlert message={error} />
             <button className="btn mt-6" disabled={busy}>
               {busy ? 'Sending…' : 'Send reset link'}
             </button>

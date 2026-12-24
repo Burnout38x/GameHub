@@ -34,6 +34,11 @@ export default function HomePage() {
           </Link>)}
       </div>
     </section>
+    <Link href="/games/local/lagoon-launch" className="night-duel">
+      <Image src="/covers/lagoon-launch.svg" alt="" width={800} height={450} unoptimized />
+      <span><small>New · Two players</small><strong>Lagoon Launch</strong>Topple the beacons in three shots. Pass the phone or send a turn link.</span>
+      <b>Play a duel <span aria-hidden="true">↗</span></b>
+    </Link>
     <GamePicker />
   </div>;
 }

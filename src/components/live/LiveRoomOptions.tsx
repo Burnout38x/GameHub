@@ -4,6 +4,7 @@ import { lengths, type DuetMode } from '@/lib/duet/types';
 import { tripLengths } from '@/lib/postcards/types';
 import { isUntimedPairGame, type LiveType } from '@/lib/live/types';
 import { MIXED, SECTIONS } from '@/lib/bowl/types';
+import { ROOM_PREDICTION_RULE } from '@/lib/dilemma/view';
 import { MIXED_TOPIC, TOPICS } from '@/lib/dilemma/types';
 
 /** Room-creation choices for the live games: section, topic, mode, length and pace. */
@@ -83,9 +84,10 @@ export default function LiveRoomOptions({ type, value, onChange }: { type: LiveT
         </select>
         <label className="field-label" htmlFor="mode">Mode</label>
         <select id="mode" className="input" value={value.mode} onChange={event => set({ mode: event.target.value === 'spotlight' ? 'spotlight' : 'classic' })}>
-          <option value="classic">👀 Read the Room — predict the favourite answer</option>
+          <option value="classic">👀 Read the Room — everyone predicts</option>
           <option value="spotlight">🔥 Hot Seat — guess what one friend would do</option>
         </select>
+        {value.mode === 'classic' && <p className="mt-2 text-sm text-white/75">{ROOM_PREDICTION_RULE}</p>}
         {value.mode === 'spotlight' && <p className="mt-2 text-xs text-white/60">Rounds are evened out so everyone takes the same number of turns in the hot seat.</p>}
       </>}
       <label className="field-label" htmlFor="rounds">{ROUNDS[type].label}</label>

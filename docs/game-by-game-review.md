@@ -1,6 +1,6 @@
 # GameHub review by game
 
-The reviewed catalogue contains **26 distinct titles**. The 25 online games, 11 pass-and-play games and three solo games overlap. The retired standalone After Dark entry is excluded. Truth or Dare offers its deck choices in one room.
+The reviewed catalogue contains **27 distinct titles**. The 25 online games, 12 pass-and-play games and three solo games overlap. The retired standalone After Dark entry is excluded. Truth or Dare offers its deck choices in one room.
 
 ## Room checklist
 
@@ -37,7 +37,8 @@ The table lists the settings exercised or inspected, plus the title-specific gam
 | Market Day | Fixed ten days, visibility | Move, purchase, trade with acceptance, ten rounds and 14–10 result | — |
 | Pocket Paradise | Solo settings, Daily and Practice | Save and reload, undo, 20 plots, SVG postcard and replay | Solo only |
 
-- [Pass-and-play review](pass-play-review.md) covers all 11 games through results and replay or settings.
+- [Pass-and-play review](pass-play-review.md) covers the original 11 games through results and replay or settings.
+- [Release review](release-review.md) covers Lagoon Launch and the design panel’s follow-up checks.
 - [Online round review](online-rounds-review.md) covers 18 games with the shared scoreboard, plus seven additional server scenarios.
 - [Board and card review](board-games-review.md) covers Whot, Fortress Feud, Market Day and Pocket Paradise.
 
@@ -51,9 +52,9 @@ The table lists the settings exercised or inspected, plus the title-specific gam
 
 ## Verification and limits
 
-Used Node 24, Next.js production builds, headless Chromium, local PostgreSQL and PostgREST with disposable authentication fixtures. Applied the project schema and migrations to that isolated database. Enabled the reviewed catalogue locally and supplemented missing prompt content for Doctor Dash, Riddle Rush, Emoji Movie Guess, Never Have I Ever and 2-Minute Challenge. No account, content, activation or room data was written to production.
+Used Node 24, Next.js production builds, headless Chromium, local PostgreSQL and PostgREST with disposable authentication fixtures. Applied the project schema and migrations to that isolated database. Enabled the reviewed catalogue locally and supplemented missing prompt content for Doctor Dash, Riddle Rush, Emoji Movie Guess, Never Have I Ever and 2-Minute Challenge. Production checks used the restored catalogue. The release updated the scoring procedure, three game descriptions and one riddle. No production player or room was created for testing.
 
-The build, TypeScript, lint and all 208 automated tests passed. Automated accessibility checks included the main content of 75 room screens and 55 pass-and-play states. Rechecked the Brain Bowl indicator and the room directory after correcting their accessible label and text contrast. These checks do not establish full accessibility compliance.
+The build, TypeScript, lint and all 245 automated tests passed. Automated accessibility checks included the main content of 75 room screens and 55 pass-and-play states. Rechecked the Brain Bowl indicator and the room directory after correcting their accessible label and text contrast. These checks do not establish full accessibility compliance.
 
 Run the repository checks from the project root with the standard local environment configured.
 
@@ -65,4 +66,4 @@ npm test
 npm run build
 ```
 
-The public game library showed an online loading error during inspection. This review did not verify the deployed database configuration, real signup or email delivery. Physical phones, other browsers, every campaign level and all possible settings combinations remain outside the tested scope.
+The public library initially showed an online loading error. After the Supabase project was restored, all 25 online games returned. Real signup and email delivery remain untested. Physical phones, other browsers, every campaign level and all possible settings combinations remain outside the tested scope.

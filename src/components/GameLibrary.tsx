@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { gameCover, GAME_CATEGORIES, gameCategory, matchesGame, type GameMode, type LibraryFilters } from '@/lib/game-library';
+import { gameCover, GAME_CATEGORIES, gameCategory, gameCategoryLabel, matchesGame, type GameMode, type LibraryFilters } from '@/lib/game-library';
 import { minimumRoomPlayers, roomCapacity } from '@/lib/game-utils';
 
 type OnlineGame = { id: string; slug: string; name: string; description: string; emoji: string; type: string };
@@ -29,13 +29,17 @@ function catalog(online: OnlineGame[], local: LocalGame[]) {
   }
   for (const game of local) {
     const entry = games.get(game.slug) ?? { ...game, launches: [] as Launch[] };
-    entry.launches.push({ mode: 'local', href: `/games/local/${game.slug}`, label: 'Pass & play', accessibleName: `Play ${game.name} on one device`, meta: game.meta });
+    const byLink = game.slug === 'lagoon-launch';
+    entry.launches.push({
+      mode: 'local', href: `/games/local/${game.slug}`, label: byLink ? 'Play a duel' : 'Pass & play',
+      accessibleName: `Play ${game.name} on one device${byLink ? ' or by link' : ''}`, meta: game.meta,
+    });
     games.set(game.slug, { ...entry, local: game });
   }
   return [...games.values()];
 }
 
-function LibraryCard({ game, mode }: { game: Entry; mode: GameMode }) {
+function LibraryCard({ game, mode, showCategory }: { game: Entry; mode: GameMode; showCategory?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const actions = game.launches.filter(action => mode === 'all' || action.mode === mode);
   const cover = gameCover(game.slug);
@@ -57,6 +61,7 @@ function LibraryCard({ game, mode }: { game: Entry; mode: GameMode }) {
         ><span aria-hidden="true">{expanded ? '×' : 'i'}</span></button>
       </div>
       <div className="library-body">
+        {showCategory && <p className="library-category">{gameCategoryLabel(game)}</p>}
         <h3>{name}</h3>
         <p className="library-summary">{expanded ? description : summary}</p>
         <div id={detailsId} hidden={!expanded} className="library-details">
@@ -97,12 +102,24 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
   }, []);
   const games = useMemo(() => catalog(online, local), [online, local]);
   const { search, audience, mode, category } = filters;
-  const matching = useMemo(() => games.filter(game =>
-    game.launches.length > 0 && [game, game.local].some(entry => entry && matchesGame(entry, { search, audience, category: 'all', mode: 'all' }, game.launches[0].mode))
-  ), [games, search, audience]);
+  const matching = useMemo(() => games.flatMap(game => {
+    const launches = game.launches.filter(action => {
+      const copy = action.mode === 'local' && game.local ? game.local : game;
+      return matchesGame(copy, { search, audience, category: 'all', mode: 'all' }, action.mode);
+    });
+    if (!launches.length) return [];
+    const localOnly = launches.every(action => action.mode === 'local');
+    return [{ ...game, ...(localOnly && game.local), launches }];
+  }), [games, search, audience]);
   const forMode = matching.filter(game => mode === 'all' || game.launches.some(action => action.mode === mode));
   const forCategory = matching.filter(game => category === 'all' || gameCategory(game) === category);
   const visible = forMode.filter(game => category === 'all' || gameCategory(game) === category);
+  const featureWhot = mode === 'all' && category === 'all' && !search.trim() && online.some(game => game.slug === 'whot' && game.type !== 'solo');
+  const filtered = mode !== 'all' || !!search.trim();
+  const compact = filtered && category === 'all' && visible.length > 0 && visible.length <= 4;
+  const categoryChoices = ([{ id: 'all', label: 'All games' }, ...GAME_CATEGORIES] as const)
+    .map(item => ({ ...item, count: item.id === 'all' ? forMode.length : forMode.filter(game => gameCategory(game) === item.id).length }))
+    .filter(item => !filtered || item.count > 0 || item.id === 'all' || item.id === category);
   function changeSearch(search: string) {
     const url = new URL(window.location.href);
     if (search.trim()) url.searchParams.set('q', search);
@@ -119,7 +136,7 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
   }
   const reset = () => changeMode('all', true);
   return <>
-    {mode === 'all' && category === 'all' && !search.trim() && online.some(game => game.slug === 'whot' && game.type !== 'solo') && (
+    {featureWhot && (
         <section className="whot-feature" aria-labelledby="whot-feature-title">
           <Image src="/brand/whot-feature.webp" alt="" fill preload sizes="(min-width: 1200px) 1160px, 100vw" />
           <div className="whot-copy">
@@ -138,12 +155,12 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
       <details ref={categoryMenu} className="index-menu">
         <summary><span className="index-desktop-label">Categories</span><span className="index-mobile-label">Categories · {GAME_CATEGORIES.find(item => item.id === filters.category)?.label ?? 'All games'}</span></summary>
         <div role="group" aria-label="Game categories" className="index-list">
-          {([{ id: 'all', label: 'All games' }, ...GAME_CATEGORIES] as const).map(item =>
+          {categoryChoices.map(item =>
             <button key={item.id} aria-pressed={filters.category === item.id} onClick={() => {
               setFilters({ ...filters, category: item.id });
               if (categoryMenu.current && window.matchMedia?.('(max-width: 859px)').matches) categoryMenu.current.open = false;
             }}>
-              {item.label}<small>{forMode.filter(game => item.id === 'all' || gameCategory(game) === item.id).length}</small>
+              {item.label}<small>{item.count}</small>
             </button>)}
         </div>
       </details>
@@ -160,8 +177,13 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
     <div className="flex items-center justify-between"><p role="status" className="text-sm text-white/65">{visible.length} {visible.length === 1 ? 'game' : 'games'}</p>
       {(filters.search || filters.category !== 'all' || filters.mode !== 'all') && <button className="nav-link" onClick={reset}>Reset filters</button>}</div>
     {!visible.length && <section className="glass p-8"><h2>No games found</h2><button className="nav-link" onClick={reset}>Show all games</button></section>}
-    {categories.map(category => {
-      const entries = visible.filter(game => (gameCategory(game) ?? 'other') === category.id);
+    {compact ? <section aria-labelledby="shelf-results">
+      <h2 id="shelf-results" className="shelf-title">{search.trim() ? 'Search results' : modes.find(([id]) => id === mode)?.[1]}</h2>
+      <div className="library-grid">{visible.map(game =>
+        <LibraryCard key={game.slug} game={game} mode={mode} showCategory />
+      )}</div>
+    </section> : categories.map(category => {
+      const entries = visible.filter(game => !(featureWhot && game.slug === 'whot') && (gameCategory(game) ?? 'other') === category.id);
       if (!entries.length) return null;
       return <section key={category.id} aria-labelledby={`shelf-${category.id}`}>
         <h2 id={`shelf-${category.id}`} className="shelf-title">{category.label}</h2>

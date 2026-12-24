@@ -1,9 +1,10 @@
+import { AFTER_DARK_NOTICE, RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextResponse } from 'next/server';
 import { loadRoomContext, jsonError } from '@/lib/server/room-actions';
 import { openingScores } from '@/lib/server/round-scores';
-import { shuffle, spotlightRoundCount, roundDeadline, isTurnBased, minimumRoomPlayers } from '@/lib/game-utils';
+import { shuffle, chainTurnCount, spotlightRoundCount, roundDeadline, isTurnBased, minimumRoomPlayers } from '@/lib/game-utils';
 import { createMarketDay } from '@/lib/market-day';
 import { randomInt } from 'node:crypto';
 import { buildRuleRound } from '@/lib/server/rule-round';
@@ -20,6 +21,7 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
 
   if (room.host_id !== userId) return jsonError('Only the host can start', 403);
   if (room.status !== 'lobby') return jsonError('Already started', 409);
+  if (game.slug === RETIRED_AFTER_DARK) return jsonError(AFTER_DARK_NOTICE, 410);
   if (players.length < 1) return jsonError('No players');
   if (game.type === 'predict' && players.length !== 2)
     return jsonError('This game needs exactly 2 players', 409);
@@ -147,7 +149,7 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   } else if (game.type === 'chain') {
     const starters: string[] = game.config?.starters ?? ['ocean', 'music', 'fire', 'dream', 'travel'];
     if (!starters.length) return jsonError('Word Chain needs a starter word', 409);
-    update.total_rounds = Math.min(room.total_rounds, 60);
+    update.total_rounds = chainTurnCount(room.total_rounds, players.length);
     update.round_state = {
       chain: [{ word: starters[Math.floor(Math.random() * starters.length)], by: null, name: null }],
       turnIndex: 0,

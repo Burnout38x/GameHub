@@ -1,7 +1,7 @@
 import type { Room } from '@/lib/types';
 import type { LiveType } from '@/lib/live/types';
 import { MIXED, sectionById } from '@/lib/bowl/types';
-import { OPEN_BOOK_POINTS, READ_POINTS } from '@/lib/dilemma/view';
+import { OPEN_BOOK_POINTS, READ_POINTS, ROOM_PREDICTION_RULE } from '@/lib/dilemma/view';
 import { MIXED_TOPIC, topicById } from '@/lib/dilemma/types';
 import Link from 'next/link';
 
@@ -15,8 +15,8 @@ const RULES: Record<LiveType, { title: string; body: string; small: string }> = 
   },
   dilemma: {
     title: 'Be honest, then read the room',
-    body: 'Each situation has four choices. Pick what you would really do, then predict the room’s favourite. Right predictions score 100.',
-    small: 'If the most popular answers tie, any of them earns the point bonus.',
+    body: `Choose what you would do. ${ROOM_PREDICTION_RULE}`,
+    small: `A correct prediction earns ${READ_POINTS} points. At least two players must answer. In a group, tied favourites count.`,
   },
   whot: {
     title: 'Empty your hand first',

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { canPlay, cardById, handPoints, powerOf, POWER_HELP, POWER_NAMES, SHAPE_NAMES, SHAPES, type Shape } from '@/lib/whot/cards';
 import type { WhotEvent } from '@/lib/whot/game';
 import { whotSeriesOver, type WhotSeatView } from '@/lib/whot/view';
@@ -7,6 +7,17 @@ import { CardBack, CardFace, ShapeGlyph, cardLabel } from './WhotCard';
 import { CountdownRing, MuteButton } from '@/components/live/parts';
 import type { Cue } from '@/components/live/sfx';
 import s from './Whot.module.css';
+
+function keepFocus(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== 'Tab') return;
+  const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled');
+  const first = buttons[0];
+  const last = buttons[buttons.length - 1];
+  if (event.target === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+}
 
 /** Everything the table needs, whether the game runs on the server or in this browser. */
 export interface TableState {
@@ -181,6 +192,14 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
   const rootRef = useRef<HTMLDivElement>(null);
   const marketRef = useRef<HTMLSpanElement>(null);
   const handRef = useRef<HTMLDivElement>(null);
+  const callOrigin = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const origin = callOrigin.current;
+    if (calling !== null || !origin) return;
+    callOrigin.current = null;
+    if (origin.isConnected && !origin.disabled) origin.focus({ preventScroll: true });
+    else handRef.current?.focus({ preventScroll: true });
+  }, [calling]);
   const backRef = useRef<HTMLSpanElement>(null);
   const flownRef = useRef<number | null>(null);
 
@@ -222,9 +241,9 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
     else play('flip');
   }, [table.step, table.events, table.winners, table.me, play]);
 
-  const choose = (id: number) => {
+  const choose = (id: number, origin: HTMLButtonElement) => {
     if (!isPlayable(id) || busy || calling !== null) return;
-    if (powerOf(cardById(id)) === 'whot') { setCall({ card: id, step: table.step, handNo: table.handNo }); return; }
+    if (powerOf(cardById(id)) === 'whot') { callOrigin.current = origin; setCall({ card: id, step: table.step, handNo: table.handNo }); return; }
     onPlay(id);
   };
 
@@ -307,7 +326,7 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
               const arrival = fresh >= 0 && myDraw ? { animationDelay: `${myDraw.delay + fresh * CARD_GAP_MS + FLIGHT_MS - 140}ms` } : undefined;
               return (
                 <button key={id} type="button" style={arrival} className={`${s.handCard} ${fresh >= 0 ? s.drawn : ''} ${can ? s.playable : myTurn ? s.blocked : ''}`} disabled={!can || busy || calling !== null}
-                  onClick={() => choose(id)} aria-label={`${cardLabel(id)}${can ? ', playable' : ''}`}>
+                  onClick={event => choose(id, event.currentTarget)} aria-label={`${cardLabel(id)}${can ? ', playable' : ''}`}>
                   <CardFace id={id} width={74} />
                 </button>
               );
@@ -316,7 +335,7 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
         </div>
 
         {calling !== null && (
-          <div className={s.overlay} role="dialog" aria-modal="true" aria-labelledby="whot-call-title" onKeyDown={event => { if (event.key === 'Escape') setCall(null); }}>
+          <div className={s.overlay} role="dialog" aria-modal="true" aria-labelledby="whot-call-title" onKeyDown={event => { if (event.key === 'Escape') setCall(null); else keepFocus(event); }}>
             <div className={s.sheet}>
               <h2 id="whot-call-title">I need…</h2>
               {timed && <p role="timer" className="text-sm font-bold">{now ? Math.ceil((table.deadline - now) / 1000) : table.turnSeconds}s left</p>}

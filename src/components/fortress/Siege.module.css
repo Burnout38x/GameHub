@@ -96,16 +96,12 @@
 .error { background: rgb(153 27 27 / .9); }
 
 .panel { grid-area: panel; display: flex; min-width: 0; flex-direction: column; gap: 8px; }
-.ammo { display: flex; gap: 6px; overflow-x: auto; padding: 6px 2px 4px; scrollbar-width: thin; }
-@media (orientation: landscape) and (max-height: 560px) {
-  .ammo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }
-}
+.ammo { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; padding: 6px 2px 4px; }
 .chip {
   position: relative;
   display: grid;
-  min-width: 64px;
+  min-width: 0;
   min-height: 54px;
-  flex: none;
   justify-items: center;
   align-content: center;
   gap: 2px;
@@ -119,7 +115,7 @@
 .chip:disabled { opacity: .4; cursor: not-allowed; }
 .chipOn { border-color: #fde047; box-shadow: 0 0 0 3px rgb(253 224 71 / .3), 0 3px 0 var(--control-shadow); }
 .chipEmoji { font-size: 19px; line-height: 1; }
-.chipName { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 800; }
+.chipName { font-size: 11px; font-weight: 800; line-height: 1.1; }
 .chipCost { font-size: 11px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .blurb { min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: rgb(var(--ink-rgb) / .72); }
 .group { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
@@ -158,5 +154,15 @@
 /* Desktop: a wide battlefield with the war table as a strip underneath. */
 @media (min-width: 1024px) and (min-height: 561px) {
   .panel { display: grid; flex-direction: unset; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; gap: 8px 18px; }
-  .ammo { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); overflow: visible; }
+}
+
+/* Keep all eight choices visible on phones, including the two elixir shots. */
+@media (max-width: 660px), (orientation: landscape) and (max-height: 560px) {
+  .ammo { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 3px; }
+  .chip { display: flex; min-height: 46px; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 4px; border-radius: 10px; padding: 3px 1px; line-height: 1.05; }
+  .chipName { order: 1; width: 100%; }
+  .chipEmoji { font-size: 15px; }
+}
+@media (max-width: 660px) and (max-height: 620px) {
+  .camButton { width: 32px; height: 32px; }
 }

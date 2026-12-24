@@ -1,6 +1,10 @@
 import './dom-environment';
 import './css-modules';
 import React, { act } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import DilemmaPlay from '../src/components/live/DilemmaPlay';
+import { dilemmaEngine, type DilemmaState } from '../src/lib/dilemma/engine';
+import type { DilemmaView } from '../src/lib/dilemma/view';
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { render, cleanup, fireEvent } from '@testing-library/react';
@@ -10,6 +14,8 @@ import { roomPace, playerRange, roomLength } from '../src/lib/room-settings';
 import { minimumRoomPlayers, roomCapacity } from '../src/lib/game-utils';
 import { ENGINES } from '../src/lib/live/registry';
 import { Podium } from '../src/components/live/parts';
+import Lobby from '../src/components/room/Lobby';
+import type { RoomBundle } from '../src/components/room/RoomClient';
 import LiveLobbyInfo from '../src/components/live/LiveLobbyInfo';
 import { returnPath } from '../src/lib/return-path';
 import { SECTIONS } from '../src/lib/bowl/types';
@@ -36,6 +42,24 @@ function form(slug: string) {
   const choose = (id: string, value: string) => fireEvent.change(field(id), { target: { value } });
   return { ...view, field, choose };
 }
+
+test('Word Chain explains full cycles and previews the adjusted turns as the roster changes', () => {
+  const setup = form('word-chain');
+  assert.ok(setup.getByText(/12 turns become 15 for five players/));
+  setup.unmount();
+  const bundle = {
+    room: { status: 'lobby', total_rounds: 12, host_id: '0', mode: 'classic' },
+    game: { ...game('chain', 'word-chain'), config: {} },
+    players: Array.from({ length: 5 }, (_, i) => ({ id: String(i), profile_id: String(i), display_name: 'Player ' + i })),
+    userId: 'observer',
+  } as unknown as RoomBundle;
+  const view = render(<Lobby {...bundle} code="TEST22" inRoom={false} />);
+  assert.ok(view.getByText('15 turns'));
+  assert.ok(view.getByText(/3 turns each with 5 players/));
+  view.rerender(<Lobby {...bundle} players={bundle.players.slice(0, 4)} code="TEST22" inRoom={false} />);
+  assert.ok(view.getByText('12 turns'));
+  assert.ok(view.getByText('3 turns each with 4 players.'));
+});
 
 test('switching games resets incompatible timers, modes, decks and live settings', () => {
   const { field, choose } = form('mystery-card');
@@ -114,6 +138,51 @@ test('the results podium has one place per finisher, with units for ties', () =>
   result.rerender(<Podium rows={rows.map(row => ({ ...row, points: 100 }))} unit="pts" />);
   assert.equal(result.getAllByText('100 pts').length, 2);
   assert.equal(result.getAllByText('1').length, 2);
+});
+
+test('Read the Room setup and lobby explain pair and group predictions only for that mode', () => {
+  const setup = form('what-would-you-do');
+  assert.ok(setup.getByText(/With two players, predict each other’s choice.*group’s favourite/));
+  setup.choose('mode', 'spotlight');
+  assert.equal(setup.queryByText(/With two players/), null);
+  setup.unmount();
+  const room = { mode: 'classic', total_rounds: 6, round_state: { setup: {} }, difficulty: 'mixed', is_public: false, answer_seconds: null } as const;
+  const lobby = render(<LiveLobbyInfo type="dilemma" room={room} />);
+  assert.ok(lobby.getByText(/With two players, predict each other’s choice/));
+  assert.ok(lobby.getByText(/At least two players must answer/));
+});
+
+test('the pair reveal identifies the other player’s answer and separates it from my guess', () => {
+  const players = [{ id: 'ada', name: 'Ada' }, { id: 'bayo', name: 'Bayo' }];
+  let state = dilemmaEngine.create({ players, setup: { topic: 'love' }, difficulty: 'mixed', mode: 'classic', rounds: 6, seconds: 45, seed: 9, now: 0 }) as DilemmaState;
+  const root = document.createElement('div');
+  const show = (userId: string) => {
+    const initial = dilemmaEngine.view(state, userId, 0) as DilemmaView;
+    root.innerHTML = renderToStaticMarkup(<DilemmaPlay initial={initial} userId={userId} code="TEST22" onFinished={() => {}} />);
+    return root.querySelectorAll('[role="listitem"]');
+  };
+  show('ada');
+  assert.match(root.textContent!, /What will Bayo pick/);
+  const first = dilemmaEngine.act(state, 'ada', { type: 'pick', round: 0, choice: 0, guess: 0 }, 0);
+  assert.ok('state' in first);
+  const timeout = dilemmaEngine.advance(first.state, first.state.deadline);
+  assert.ok('state' in timeout);
+  state = timeout.state;
+  show('ada');
+  assert.match(root.textContent!, /No score/);
+  assert.doesNotMatch(root.textContent!, /✓/);
+  const both = dilemmaEngine.act(first.state, 'bayo', { type: 'pick', round: 0, choice: 1, guess: 0 }, 0);
+  assert.ok('state' in both);
+  state = both.state;
+  const ada = show('ada');
+  assert.match(ada[0].textContent!, /Your guess/);
+  assert.doesNotMatch(ada[0].textContent!, /✓/);
+  assert.match(ada[1].textContent!, /✓/);
+  assert.match(root.textContent!, /Missed prediction.*Bayo chose/);
+  const bayo = show('bayo');
+  assert.match(bayo[0].textContent!, /✓.*Your guess/);
+  assert.doesNotMatch(bayo[1].textContent!, /✓/);
+  assert.match(root.textContent!, /\+100.*Ada chose/);
 });
 
 test('the lobby explains only the selected game mode', () => {

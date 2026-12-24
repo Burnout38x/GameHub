@@ -1,3 +1,4 @@
+import { AFTER_DARK_NOTICE, RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
     .eq('id', gameId)
     .maybeSingle();
   if (gameError) return jsonError('Could not load this game. Try again.', 503);
+  if (game?.slug === RETIRED_AFTER_DARK) return jsonError(AFTER_DARK_NOTICE, 410);
   if (game?.type === 'solo') return jsonError('Open this game from the solo library');
   if (!game || !game.is_active) return jsonError('Game not found', 404);
   const isBattle = game.type === 'battle';

@@ -1,4 +1,5 @@
 'use client';
+import { RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { Game, Prompt } from '@/lib/types';
@@ -42,6 +43,7 @@ export default function AdminPromptsPage() {
       .from('games')
       .select('*')
       .in('type', ['quiz', 'prompt'])
+      .neq('slug', RETIRED_AFTER_DARK)
       .order('sort_order')
       .then(({ data }) => {
         if (!active) return;

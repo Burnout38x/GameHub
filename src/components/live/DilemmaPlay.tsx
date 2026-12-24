@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { MIXED_TOPIC, topicById } from '@/lib/dilemma/types';
-import type { DilemmaView } from '@/lib/dilemma/view';
+import { OPEN_BOOK_POINTS, type DilemmaView } from '@/lib/dilemma/view';
 import { useLiveRoom } from './useLiveRoom';
 import { useSfx } from './sfx';
 import { CountdownRing, LETTERS, MuteButton, Standings, TILE_COLORS } from './parts';
@@ -16,6 +16,7 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
   const [draft, setDraft] = useState<{ round: number; choice: number | null; guess: number | null }>({ round: initial.index, choice: null, guess: null });
   const topic = topicById(view.card.topic) ?? MIXED_TOPIC;
   const room = view.mode === 'room';
+  const partner = room && view.pair ? view.standings.find(player => player.id !== userId) : undefined;
   const seat = view.seat;
   const inSeat = seat === userId;
   const names = new Map(view.standings.map(standing => [standing.id, standing.name]));
@@ -29,6 +30,7 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
   const ready = (!needsChoice || current.choice !== null) && (!needsGuess || current.guess !== null);
   const reveal = view.phase === 'reveal' ? view.reveal : null;
   const myPick = reveal?.picks.find(entry => entry.id === userId);
+  const theirPick = partner && reveal?.picks.find(entry => entry.id === partner.id);
   const iAmReady = view.ready.includes(userId);
 
   const heard = useRef('');
@@ -68,6 +70,24 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
 
   const total = reveal ? Math.max(1, reveal.counts.reduce((a, b) => a + b, 0)) : 1;
   const seatChoice = reveal && seat ? reveal.picks.find(entry => entry.id === seat)?.choice ?? null : null;
+  const tooFewAnswers = room && reveal && total < 2;
+  let verdict = 'Wrong read';
+  let explanation = '';
+  if (tooFewAnswers) {
+    verdict = 'No score';
+    explanation = 'At least two players must answer for a prediction to count.';
+  } else if (partner) {
+    verdict = 'Missed prediction';
+    if (theirPick?.choice != null) explanation = `${partner.name} chose “${view.card.options[theirPick.choice]}”.`;
+  } else if (room) {
+    verdict = 'Missed the room';
+    explanation = myPick?.points ? 'You read the room perfectly.' : 'The room surprised you.';
+  } else if (inSeat) {
+    verdict = 'Nobody read you';
+    explanation = `${(myPick?.points ?? 0) / OPEN_BOOK_POINTS} friend(s) read you right.`;
+  } else {
+    explanation = seatChoice !== null ? `${seatName} chose “${view.card.options[seatChoice]}”.` : `${seatName} didn’t answer.`;
+  }
   const rows = view.standings.map(standing => ({ id: standing.id, name: standing.name, points: standing.points, gain: reveal?.picks.find(entry => entry.id === standing.id)?.points || undefined }));
 
   return (
@@ -89,7 +109,7 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
 
       {choosing && !locked && <>
         {needsChoice && optionButtons('choice', room ? '1. What would YOU do?' : 'Your honest answer')}
-        {needsGuess && optionButtons('guess', room ? '2. What will most people pick?' : `Your guess for ${seatName}`)}
+        {needsGuess && optionButtons('guess', partner ? `2. What will ${partner.name} pick?` : room ? '2. What will most people pick?' : `Your guess for ${seatName}`)}
         <button type="button" className="btn" disabled={!ready || busy || expired} onClick={() => void lock()}>{expired ? 'Time’s up' : busy ? 'Locking in…' : '🔒 Lock it in'}</button>
       </>}
 
@@ -105,19 +125,21 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
 
       {reveal && <>
         <div className={`${s.banner} ${(myPick?.points ?? 0) > 0 ? s.bannerWin : s.bannerLose}`} role="status">
-          <span className={s.bannerBig}>{(myPick?.points ?? 0) > 0 ? `+${myPick!.points}` : room ? 'Missed the room' : inSeat ? 'Nobody read you' : 'Wrong read'}</span>
-          {room ? (myPick?.points ? 'You read the room perfectly.' : 'The room surprised you.') : inSeat ? `${(myPick?.points ?? 0) / 50} friend(s) read you right.` : seatChoice !== null ? `${seatName} would: ${view.card.options[seatChoice]}` : `${seatName} didn’t answer.`}
+          <span className={s.bannerBig}>{(myPick?.points ?? 0) > 0 ? `+${myPick!.points}` : verdict}</span>
+          {explanation}
         </div>
         <div className={s.answers} role="list" aria-label="How everyone chose">
           {view.card.options.map((option, index) => {
             const choosers = reveal.picks.filter(entry => entry.choice === index).map(entry => names.get(entry.id) ?? '?');
+            if (reveal.counts[index] > choosers.length) choosers.push('Left the room');
             const top = reveal.top.includes(index) || seatChoice === index;
             return (
               <div key={index} role="listitem" className={`${s.answer} ${top ? s.right : ''}`} style={{ ['--tile' as string]: TILE_COLORS[index] } as CSSProperties}>
                 <span className={s.share} style={{ width: `${(reveal.counts[index] / total) * 100}%` }} aria-hidden="true" />
-                <span className={`${s.letter} relative`} aria-hidden="true">{top ? '👑' : LETTERS[index]}</span>
+                <span className={`${s.letter} relative`} aria-hidden="true">{top ? (partner ? '✓' : '👑') : LETTERS[index]}</span>
                 <span className={`${s.answerText} relative`}>{option}<span className="block text-xs font-bold">{choosers.length ? choosers.join(', ') : 'Nobody'}</span></span>
-                <span className={s.tally}>{Math.round((reveal.counts[index] / total) * 100)}%</span>
+                {partner && myPick?.guess === index && <span className={s.tally}>Your guess</span>}
+                {!partner && <span className={s.tally}>{Math.round((reveal.counts[index] / total) * 100)}%</span>}
               </div>
             );
           })}

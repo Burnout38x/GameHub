@@ -109,15 +109,17 @@ export default function PromptPlay({ room, game, players, answers, prompt, userI
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {choices.map((choice) => {
           const mine = myAnswer?.answer?.value === choice;
+          const locked = waitingToStart && choice === cfg.scoreChoice;
           return (
             <button
               key={choice}
-              className={`option-btn text-center ${mine ? 'border-pink-400/70 bg-pink-400/[0.15]' : ''}`}
-              disabled={!canAnswer || busy || (waitingToStart && choice === cfg.scoreChoice)}
+              className={`option-btn text-center ${locked ? 'opacity-50 !border-dashed' : ''} ${mine ? 'border-pink-400/70 bg-pink-400/[0.15]' : ''}`}
+              disabled={!canAnswer || busy || locked}
               aria-pressed={mine}
               onClick={() => send('answer', { answer: choice })}
             >
-              {waitingToStart && choice !== cfg.scoreChoice ? 'Skip challenge' : choice}
+              {locked && <span aria-hidden="true">🔒 </span>}
+              {waitingToStart && !locked ? 'Skip challenge' : choice}
             </button>
           );
         })}

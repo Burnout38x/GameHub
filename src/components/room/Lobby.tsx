@@ -1,4 +1,5 @@
 'use client';
+import { AFTER_DARK_NOTICE, RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import Link from 'next/link';
 import Image from 'next/image';
 import { gameCover } from '@/lib/game-library';
@@ -11,7 +12,7 @@ import { callRoomApi } from '@/lib/room-api';
 import LeaveButton from './LeaveButton';
 import RoomFriendsInvite from '@/components/social/RoomFriendsInvite';
 import { TRUTH_OR_DARE_VIBES } from '@/lib/truth-or-dare';
-import { minimumRoomPlayers, roomCapacity, spotlightEligible } from '@/lib/game-utils';
+import { chainTurnCount, minimumRoomPlayers, roomCapacity, spotlightEligible } from '@/lib/game-utils';
 import { BATTLE_DIFFICULTY_LABELS } from '@/lib/fortress/rooms';
 
 export default function Lobby(props: RoomBundle & { code: string; inRoom: boolean }) {
@@ -20,6 +21,17 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
+  if (game.slug === RETIRED_AFTER_DARK) {
+    return (
+      <section className="glass mx-auto grid max-w-lg gap-4 p-6">
+        <h1 className="text-2xl font-bold">This room has been retired</h1>
+        <p>{AFTER_DARK_NOTICE}</p>
+        <Link className="btn" href="/rooms/new?game=truth-or-dare">Set up Truth or Dare</Link>
+        <Link className="btn-secondary" href="/games">Back to games</Link>
+        {inRoom && <LeaveButton code={code} status={room.status} isHost={isHost} />}
+      </section>
+    );
+  }
   const isPredict = game.type === 'predict';
   const isBattle = game.type === 'battle';
   const live = isLiveType(game.type) ? game.type : null;
@@ -27,6 +39,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
   const needsPartner = minimum > 1;
   const capacity = roomCapacity(game.type);
   const canStart = players.length >= minimum && players.length <= capacity;
+  const rounds = game.type === 'chain' ? chainTurnCount(room.total_rounds, players.length) : room.total_rounds;
   async function act(action: string) {
     if (busy) return;
     setBusy(true);
@@ -70,13 +83,19 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
         </div>}
         {isBattle && <div className="glass-sm mt-4 p-4 text-left">
           <h2 className="font-bold">{room.mode === 'coop' ? 'Team up and topple the Machine' : 'Smash your rival’s keep'}</h2>
-          <p className="mt-2 text-sm text-white/70">{room.mode === 'coop' ? 'Build one fortress together from timber, stone and steel, then take turns launching at the Machine’s.' : 'Each of you builds a fortress from timber, stone and steel in secret, then you take turns launching at each other.'} Drag back to aim, let go to fire, and knock out the enemy King and Knights.</p>
-          <p className="mt-2 text-xs text-white/60">45 seconds a turn and 10 shots each. Gold buys ammo; elixir builds up for Barrages and Titan Boulders. Leaving a duel after both sides have fired counts as a loss.</p>
+          <p className="mt-2 text-sm text-white/70">{room.mode === 'coop' ? 'The first design either teammate locks in becomes your shared fortress. Split the cost and take turns shooting. The Machine fires after each of you.' : 'Each of you builds a fortress from timber, stone and steel in secret, then you take turns launching at each other.'} Drag back to aim, let go to fire, and knock out the enemy King and Knights.</p>
+          <p className="mt-2 text-xs text-white/60">45 seconds a turn and 10 shots each. Gold buys ammo. Elixir builds up for Barrages and Titan Boulders. {room.mode === 'coop' ? 'Leaving ends the battle for both teammates without a result.' : 'Leaving a duel after both sides have fired counts as a loss.'}</p>
           <Link href="/play/fortress-feud" className="mt-3 inline-block text-sm font-bold text-indigo-200">Practice against the Machine first →</Link>
         </div>}
+        {game.type === 'chain' && <p className="mt-2 text-sm text-white/75">
+          {canStart
+            ? `${rounds / players.length} ${rounds === players.length ? 'turn' : 'turns'} each with ${players.length} players.`
+            : 'The count adjusts for equal turns when players join.'}
+          {rounds !== room.total_rounds && ` Adjusted from ${room.total_rounds} turns.`}
+        </p>}
         {live && <LiveLobbyInfo type={live} room={room} />}
         {!live && <div className="mt-4 flex flex-wrap gap-2 text-xs">
-          {isBattle ? <span className="pill">{room.mode === 'coop' ? `🤝 Co-op vs Machine · ${BATTLE_DIFFICULTY_LABELS[room.difficulty].split(' — ')[0]}` : '⚔️ 1v1 Duel'}</span> : <span className="pill">{roomLength(game, room.total_rounds)}</span>}
+          {isBattle ? <span className="pill">{room.mode === 'coop' ? `🤝 Co-op vs Machine · ${BATTLE_DIFFICULTY_LABELS[room.difficulty].split(' — ')[0]}` : '⚔️ 1v1 Duel'}</span> : <span className="pill">{roomLength(game, rounds)}</span>}
           {game.type === 'memory' && <span className="pill">{room.round_state?.theme ?? 'Random theme'}</span>}
           {game.type === 'prompt' && !game.config?.pickTruthOrDare && <span className="pill">{room.difficulty} difficulty</span>}
           {!!game.config?.timerSeconds && <span className="pill">{game.config.timerSeconds}s challenge</span>}

@@ -132,8 +132,8 @@ test('a player leaving Brain Bowl mid-question no longer holds up the reveal', (
 
 // ── What Would You Do? ──────────────────────────────────────────────────
 
-const dilemma = (mode: 'classic' | 'spotlight', rounds = 6) =>
-  dilemmaEngine.create({ players: P, setup: { topic: 'love' }, difficulty: 'mixed', mode, rounds, seconds: 45, seed: 9, now: T0 }) as DilemmaState;
+const dilemma = (mode: 'classic' | 'spotlight', rounds = 6, players = P) =>
+  dilemmaEngine.create({ players, setup: { topic: 'love' }, difficulty: 'mixed', mode, rounds, seconds: 45, seed: 9, now: T0 }) as DilemmaState;
 
 test('Read the Room: predicting the favourite scores, and picks stay secret until the reveal', () => {
   let state = dilemma('classic');
@@ -150,6 +150,47 @@ test('Read the Room: predicting the favourite scores, and picks stay secret unti
   assert.deepEqual(view.reveal!.counts, [2, 1, 0, 0]);
   assert.deepEqual(view.reveal!.top, [0]);
   assert.deepEqual(Object.fromEntries(view.standings.map(s => [s.id, s.points])), { ada: 100, chi: 100, bayo: 0 });
+});
+
+test('two readers must predict one another and each sees the correct answer to their own question', () => {
+  let state = dilemma('classic', 6, P.slice(0, 2));
+  const view = (id: string) => dilemmaEngine.view(state, id, T0) as DilemmaView;
+  assert.equal(view('ada').pair, true);
+  state = ok(dilemmaEngine.act(state, 'ada', { type: 'pick', round: 0, choice: 0, guess: 0 }, T0));
+  assert.equal(view('bayo').reveal, null);
+  state = ok(dilemmaEngine.act(state, 'bayo', { type: 'pick', round: 0, choice: 1, guess: 0 }, T0));
+  assert.deepEqual(state.gained, { ada: 0, bayo: 100 });
+  assert.deepEqual(view('ada').reveal!.top, [1]);
+  assert.deepEqual(view('bayo').reveal!.top, [0]);
+  state = ok(dilemmaEngine.advance(state, state.deadline));
+  for (const id of ['ada', 'bayo']) state = ok(dilemmaEngine.act(state, id, { type: 'pick', round: 1, choice: 3, guess: 3 }, state.deadline - 1));
+  assert.deepEqual(state.gained, { ada: 100, bayo: 100 });
+});
+
+test('a sole answer earns no prediction points in a pair or a group at timeout', () => {
+  for (const players of [P.slice(0, 2), P]) {
+    let state = dilemma('classic', 6, players);
+    state = ok(dilemmaEngine.act(state, 'ada', { type: 'pick', round: 0, choice: 3, guess: 3 }, T0));
+    state = ok(dilemmaEngine.advance(state, state.deadline));
+    const view = dilemmaEngine.view(state, 'ada', T0) as DilemmaView;
+    assert.equal(view.phase, 'reveal');
+    assert.deepEqual(view.reveal!.top, []);
+    assert.deepEqual(state.gained, { ada: 0 });
+    assert.equal(state.standings[0].reads, 0);
+  }
+});
+
+test('a group tie keeps every favourite through a departure and the next round uses the remaining pair', () => {
+  let state = dilemma('classic');
+  for (const [choice, player] of P.entries()) state = ok(dilemmaEngine.act(state, player.id, { type: 'pick', round: 0, choice, guess: 2 }, T0));
+  assert.deepEqual(state.gained, { ada: 100, bayo: 100, chi: 100 });
+  state = ok(dilemmaEngine.remove(state, 'chi', T0));
+  const shown = dilemmaEngine.view(state, 'ada', T0) as DilemmaView;
+  assert.equal(shown.pair, false);
+  assert.deepEqual(shown.reveal!.top, [0, 1, 2]);
+  assert.deepEqual(shown.reveal!.counts, [1, 1, 1, 0]);
+  state = ok(dilemmaEngine.advance(state, state.deadline));
+  assert.equal((dilemmaEngine.view(state, 'ada', T0) as DilemmaView).pair, true);
 });
 
 test('the reveal waits until everyone taps next (or the long timer runs out)', () => {

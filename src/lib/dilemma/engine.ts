@@ -24,6 +24,8 @@ export interface DilemmaState extends LiveBase {
   ready: string[];
   /** Points scored this round, shown at the reveal. */
   gained: Record<string, number>;
+  /** Preserve the scoring rule and tally if a player leaves during the reveal. */
+  outcome?: { pair: boolean; counts: number[] };
   standings: DilemmaStanding[];
   /** Hot Seat: chosen when the round starts and kept even if someone leaves. */
   seat: string | null;
@@ -70,14 +72,37 @@ function waitingOn(state: DilemmaState): string[] {
   });
 }
 
-function reveal(state: DilemmaState, now: number): DilemmaState {
+function pairRound(state: DilemmaState) {
+  // Previously persisted reveals used the group rule, including in a pair.
+  return state.mode === 'room' && (state.outcome?.pair ?? (state.phase === 'choose' && state.players.length === 2));
+}
+
+function choiceCounts(state: DilemmaState) {
+  if (state.outcome) return state.outcome.counts;
   const counts = [0, 0, 0, 0];
   for (const pick of Object.values(state.picks)) if (pick.choice !== null) counts[pick.choice]++;
+  return counts;
+}
+
+/** Use the same scoring targets for awarding points and highlighting the reveal. */
+function predictionTargets(state: DilemmaState, counts: number[], viewer: string) {
+  if (state.mode === 'hotseat') return topChoices(counts);
+  if (counts.reduce((sum, n) => sum + n, 0) < 2) return [];
+  if (!pairRound(state)) return topChoices(counts);
+  const other = state.players.find(player => player.id !== viewer);
+  const target = other && state.picks[other.id]?.choice;
+  return target == null ? [] : [target];
+}
+
+function reveal(state: DilemmaState, now: number): DilemmaState {
+  const counts = choiceCounts(state);
   const gained: Record<string, number> = {};
   const seat = seatOf(state);
   if (state.mode === 'room') {
-    const top = topChoices(counts);
-    for (const [id, pick] of Object.entries(state.picks)) gained[id] = pick.guess !== null && top.includes(pick.guess) ? READ_POINTS : 0;
+    for (const [id, pick] of Object.entries(state.picks)) {
+      const targets = predictionTargets(state, counts, id);
+      gained[id] = pick.guess !== null && targets.includes(pick.guess) ? READ_POINTS : 0;
+    }
   } else if (seat) {
     const truth = state.picks[seat]?.choice ?? null;
     let readers = 0;
@@ -94,12 +119,13 @@ function reveal(state: DilemmaState, now: number): DilemmaState {
     points: standing.points + (gained[standing.id] ?? 0),
     reads: standing.reads + (standing.id !== seat && (gained[standing.id] ?? 0) > 0 ? 1 : 0),
   }));
-  return { ...state, phase: 'reveal', deadline: now + REVEAL_MAX_MS, ready: [], gained, standings };
+  const outcome = state.mode === 'room' ? { pair: pairRound(state), counts } : undefined;
+  return { ...state, phase: 'reveal', deadline: now + REVEAL_MAX_MS, ready: [], gained, standings, outcome };
 }
 
 function nextRound(state: DilemmaState, now: number): DilemmaState {
   if (state.index + 1 >= state.cards.length) return { ...state, ended: true };
-  return { ...state, index: state.index + 1, seat: nextSeat(state), phase: 'choose', deadline: now + state.seconds * 1000, picks: {}, ready: [], gained: {} };
+  return { ...state, index: state.index + 1, seat: nextSeat(state), outcome: undefined, phase: 'choose', deadline: now + state.seconds * 1000, picks: {}, ready: [], gained: {} };
 }
 
 function pick(state: DilemmaState, userId: string, action: Record<string, unknown>, now: number): LiveUpdate<DilemmaState> {
@@ -109,7 +135,9 @@ function pick(state: DilemmaState, userId: string, action: Record<string, unknow
   const needsChoice = state.mode === 'room' || userId === seat;
   const needsGuess = state.mode === 'room' || userId !== seat;
   if (needsChoice && !validOption(action.choice)) return { error: 'Pick what you would do.' };
-  if (needsGuess && !validOption(action.guess)) return { error: state.mode === 'room' ? 'Predict the room’s favourite.' : 'Guess what they would do.' };
+  if (needsGuess && !validOption(action.guess)) return {
+    error: state.mode === 'room' && !pairRound(state) ? 'Predict the room’s favourite.' : 'Guess what they would do.',
+  };
   if (state.picks[userId]) return { error: 'You already locked in.' };
   const entry: Pick = { choice: needsChoice ? action.choice as number : null, guess: needsGuess ? action.guess as number : null };
   let next: DilemmaState = { ...state, picks: { ...state.picks, [userId]: entry } };
@@ -162,12 +190,11 @@ export const dilemmaEngine: LiveEngine<DilemmaState, DilemmaSetup> = {
   view(state, viewer): DilemmaView {
     const card = dilemmaById(state.cards[state.index])!;
     const revealed = state.phase === 'reveal' || state.ended;
-    const counts = [0, 0, 0, 0];
-    for (const entry of Object.values(state.picks)) if (entry.choice !== null) counts[entry.choice]++;
+    const counts = choiceCounts(state);
     const mine = state.picks[viewer];
     const waiting = waitingOn(state);
     return {
-      kind: 'dilemma', version: state.version, mode: state.mode, topic: state.topic, index: state.index, total: state.cards.length,
+      kind: 'dilemma', version: state.version, mode: state.mode, pair: pairRound(state), topic: state.topic, index: state.index, total: state.cards.length,
       phase: state.phase, seconds: state.seconds, deadline: state.deadline, ended: state.ended,
       card: { topic: card.topic, scenario: card.scenario, options: [...card.options] },
       seat: seatOf(state),
@@ -176,7 +203,7 @@ export const dilemmaEngine: LiveEngine<DilemmaState, DilemmaSetup> = {
       ready: state.ready,
       standings: [...state.standings].sort((a, b) => b.points - a.points),
       reveal: revealed ? {
-        counts, top: topChoices(counts),
+        counts, top: predictionTargets(state, counts, viewer),
         picks: state.players.map((player): DilemmaPick => ({
           id: player.id, choice: state.picks[player.id]?.choice ?? null, guess: state.picks[player.id]?.guess ?? null, points: state.gained[player.id] ?? 0,
         })),

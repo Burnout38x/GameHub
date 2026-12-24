@@ -656,3 +656,40 @@ main:has(.game-night), body:has(.game-night) > header nav { max-width: 78rem; }
   .directory-actions { width: 100%; }
   .directory-actions a { padding-inline: .35rem; }
 }
+
+/* Directory disclosure and small library result sets. */
+.directory-more summary {
+  width: fit-content;
+  min-height: 44px;
+  padding: .65rem .25rem;
+  cursor: pointer;
+  color: var(--accent-cool);
+  font-weight: 650;
+}
+.directory-more:not([open]) summary span:last-child,
+.directory-more[open] summary span:first-child { display: none; }
+.library-category {
+  margin-bottom: .35rem;
+  color: var(--accent-cool);
+  font-size: .76rem;
+  font-weight: 700;
+}
+.mode-switch button[aria-pressed="true"] {
+  color: var(--canvas);
+  background: var(--accent-cool);
+  font-weight: 700;
+}
+
+.night-duel { display: grid; grid-template-columns: minmax(14rem, 29%) 1fr auto; align-items: center; gap: clamp(1.25rem,3vw,3rem); overflow: hidden; border-radius: 1.45rem; background: #143e41; color: #ecf5ed; padding-right: 3%; }
+.night-duel img { height: 100%; width: 100%; object-fit: cover; }
+.night-duel > span { padding-block: 1.25rem; line-height: 1.45; }
+.night-duel small { display: block; font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; color: #ffcc87; font-weight: 800; }
+.night-duel strong { display: block; font: 500 clamp(2rem,3.6vw,3.3rem)/1.15 Georgia,serif; letter-spacing: -.045em; margin: .2rem 0 .4rem; }
+.night-duel b { border-radius: 10rem; padding: .8rem 1.25rem; background: #ffcc87; color: #281931; }
+.night-duel:hover b { background: #ffe1b6; }
+@media (max-width: 740px) {
+  .night-duel { grid-template-columns: 1fr; padding: 0 0 1.25rem; gap: 1rem; }
+  .night-duel img { aspect-ratio: 2.35; }
+  .night-duel > span { padding: 0 1.25rem; }
+  .night-duel b { margin-inline: 1.25rem; text-align: center; }
+}

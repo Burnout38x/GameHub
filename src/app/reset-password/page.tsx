@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import AccountAlert from '@/components/AccountAlert';
+import { ACCOUNT_UNAVAILABLE, accountError } from '@/lib/account-errors';
 import AccountSpread from '@/components/AccountSpread';
 import { useRouter } from 'next/navigation';
 import PasswordInput from '@/components/PasswordInput';
@@ -18,7 +20,12 @@ export default function ResetPasswordPage() {
     try {
       const { createClient } = await import('@/lib/supabase/client');
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) {
+        setError(accountError(sessionError));
+        setBusy(false);
+        return;
+      }
       if (!session) {
         setError('This reset link is invalid or has expired. Request a new one below.');
         setBusy(false);
@@ -26,14 +33,14 @@ export default function ResetPasswordPage() {
       }
       const { error } = await supabase.auth.updateUser({ password });
       if (error) {
-        setError(error.message);
+        setError(accountError(error));
         setBusy(false);
         return;
       }
       router.push('/games');
       router.refresh();
     } catch {
-      setError('Connection interrupted. Please try again.');
+      setError(ACCOUNT_UNAVAILABLE);
       setBusy(false);
     }
   }
@@ -48,7 +55,7 @@ export default function ResetPasswordPage() {
         <label className="field-label" htmlFor="password">New password</label>
         <PasswordInput id="password" required minLength={6} value={password}
           onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" />
-        {error && <p role="alert" className="account-error">{error}</p>}
+        <AccountAlert message={error} />
         <button className="btn mt-6" disabled={busy}>
           {busy ? 'Saving…' : 'Save new password'}
         </button>

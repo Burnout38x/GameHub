@@ -52,7 +52,7 @@ const GAMES: SeedGame[] = [
   {
     slug: 'reverse-definition',
     name: 'Reverse Definition',
-    description: 'Ordinary words described in strange, indirect ways. Decode the definition first.',
+    description: 'Decode a familiar word from a strange description. Every correct answer scores.',
     emoji: '🔎',
     type: 'quiz',
     config: {},
@@ -61,7 +61,7 @@ const GAMES: SeedGame[] = [
   {
     slug: 'mental-math-duel',
     name: 'Mental Math',
-    description: 'Generated arithmetic, sequences and powers. The fastest brains take the round.',
+    description: 'Solve arithmetic, sequences and powers. Each correct answer earns a point.',
     emoji: '⚡',
     type: 'quiz',
     config: {},

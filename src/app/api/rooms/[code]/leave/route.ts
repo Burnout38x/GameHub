@@ -2,11 +2,13 @@ import { isSameOriginRequest } from '@/lib/server/request-origin';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextResponse } from 'next/server';
-import { loadRoomContext, jsonError, nextTurnPlayer } from '@/lib/server/room-actions';
+import { loadRoomContext, jsonError, finishGame, nextTurnPlayer } from '@/lib/server/room-actions';
 import { revealRound } from '@/lib/server/round-scores';
 import { isTurnBased, roundDeadline } from '@/lib/game-utils';
 import { forfeitSiege, parseOnlineSiege } from '@/lib/fortress/online';
 import { engineFor } from '@/lib/live/registry';
+import type { LiveBase } from '@/lib/live/types';
+import { finalCardResolved, resolvedLiveResult } from '@/lib/server/exit-results';
 import { saveLive } from '@/lib/server/live-room';
 
 /** POST /api/rooms/[code]/leave — leave the room; closes it if too few players remain. */
@@ -33,6 +35,11 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     }
     await admin.from('room_players').delete().eq('id', me.id);
     return NextResponse.json({ ok: true });
+  }
+
+  if (finalCardResolved(game.type, room)) {
+    await finishGame(ctx);
+    return NextResponse.json({ ok: true, finished: true });
   }
 
   if (game.type === 'market') {
@@ -64,16 +71,21 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   const live = engineFor(game.type);
   const liveState = live?.parse(room.round_state);
   if (live && liveState) {
+    const liveCtx = { engine: live, state: liveState };
+    const finish = async (state: LiveBase, winners?: string[]) => {
+      const saved = await saveLive(ctx, liveCtx, state, winners);
+      if (saved === 'error') return jsonError('Could not leave the game. Please retry.', 500);
+      if (saved === 'conflict') return jsonError('This game changed. Please refresh.', 409);
+      return NextResponse.json({ ok: true, closed: true });
+    };
+    const resolved = resolvedLiveResult(liveCtx);
+    if (resolved) return finish(resolved);
     const update = live.remove(liveState, userId, Date.now());
     if ('error' in update) return jsonError(update.error, 409);
-    const liveCtx = { engine: live, state: liveState };
     if (remaining.length < 2) {
       // Walking out of a match that is properly under way concedes it; an early exit just closes the room.
       if (remaining.length === 1 && live.progressed(liveState)) {
-        const saved = await saveLive(ctx, liveCtx, { ...update.state, ended: true }, [remaining[0].profile_id]);
-        if (saved === 'error') return jsonError('Could not leave the game. Please retry.', 500);
-        if (saved === 'conflict') return jsonError('This game changed. Please refresh.', 409);
-        return NextResponse.json({ ok: true, closed: true });
+        return finish({ ...update.state, ended: true }, [remaining[0].profile_id]);
       }
     } else {
       // The room lock serialises every live move, so this save cannot race another one.

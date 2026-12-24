@@ -1,3 +1,4 @@
+import { AFTER_DARK_NOTICE, RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import { getPageClient } from '@/lib/supabase/server';
 import NewRoomForm, { type RoomOption } from './NewRoomForm';
 
@@ -8,7 +9,7 @@ export default async function NewRoomPage({ searchParams }: {
   const [params, { data, error }] = await Promise.all([
     searchParams,
     supabase.from('games').select('id, slug, name, description, emoji, type, pickTruthOrDare:config->pickTruthOrDare, adultsOnly:config->adultsOnly, themes:config->themes')
-      .eq('is_active', true).neq('type', 'solo').order('sort_order'),
+      .eq('is_active', true).neq('slug', RETIRED_AFTER_DARK).neq('type', 'solo').order('sort_order'),
   ]);
   const games: RoomOption[] = (data ?? []).map(game => ({
     id: game.id, name: game.name, type: game.type, emoji: game.emoji, slug: game.slug, description: game.description,
@@ -17,6 +18,11 @@ export default async function NewRoomPage({ searchParams }: {
     pickTruthOrDare: game.pickTruthOrDare === true, adultsOnly: game.adultsOnly === true,
   }));
   const requested = Array.isArray(params.game) ? params.game[0] : params.game;
-  const initialSlug = requested ? games.find(game => game.slug === requested)?.slug ?? '' : games[0]?.slug ?? '';
-  return <NewRoomForm key={initialSlug} games={games} initialSlug={initialSlug} loadError={!!error} />;
+  const retiredLink = requested === RETIRED_AFTER_DARK;
+  const target = retiredLink ? 'truth-or-dare' : requested;
+  const initialSlug = target ? games.find(game => game.slug === target)?.slug ?? '' : games[0]?.slug ?? '';
+  return <>
+    {retiredLink && initialSlug && <p role="status" className="glass-sm mb-4 p-4 text-sm">{AFTER_DARK_NOTICE}</p>}
+    <NewRoomForm key={initialSlug} games={games} initialSlug={initialSlug} loadError={!!error} />
+  </>;
 }

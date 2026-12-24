@@ -5,6 +5,7 @@ export const DEFAULT_CHOOSE_SECONDS = 45;
 /** The reveal waits for everyone to tap Next, up to this long, so arguments can happen. */
 export const REVEAL_MAX_MS = 90_000;
 export const READ_POINTS = 100;
+export const ROOM_PREDICTION_RULE = 'With two players, predict each other’s choice. With three or more, predict the group’s favourite.';
 export const OPEN_BOOK_POINTS = 50;
 export const MIN_ROUNDS = 3;
 export const MAX_ROUNDS = 30;
@@ -19,6 +20,8 @@ export interface DilemmaView {
   kind: 'dilemma';
   version: number;
   mode: DilemmaMode;
+  /** In two-player Read the Room the target is the other person's choice. */
+  pair: boolean;
   topic: TopicChoice;
   index: number;
   total: number;
@@ -33,6 +36,7 @@ export interface DilemmaView {
   answered: string[];
   ready: string[];
   standings: DilemmaStanding[];
+  /** top lists the choices that score for this viewer. */
   reveal: { picks: DilemmaPick[]; counts: number[]; top: number[] } | null;
 }
 

@@ -61,7 +61,7 @@ test('library filters show accurate per-mode counts, preserve launch links, and 
   assert.ok(view.getByRole('heading', { name: 'No games found' }));
   fireEvent.click(view.getByRole('button', { name: 'Show all games' }));
   assert.equal((view.getByLabelText('Find a game') as HTMLInputElement).value, '');
-  assert.equal(view.getByRole('button', { name: 'All ways to play 12' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(view.getByRole('button', { name: 'All ways to play 13' }).getAttribute('aria-pressed'), 'true');
   assert.equal(view.getByRole('link', { name: 'Create Mental Math room' }).getAttribute('href'), '/rooms/new?game=mental-math-duel');
 });
 
@@ -128,7 +128,7 @@ test('a catalog outage preserves all three solo routes without offering offline 
   for (const { slug } of SOLO_FALLBACK) assert.ok(view.container.querySelector(`a[href="/play/${slug}"]`));
   fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
   assert.equal(window.location.hash, '');
-  assert.ok(view.getByRole('button', { name: 'All ways to play 14' }));
+  assert.ok(view.getByRole('button', { name: 'All ways to play 15' }));
 });
 
 test('the feature leaves space for a mode, search or category selection', t => {
@@ -138,14 +138,55 @@ test('the feature leaves space for a mode, search or category selection', t => {
   t.after(cleanup);
   const feature = () => view.queryByText('Featured card game');
   assert.ok(feature());
+  assert.equal(view.container.querySelectorAll('a[href="/play/whot"]').length, 1);
   fireEvent.click(view.getByRole('button', { name: /Pass & play/ }));
   assert.equal(feature(), null);
   assert.equal(window.location.hash, '#local');
   fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
   assert.ok(feature());
+  assert.equal(view.container.querySelectorAll('a[href="/play/whot"]').length, 1);
   fireEvent.change(view.getByRole('searchbox'), { target: { value: 'whot' } });
   assert.equal(feature(), null);
   assert.equal(window.location.search, '?q=whot');
   fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
   assert.equal(window.location.search, '');
+});
+
+test('a small solo selection shares one grid with per-game categories and no empty categories', async t => {
+  window.history.replaceState(null, '', '/games');
+  const { SOLO_FALLBACK } = await import('../src/lib/game-library');
+  const view = render(<GameLibrary online={SOLO_FALLBACK} local={LOCAL_GAMES} />);
+  t.after(cleanup);
+  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 3' }));
+  const shelf = view.getByRole('region', { name: 'Solo adventures' });
+  assert.equal(shelf.querySelectorAll('.library-grid').length, 1);
+  assert.equal(shelf.querySelectorAll('article').length, 3);
+  const labels = [...shelf.querySelectorAll('.library-category')].map(label => label.textContent);
+  assert.deepEqual(labels.sort(), ['Action & strategy', 'Board games', 'Card games']);
+  fireEvent.click(view.getByText('Categories · All games'));
+  const categoryChoices = view.getByRole('group', { name: 'Game categories' });
+  assert.equal(categoryChoices.querySelectorAll('button').length, 4);
+  fireEvent.click(view.getByRole('button', { name: /^Card games/ }));
+  assert.equal(view.getAllByRole('article').length, 1);
+  assert.equal(view.getByRole('link', { name: 'Play solo' }).getAttribute('href'), '/play/whot');
+  fireEvent.change(view.getByRole('searchbox'), { target: { value: 'pocket' } });
+  assert.ok(view.getByRole('heading', { name: 'No games found' }));
+  assert.equal(view.getByRole('button', { name: /^Card games/ }).getAttribute('aria-pressed'), 'true');
+  fireEvent.click(view.getByRole('button', { name: /^All games/ }));
+  assert.ok(view.getByRole('region', { name: 'Search results' }));
+  assert.equal(view.getByRole('link', { name: 'Build your paradise →' }).getAttribute('href'), '/play/pocket-paradise');
+  fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
+  assert.ok(view.getAllByRole('article').length > 4);
+});
+
+test('a local-only search hit does not advertise that mechanic in online rooms', t => {
+  window.history.replaceState(null, '', '/games');
+  const bowl = { id: 'b', slug: 'brain-bowl', name: 'Brain Bowl', description: 'Trivia tournament.', emoji: '🏆', type: 'bowl' };
+  const view = render(<GameLibrary online={[bowl]} local={LOCAL_GAMES} initialSearch="buzzer duel" />);
+  t.after(cleanup);
+  assert.ok(view.getByRole('link', { name: 'Play Brain Bowl: Buzzer Duel on one device' }));
+  assert.ok(view.getByRole('button', { name: 'Online rooms 0' }));
+  assert.equal(view.queryByRole('link', { name: 'Create Brain Bowl room' }), null);
+  fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
+  assert.equal(view.getByRole('link', { name: 'Play Lagoon Launch on one device or by link' }).getAttribute('href'), '/games/local/lagoon-launch');
 });
