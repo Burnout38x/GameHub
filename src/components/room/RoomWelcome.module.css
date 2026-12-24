@@ -1,0 +1,176 @@
+/* One game cover follows the player from setup to the lobby. */
+.heading {
+  overflow: hidden;
+  border-radius: 1.1rem;
+  background: var(--room-cover, #103339);
+  color: #fff7e8;
+}
+.heading img { width: 100%; aspect-ratio: 1.84; object-fit: cover; }
+.heading > div { padding: 1.35rem; position: relative; }
+.heading p, .ticket h2 {
+  font-size: .72rem;
+  line-height: 1.4;
+  font-weight: 800;
+  letter-spacing: .115em;
+  text-transform: uppercase;
+}
+.heading p { color: var(--room-eyebrow, #a8eed7); }
+.heading h1 { margin-top: .4rem; font-size: clamp(2.25rem, 4vw, 3.25rem); line-height: 1.06; }
+.setup > div, .brief, .actions, .form { min-width: 0; }
+.form, .roster { padding: clamp(1rem, 2.1vw, 1.5rem); }
+.seats h2 { font-size: 1.28rem; line-height: 1.3; font-weight: 750; letter-spacing: -.03em; }
+.form { container-type: inline-size; }
+.chooseGame { display: grid; align-items: center; grid-template-columns: auto minmax(0,1fr); gap: .9rem; }
+.form .chooseGame label { margin: 0; font-weight: 700; font-size: 1rem; color: var(--ink); }
+.form select:global(.input):not([multiple]):not([size]) {
+  min-width: 0;
+  padding: .55rem 2rem .55rem .75rem;
+  background-position: right .7rem center;
+  border-color: rgb(var(--ink-rgb) / .27);
+}
+.form select:global(.input):focus { border-color: var(--accent-cool); }
+/* WebKit uses a single-line label even with a customizable picker unless the
+   closed field is explicitly allowed to grow with its selected option. */
+@supports (appearance: base-select) {
+  .form select:global(.input):not([multiple]):not([size]) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+  }
+}
+.form .options > label { margin-block: .7rem .3rem; color: var(--ink); }
+.options > p { color: rgb(var(--ink-rgb) / .78); line-height: 1.45; }
+.form .visibility {
+  margin-top: 1rem;
+  padding-top: .85rem;
+  border-top: 1px solid rgb(var(--ink-rgb) / .17);
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(8.6rem, 42%);
+  align-items: center;
+}
+.form .visibility label { margin: 0; font-size: 1rem; font-weight: 700; color: var(--ink); }
+.visibility p { grid-column: 1 / -1; margin-top: .5rem; font-size: .86rem; line-height: 1.45; color: rgb(var(--ink-rgb) / .78); }
+.form > button { margin-top: .85rem; }
+
+/* Only pair adjacent count and timer fields. Games with longer helper paragraphs
+   in between keep those next to the field they explain. */
+@container (min-width: 15.5rem) {
+  .options:has(select[id="rounds"] + label[for="timer"]) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    grid-auto-flow: dense;
+    column-gap: .7rem;
+  }
+  .options > * { grid-column: 1 / -1; }
+  .options > :is(label[for="rounds"], select[id="rounds"]) { grid-column: 1; }
+  .options > :is(label[for="timer"], select[id="timer"]) { grid-column: 2; }
+  .options > label { align-self: end; }
+}
+
+@container (max-width: 19rem) {
+  .options select:is([id="rounds"], [id="timer"]):not([multiple]):not([size]) {
+    padding-right: 1.5rem;
+    padding-left: .52rem;
+    background-position: right .3rem center;
+  }
+}
+.options > fieldset { margin-top: .9rem; }
+.actions { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; }
+.ticket {
+  --ticket-ink: #38213f;
+  container-type: inline-size;
+  color: var(--ticket-ink);
+  border-radius: 1rem;
+  padding: 1rem clamp(.9rem, 3vw, 1.4rem);
+  background:
+    radial-gradient(circle at left center, var(--canvas) 7px, transparent 8px),
+    radial-gradient(circle at right center, var(--canvas) 7px, transparent 8px),
+    #ffebc8;
+}
+.ticket h2 { display: flex; align-items: center; gap: .8rem; }
+.ticket h2::after { content: ''; flex: 1; border-top: 1px dashed #a08b78; }
+.copy { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
+.copy button { min-height: 44px; }
+.copy button:first-child {
+  font: 750 clamp(1.65rem, 9.8cqi, 2.7rem)/1.1 ui-monospace, monospace;
+  letter-spacing: .08em;
+  user-select: text;
+}
+.copy button:last-child {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .4rem;
+  padding: .6rem .9rem;
+  background: var(--ticket-ink);
+  color: #fff8ed;
+  font-size: .87rem;
+  font-weight: 700;
+  border-radius: .65rem;
+}
+.copy button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.lobby .ticket :focus-visible { outline-color: #9a3f25; }
+.ticket p { font-size: .84rem; }
+.ticket input { width: 100%; background: #fff9eb; border-radius: .5rem; padding: .65rem; margin-top: .5rem; }
+@container (max-width: 18rem) {
+  .copy button:last-child { font-size: .8rem; padding-inline: .65rem; }
+  .copy svg { display: none; }
+}
+.seats { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.seats h2 span { color: var(--accent-cool); font-weight: 600; }
+.seats > div { display: flex; gap: .24rem; }
+.seats > div span { width: .53rem; height: .53rem; border-radius: 50%; border: 1px solid rgb(var(--ink-rgb) / .48); }
+.seats > div [data-occupied="true"] { background: var(--accent-cool); border-color: var(--accent-cool); }
+.players {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr));
+  gap: .75rem;
+  margin: .8rem 0 1rem;
+  padding-top: .8rem;
+  border-top: 1px solid rgb(var(--ink-rgb) / .15);
+}
+.players li { padding: 0; }
+.start { display: grid; gap: .4rem; text-align: center; }
+.start > button:disabled {
+  opacity: 1;
+  color: rgb(var(--ink-rgb) / .85);
+  border: 1px dashed rgb(var(--ink-rgb) / .32);
+  background: rgb(var(--ink-rgb) / .04);
+  padding: .65rem;
+}
+.start :global(.btn-danger) {
+  width: auto;
+  border: 0;
+  min-height: 44px;
+  padding: .45rem 1rem;
+  background: transparent;
+  font-size: .88rem;
+}
+.start :global(.btn-danger):hover { text-decoration: underline; text-underline-offset: 4px; }
+.roster:has(:global(.btn-danger)) { padding-bottom: .5rem; }
+.rules p { font-size: .92rem; line-height: 1.5; color: rgb(var(--ink-rgb) / .8); }
+.rules h2 { font-size: 1.12rem; letter-spacing: -.02em; }
+.rules > div:last-child { gap: .45rem .8rem; }
+.rules :global(.pill) { border: 0; background: none; border-radius: 0; padding: 0; font-size: .85rem; }
+
+@media (max-width: 767px) {
+  .heading { position: relative; display: flex; align-items: center; min-height: clamp(7rem, 30vw, 9.5rem); }
+  .heading img {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 52%;
+    height: 100%;
+    mask-image: linear-gradient(90deg, transparent, #000 57%);
+  }
+  .heading > div { width: 67%; padding: 1rem .2rem 1rem 1rem; text-shadow: 0 1px 6px var(--room-cover, #103339); }
+  .heading h1 { font-size: clamp(1.85rem, 8vw, 2.6rem); }
+  .heading p { font-size: .67rem; letter-spacing: .08em; }
+  .setup:global(.room-setup), .lobby:global(.lobby-layout) { gap: .9rem; }
+  .setup :global(.setup-guide) { margin-top: .75rem; }
+  .brief, .actions { display: contents; }
+  .rules > :first-child { margin-top: 0; }
+  /* Visitors can read the game details before joining. Once seated, invitations
+     and start controls take priority over the longer rule explanations. */
+  .lobby[data-joined="true"] .rules { order: 1; }
+  .actions > [aria-labelledby="invite-friends-heading"] { order: 2; }
+}

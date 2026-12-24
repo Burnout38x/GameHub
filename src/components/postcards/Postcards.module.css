@@ -28,3 +28,13 @@
 .cover { width: 100%; height: clamp(7rem,23vw,12rem); object-fit: cover; }
 .paper :focus-visible { outline: 3px solid #a14727; outline-offset: 3px; }
 @media(max-width: 375px) { .tickets { grid-template-columns: 1fr; } }
+
+.route { list-style:none; display:flex; justify-content:space-between; padding:0; gap:.25rem; position:relative; }
+.route::before { position:absolute; content:''; inset:.85rem 8% auto; border-top:1.5px dashed #a48d71; }
+.route li { display:grid; justify-items:center; gap:.2rem; color:#536059; font-size:.77rem; font-weight:670; }
+.route span { position:relative; display:grid; place-content:center; border-radius:50%; width:1.8rem; height:1.8rem; background:#fcf4df; border:1px solid #807461; }
+.route li[aria-current] { color:#98412a; font-weight:800; }
+.route li[aria-current] span { color:#fff8ea; background:#98412a; border-color:#98412a; }
+.tickets button:disabled { background:#f3ead8; border-color:#b5a995; }
+.remaining { font-size:.8rem; justify-self:end; font-variant-numeric:tabular-nums; }
+.privacy { font-size:.91rem; color:#724130; font-weight:600; }

@@ -1,3 +1,4 @@
+import { TWO_MINUTE } from '@/lib/two-minute';
 import { isSameOriginRequest } from '@/lib/server/request-origin';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
@@ -147,7 +148,8 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     const { error } = await admin.from('rooms').update(updates).eq('id', room.id).eq('current_round', room.current_round);
     if (error) return jsonError('Could not update this room.', 503);
   }
-  if (cards && !turnBased && room.round_phase === 'answering')
+  // A departing judge can change the majority. Re-evaluate with only the seats still present.
+  if (cards && (!turnBased || (game.slug === TWO_MINUTE && room.turn_player_id !== userId)) && room.round_phase === 'answering')
     await revealRound({ ...ctx, players: remaining });
   return NextResponse.json({ ok: true });
 }

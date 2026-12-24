@@ -38,7 +38,7 @@ export default function LeaveButton({
   }
 
   return (
-    <div>{error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}<button className="btn-danger" disabled={busy} onClick={leave}>
+    <div className={status === 'playing' ? 'leave-match' : undefined}>{error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}<button className="btn-danger" disabled={busy} onClick={leave}>
       {busy ? 'Leaving…' : status === 'lobby' && isHost ? 'Close room ✖' : 'Leave room 🚪'}
     </button></div>
   );

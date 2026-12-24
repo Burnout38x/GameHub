@@ -15,6 +15,7 @@ function WritingForm({ label, button, max, optional, busy, send }: {
   }
   return <form onSubmit={submit} className={styles.form}>
     <label>{label}<textarea rows={2} maxLength={max} required={!optional} value={value} onChange={e => setValue(e.target.value)} /></label>
+    <span className={styles.remaining}>{max - value.length} characters left</span>
     <button className={styles.primary} disabled={busy || (!optional && !value.trim())}>{button}</button>
   </form>;
 }
@@ -59,18 +60,26 @@ export default function Postcards({ view, userId, code, refresh }: { view: Postc
   return <section className={styles.paper} aria-label="Postcards for Two">
     <header className={styles.top}><span>Postcards for Two</span><span>Stop {view.index+1} / {view.total}</span></header>
     <div className={styles.body}>
+      <ol className={styles.route} aria-label="This postcard">
+        {(['choose','start','build','talk'] as const).map((step, index) => (
+          <li key={step} aria-current={step === view.phase ? 'step' : undefined}>
+            <span aria-hidden="true">{index+1}</span>{['Ticket', 'Start', 'Add', 'Stamp'][index]}
+          </li>
+        ))}
+      </ol>
       {view.phase === 'choose' ? <>
         <p className={styles.label}>{names[view.lead]} leads this stop</p>
         <h1>Where to next?</h1>
         <p>{seat === view.lead ? 'Pick a ticket by its clue to reveal your challenge.' : `Waiting for ${names[view.lead]} to open a ticket.`}</p>
         <div className={styles.tickets}>{view.tickets.map(ticket => <button key={ticket.id} disabled={busy || seat !== view.lead}
           onClick={() => void move({type:'open', ticket:ticket.id})}><small>{ticket.activity}</small><strong>{ticket.clue}</strong>
-          <span aria-hidden="true">↗</span></button>)}</div>
+          <span aria-hidden="true">{seat === view.lead ? '↗' : '○'}</span></button>)}</div>
       </> : destination && <>
         <p className={styles.label}>{destination.activity}</p><h1>{destination.title}</h1>
         <Entries names={names} lines={view.lines} lead={view.lead} />
         {view.phase === 'talk' ? <>
           <p className={styles.question}>{destination.talk}</p>
+          <p className={styles.privacy}>Both notes stay sealed until you’ve both stamped the card.</p>
           {view.stamped[seat] ? <p role="status">Your stamp is on. Waiting for {names[1-seat]}.</p> :
             <WritingForm key={view.index+'-note'} label="Your note for the album (optional)" button="Stamp postcard" optional max={noteLimit} busy={busy} send={note => void move({type:'stamp',note})} />}
         </> : <>

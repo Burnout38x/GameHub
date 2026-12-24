@@ -21,7 +21,7 @@ const RULES: Record<LiveType, { title: string; body: string; small: string }> = 
   whot: {
     title: 'Empty your hand first',
     body: 'Match the top card’s shape or number. 1 Hold On, 2 Pick Two, 5 Pick Three, 8 Suspension, 14 General Market, 20 Whot (call any shape).',
-    small: 'Can’t play? Go to market. If the market runs dry, lowest card total wins the tender (stars count double).',
+    small: 'The first player is drawn at random, then the opener rotates. Draw from the market if stuck. It refills once. After that the lowest total wins. Stars count double.',
   },
 };
 

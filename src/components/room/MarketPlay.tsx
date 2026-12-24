@@ -87,6 +87,7 @@ function MarketReview({ finished, children }: { finished: boolean; children: Rea
 
 export default function MarketPlay({ room, players, userId, refresh }: RoomBundle) {
   const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+  const boardRef = useRef<HTMLElement>(null);
   const controlsRef=useRef<HTMLElement>(null);const contractsRef=useRef<HTMLElement>(null);const pendingFocus=useRef<number|null>(null);
   const state=room.round_state as unknown as MarketState;
   const activeId=state?.players?.[state.turnIndex]?.id;const stateVersion=state?.version;const statePhase=state?.phase;
@@ -114,7 +115,11 @@ export default function MarketPlay({ room, players, userId, refresh }: RoomBundl
   return <div className={styles.game} aria-busy={busy}>
     {outcome.finished
       ? <MarketResult state={state} name={name} userId={userId} />
-      : <header className={styles.topline}><div><p className={styles.kicker}>A neighborhood worth competing for</p><h1 className={styles.title}>Market Day</h1></div><div className={styles.round}>ROUND <strong>{state.round}</strong> / {MARKET_ROUNDS}</div></header>}
+      : <header className={styles.turnHeading}>
+          <strong>{mine ? 'Your turn' : name(current.id) + '’s turn'}</strong>
+          <span>Round {state.round} / {MARKET_ROUNDS}</span>
+          <p>{turnHelp()}</p>
+        </header>}
     <MarketReview finished={outcome.finished}>
     {outcome.finished && <section aria-label="Prosperity breakdown">
       <h2 className="font-bold">Where the points came from</h2>
@@ -123,9 +128,30 @@ export default function MarketPlay({ room, players, userId, refresh }: RoomBundl
         return <div key={p.id}><strong>{name(p.id)} · {b.total}</strong><p>{b.property} property + {b.sets} district sets + {b.contracts + b.reputation} contracts & reputation + {b.savings} savings</p></div>;
       })}</div>
     </section>}
-    {!outcome.finished&&<div className={styles.goal}><strong>Most prosperity after 10 equal turns wins.</strong><span>{v2?'Own districts. Claim public contracts. Trade for a set.':'Original rules: buy stalls, complete commissions, grow prosperity.'}</span><b>{myScore===rival?'Tied with your closest rival':myScore>rival?`You lead by ${myScore-rival}`:`${rival-myScore} points behind the leader`}</b></div>}
+    {!outcome.finished&&<div className={styles.goal}><span>Most prosperity after 10 turns wins.</span><b>{myScore===rival?'Tied for the lead':myScore>rival?`You lead by ${myScore-rival}`:`${rival-myScore} points behind the leader`}</b></div>}
     <div className={styles.players} aria-label="Market standings">{state.players.map((p,i)=><div key={p.id} style={{'--player':colors[i]} as CSSProperties} className={`${styles.player} ${p.id===current.id&&!outcome.finished?styles.current:''}`}><div className={styles.playerName}><span className={styles.playerDot}>{i+1}</span>{name(p.id)}{p.id===userId?' · you':''}</div><div className={styles.stats}><strong className={styles.score} key={scores[p.id]}>{scores[p.id]} prosperity</strong><span>{coins(p.cash)} · {supplies(p.supplies)}</span></div><small>{marketScoreBreakdown(state,p.id).sets} district bonus · {p.commissions} {p.commissions === 1 ? 'contract' : 'contracts'}</small></div>)}</div>
-    <section className={styles.boardShell} aria-label="Market board"><div className={styles.topline}><h2>The neighborhood</h2><span className={styles.muted}>Follow the numbered trader tokens clockwise</span></div><div className={styles.board}>
+    {!outcome.finished && <nav aria-label="Market navigation" className={styles.quickNav}>
+      {['Board', 'Actions', 'Contracts'].slice(0, v2 ? 3 : 2).map((label, i) =>
+        <button key={label} onClick={() => {
+          const section = [boardRef, controlsRef, contractsRef][i].current;
+          section?.focus({preventScroll: true});
+          section?.scrollIntoView({block: 'start', behavior: 'instant'});
+        }}>{label}</button>
+      )}
+    </nav>}
+    {mine && state.phase === 'move' && !outcome.finished && <details className={styles.routes}>
+      <summary>View all {destinations.length} routes</summary>
+      {destinations.map(index => {
+        const location = MARKET_BOARD[index];
+        const owner = state.stalls[index].ownerId;
+        const fee = owner && owner !== userId ? Math.min(state.stalls[index].level, current.cash) : 0;
+        return <button key={index} disabled={busy} onClick={() => void act({type:'move', destination:index})}>
+          <span>{index + 1} · {location.name}</span>
+          <small>{fee ? 'Pay ' + coins(fee) : owner ? 'Your stall' : 'Price ' + coins(location.price)} →</small>
+        </button>;
+      })}
+    </details>}
+    <section ref={boardRef} tabIndex={-1} className={styles.boardShell} aria-label="Market board"><div className={styles.topline}><h2>The neighborhood</h2><span className={styles.muted}>Follow the numbered trader tokens clockwise</span></div><div className={styles.board}>
       <div className={styles.square}><svg viewBox="0 0 100 70" aria-hidden="true"><path d="M10 38L50 10L90 38Z" fill="#be5136"/><path d="M20 38V63M40 38V63M60 38V63M80 38V63" stroke="#eac984" strokeWidth="6"/><path d="M13 63H87" stroke="#39615d" strokeWidth="4"/><circle cx="50" cy="29" r="6" fill="#fff3d2"/></svg><p className={styles.kicker}>Central exchange</p><strong>{v2?`${state.supplyStock??0} supplies`:'Market open'}</strong><small>{v2?'Shared wholesale stock · refills every round':'Original rules edition'}</small><span className={styles.forecast}>{outcome.finished?<>Market closed<br/><b>Final prosperity settled</b><br/>All ten turns complete.</>:<>After this round<br/><b>{marketForecast(state).name}</b><br/>{marketForecast(state).description}</>}</span></div>
       {MARKET_BOARD.map((site,index)=>{const owned=state.stalls[index];const available=mine&&state.phase==='move'&&destinations.includes(index);const [x,y]=spots[index];const ownerIndex=state.players.findIndex(p=>p.id===owned.ownerId);const visit=owned.ownerId&&owned.ownerId!==userId?Math.min(owned.level,state.players.find(p=>p.id===userId)?.cash??0):0;const content=<><span className={styles.address}>{index+1} · {site.district}</span><Building key={`${owned.ownerId}-${owned.level}`} index={index} level={owned.level}/><strong className={styles.tileName}>{site.name.replace(`${site.district} `,'')}</strong><span className={styles.tileMeta}>{owned.ownerId?`${name(owned.ownerId)} · L${owned.level}`:`${site.price} coins`}</span>{available&&<b className={styles.route}>{visit?`Move · pay ${visit}`:'Move here →'}</b>}<span className="sr-only">{state.players.filter(p=>p.position===index).map(p=>`${name(p.id)} is here`).join('. ')}</span></>;const props={style:{gridColumn:x+1,gridRow:y+1,'--owner':ownerIndex>=0?colors[ownerIndex]:'transparent'} as CSSProperties,className:`${styles.tile} ${available?styles.tileAvailable:''} ${state.players.filter(p=>p.position===index).length>2?styles.crowded:''}`};return available?<button key={index} {...props} disabled={busy} onClick={()=>void act({type:'move',destination:index})}><span className="sr-only">Move to </span>{content}{!visit&&<span className="sr-only">. No visit fee.</span>}</button>:<div key={index} {...props}>{content}</div>;})}<Travelers state={state}/>
     </div></section>

@@ -2,9 +2,9 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Game } from '@/lib/types';
-import Image from 'next/image';
+import RoomHeading from '@/components/room/RoomHeading';
 import Link from 'next/link';
-import { gameCover } from '@/lib/game-library';
+import styles from '@/components/room/RoomWelcome.module.css';
 import { playerRange, roomInstructions, roundUnit } from '@/lib/room-settings';
 import { spotlightEligible, isTurnBased } from '@/lib/game-utils';
 import { TRUTH_OR_DARE_VIBES } from '@/lib/truth-or-dare';
@@ -106,22 +106,13 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
   }
 
   return (
-    <div className="room-setup">
+    <div className={`room-setup ${styles.setup}`}>
       <div className="setup-intro">
-        <div className="setup-game">
-          {game && <Image unoptimized src={gameCover(game.slug)} width={476} height={266} alt="" />}
-          <div>
-            <p className="eyebrow">Online room{game && ` · ${playerRange(game)}`}</p>
-            <h1 className="room-display">{game?.name ?? 'Create a Room'}</h1>
-          </div>
-        </div>
+        <RoomHeading game={game} caption={game ? `Setup · ${playerRange(game)}` : 'Online room'} />
         {game && <p className="setup-guide">{roomInstructions(game)}</p>}
         <Link href="/games#online" className="setup-back">← Back to games</Link>
       </div>
-      <form onSubmit={submit} className="glass min-w-0 p-4 sm:p-6" aria-busy={busy || loading}>
-        <h2 className="text-xl font-bold">Create a Room</h2>
-        <p className="mt-1 text-sm text-white/75">You’ll get an invite code in the lobby.</p>
-
+      <form onSubmit={submit} className={`glass ${styles.form}`} aria-busy={busy || loading}>
         {loading && <p className="mt-5 text-sm text-white/70" role="status">Loading games…</p>}
         {loadError && <div className="mt-5" role="alert">
           <p className="text-sm text-red-300">We couldn’t load the games. Please try again.</p>
@@ -130,18 +121,19 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
         {!loading && !loadError && games.length === 0 && <p className="mt-5 text-sm text-white/70" role="status">No games are available right now. Please check back soon.</p>}
         <fieldset disabled={busy || loading || !!loadError || games.length === 0}>
         <legend className="sr-only">Room settings</legend>
-        <label className="field-label" htmlFor="game">Game</label>
-        <select id="game" className="input" value={gameSlug} onChange={(e) => chooseGame(e.target.value)}>
-          {!game && <option value="" disabled>Choose a game</option>}
-          {games.map((g) => (
-            <option key={g.id} value={g.slug}>
-              {g.emoji} {g.name}
-            </option>
-          ))}
-        </select>
+        <div className={styles.chooseGame}>
+          <label className="field-label" htmlFor="game">Game</label>
+          <select id="game" className="input" value={gameSlug} onChange={(e) => chooseGame(e.target.value)}>
+            {!game && <option value="" disabled>Choose a game</option>}
+            {games.map((g) => (
+              <option key={g.id} value={g.slug}>
+                {g.emoji} {g.name}
+              </option>
+            ))}
+          </select>
+        </div>
         {!game && !loadError && !!games.length && <p role="alert" className="mt-3 text-sm text-amber-200">That game is unavailable. Choose another to continue.</p>}
-        {game && <div key={gameSlug} className="setup-options">
-          <h3 className="font-bold">Game settings</h3>
+        {game && <div key={gameSlug} className={styles.options}>
         {isBattle && <>
           <label className="field-label" htmlFor="battle-mode">Battle mode</label>
           <select id="battle-mode" className="input" value={battleMode} onChange={(e) => setBattleMode(e.target.value === 'coop' ? 'coop' : 'duel')}>
@@ -170,8 +162,8 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
           <>
             <label className="field-label" htmlFor="mode">Mode</label>
             <select id="mode" className="input" value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="classic">🤝 Classic — everyone answers at once</option>
-              <option value="spotlight">🎯 Spotlight — one player answers at a time</option>
+              <option value="classic">🤝 Classic — answer together</option>
+              <option value="spotlight">🎯 Spotlight — take turns</option>
             </select>
 
           </>
@@ -221,6 +213,9 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
         </select>
         </>}
 
+        {isRule && <p className="mt-2 text-sm text-white/75">
+          The count rounds up so everyone goes first equally often. With two players, three rules become four.
+        </p>}
         {isChain && <p className="mt-2 text-sm text-white/75">
           The turn count rounds up so everyone gets equal turns. For example, 12 turns become 15 for five players.
         </p>}
@@ -228,12 +223,12 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
           <>
             <label className="field-label" htmlFor="timer">{isChain ? 'Timer per turn' : 'Timer per question'}</label>
             <select id="timer" className="input" value={timer} onChange={(e) => setTimerChoice({ slug: gameSlug, value: e.target.value })}>
-              <option value="off">🧘 No timer — casual pace</option>
-              <option value="10">⏱ 10 seconds</option>
-              <option value="12">⏱ 12 seconds</option>
-              <option value="15">⏱ 15 seconds</option>
-              <option value="20">⏱ 20 seconds</option>
-              <option value="30">⏱ 30 seconds</option>
+              <option value="off">No timer</option>
+              <option value="10">10 seconds</option>
+              <option value="12">12 seconds</option>
+              <option value="15">15 seconds</option>
+              <option value="20">20 seconds</option>
+              <option value="30">30 seconds</option>
             </select>
             {timer !== 'off' && (
               <p className="mt-2 text-xs text-white/70">
@@ -243,24 +238,30 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
           </>
         )}
 
-        {(game.type === 'prompt' || game.type === 'quiz') && (
+        {(game.type === 'prompt' || game.type === 'quiz' || isPredict) && (
           <p className="mt-3 text-sm text-white/75">
-            Play up to the selected count, depending on the cards available.
-            {isTurnBased(game.slug, game.type, effectiveMode) && ' The count adjusts for equal turns.'}
+            {isTurnBased(game.slug, game.type, effectiveMode)
+              ? 'The count adjusts for equal turns and the available cards.'
+              : 'Play up to the selected count, depending on the cards available.'}
           </p>
         )}
         </div>}
-        <label className="field-label" htmlFor="visibility">Visibility</label>
-        <select
-          id="visibility"
-          className="input"
-          value={isPublic ? 'public' : 'private'}
-          onChange={(e) => setIsPublic(e.target.value === 'public')}
-        >
-          <option value="private">🔒 Private — join by code only</option>
-          <option value="public">🌍 Public — listed in the room browser</option>
-        </select>
-
+        <div className={styles.visibility}>
+          <label className="field-label" htmlFor="visibility">Visibility</label>
+          <select
+            id="visibility"
+            aria-describedby="visibility-note"
+            className="input"
+            value={isPublic ? 'public' : 'private'}
+            onChange={(e) => setIsPublic(e.target.value === 'public')}
+          >
+            <option value="private">🔒 Private</option>
+            <option value="public">🌍 Public</option>
+          </select>
+          <p id="visibility-note" aria-live="polite">
+            {isPublic ? 'Anyone browsing Rooms can join.' : 'Unlisted. Share the lobby code or link.'}
+          </p>
+        </div>
         </fieldset>
         {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
         <button className="btn mt-5" disabled={busy || loading || !!loadError || !game}>

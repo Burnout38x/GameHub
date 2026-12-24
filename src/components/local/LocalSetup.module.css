@@ -1,0 +1,137 @@
+.setup {
+  --room-cover: #16343b;
+  --room-eyebrow: #a7e7da;
+  --local-accent: #a7e7da;
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0,4fr) minmax(0,5fr);
+  gap: clamp(1.5rem,4vw,3.75rem);
+}
+.setup:is([data-game="which-of-us"],[data-game="know-your-partner"],[data-game="who-remembers"],[data-game="what-would-you-do"]) {
+  --room-cover: #412538;
+  --local-accent: #ffc0ae;
+  --room-eyebrow: #ffdac6;
+}
+.setup:is([data-game="mental-math-duel"],[data-game="code-crackers"],[data-game="rule-discoverer"]) {
+  --room-cover: #242841;
+  --local-accent: #bdceff;
+  --room-eyebrow: #d6dfff;
+}
+.setup:is([data-game="brain-bowl"],[data-game="mystery-card"]) {
+  --room-cover: #19303d;
+  --local-accent: #ffd08a;
+  --room-eyebrow: #ffda98;
+}
+.intro > p { margin-top: 1rem; line-height: 1.6; color: rgb(var(--ink-rgb) / .84); }
+.back { color: var(--accent-cool); display: inline-flex; align-items: center; min-height: 44px; font-size: .9rem; font-weight: 700; margin-top: 1rem; }
+.back:hover { text-decoration: underline; }
+.setup > .back { display: none; }
+.form { container-type: inline-size; padding: clamp(1rem, 2.2vw, 1.6rem); min-width: 0; }
+.form h2 { font-size: 1.25rem; font-weight: 750; line-height: 1.25; letter-spacing: -.025em; }
+.fields :global(.field-label) { color: var(--ink); margin: .75rem 0 .28rem; }
+.fields :global(.input) { padding: .55rem .75rem; border-color: rgb(var(--ink-rgb) / .28); }
+.fields :global(.input):focus-visible { border-color: var(--accent-cool); }
+.fields select:global(.input):not([multiple]):not([size]) {
+  padding-right: 2.15rem;
+  background-position: right .7rem center;
+  text-overflow: ellipsis;
+}
+@supports (appearance: base-select) {
+  .fields select:global(.input):not([multiple]):not([size]) { white-space: normal; overflow-wrap: anywhere; height: auto; }
+}
+.fields :global(.grid):has(input:not([type="radio"])) {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .6rem;
+}
+.fields :global(.grid):has(input:not([type="radio"])) > * { min-width: 0; }
+.fields button[aria-pressed] { line-height: 1.35; padding: .65rem .5rem; }
+.fields button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--local-accent) 16%, var(--surface));
+  border-color: var(--accent-cool);
+  box-shadow: inset 0 0 0 1px var(--accent-cool);
+}
+.fields button[aria-pressed="false"] { opacity: 1; color: rgb(var(--ink-rgb) / .8); }
+.slots {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .5rem;
+}
+.slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid rgb(var(--ink-rgb) / .28);
+  padding-left: .6rem;
+  background: color-mix(in srgb, var(--canvas) 60%, var(--surface));
+  border-radius: .65rem;
+}
+.slot span {
+  flex: 0 0 1.45rem;
+  background: var(--local-accent);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: .8rem;
+  color: #251f2c;
+}
+.slot:nth-child(even) span { background: #f2b4ae; }
+.slot:nth-child(3n) span { background: #d1bcf4; }
+.slot input { min-width: 0; width: 100%; min-height: 46px; padding: .6rem .5rem; }
+.slot:has(input:focus-visible) { outline: 3px solid var(--accent-cool); outline-offset: 2px; }
+.slot input:focus-visible { outline: none; }
+.slot button { min-height: 44px; flex: 0 0 44px; font-size: 1.45rem; border-radius: .55rem; }
+.slot button:hover { background: rgb(var(--ink-rgb) / .12); }
+.add {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border-radius: .6rem;
+  margin-top: .5rem;
+  color: var(--accent-cool);
+  font-size: .9rem;
+  font-weight: 650;
+  border: 1px dashed rgb(var(--ink-rgb) / .28);
+}
+.add:hover { background: rgb(var(--ink-rgb) / .06); }
+.summary {
+  border-top: 1px dashed rgb(var(--ink-rgb) / .28);
+  margin-top: 1rem;
+  padding-top: .8rem;
+  color: var(--ink);
+  font-size: .9rem;
+  font-weight: 650;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.form button[type="submit"] { background: var(--local-accent); color: #251f2c; }
+.form button[type="submit"]:hover:not(:disabled) { background: color-mix(in srgb, var(--local-accent) 78%, white); }
+
+/* Keep consecutive, compact count and time options together in the source order.
+   Longer controls and their guidance always get the full row. */
+@container (min-width: 18rem) {
+  .fields:has(select[id="rounds"] + label[for="timer"], select[id="len"] + label[for="rounds"], select[id="count"] + label[for="timer"]) {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    grid-auto-flow: dense;
+    column-gap: .65rem;
+  }
+  .fields > * { grid-column: 1 / -1; }
+  .fields > label { align-self: end; }
+  .fields > :is(label[for="len"],select[id="len"],label[for="count"],select[id="count"]) { grid-column: 1; }
+  .fields > :is(label[for="timer"],select[id="timer"]) { grid-column: 2; }
+  .fields:has(select[id="timer"]) > :is(label[for="rounds"],select[id="rounds"]) { grid-column: 1; }
+  .fields:has(select[id="len"]) > :is(label[for="rounds"],select[id="rounds"]) { grid-column: 2; }
+}
+@container (max-width: 22rem) {
+  .slots:has(button) { grid-template-columns: minmax(0,1fr); }
+  .slot { padding-left: .4rem; }
+  .slot input { padding-inline: .4rem; }
+}
+@media (max-width: 767px) {
+  .setup { grid-template-columns: minmax(0,1fr); max-width: 36rem; margin-inline: auto; gap: .9rem; }
+  .intro > p { margin-top: .75rem; font-size: .92rem; line-height: 1.5; }
+  .intro .back { display: none; }
+  .setup > .back { display: flex; justify-self: center; margin-top: 0; }
+}

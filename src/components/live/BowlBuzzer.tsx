@@ -187,7 +187,7 @@ export default function BowlBuzzer() {
   const info = card ? sectionById(card.section) : null;
   const left = Math.max(0, Math.ceil(((round.endsAt) - (clock || round.endsAt - 1)) / 1000));
   return (
-    <section className={`${s.stage} mx-auto max-w-2xl`} style={{ ['--tint' as string]: info?.color } as CSSProperties} aria-label="Buzzer duel">
+    <section className={`${s.stage} ${s.bowl} mx-auto max-w-2xl`} style={{ ['--tint' as string]: info?.color } as CSSProperties} aria-label="Buzzer duel">
       <div className={s.bar}>
         <span className={s.chip} style={{ background: info?.color }}>{info?.emoji} {info?.name}</span>
         <span className={s.counter}>{round.index + 1} / {deck.length}</span>
@@ -197,7 +197,7 @@ export default function BowlBuzzer() {
         {[0, 1].map(index => <div key={index} className="glass-sm p-2" style={{ boxShadow: round.holder === index ? `0 0 0 3px ${PLAYER_COLORS[index]}` : undefined }}>{label(index)}<span className="block text-2xl">{scores[index]}</span></div>)}
       </div>
       {card && <div className={s.card}>
-        <p className="eyebrow">{round.stage === 'open' ? `Buzz in! ${left}s` : round.stage === 'answer' ? `${label(round.holder!)} answers… ${left}s` : round.stage === 'steal' ? `${label(round.holder!)} can steal! ${left}s` : 'Answer'}</p>
+        <p className={s.buzzCue}>{round.stage === 'open' ? `Buzz in! ${left}s` : round.stage === 'answer' ? `${label(round.holder!)} answers… ${left}s` : round.stage === 'steal' ? `${label(round.holder!)} can steal! ${left}s` : 'Answer'}</p>
         <h2 className={`${s.prompt} mt-2`}>{card.prompt}</h2>
       </div>}
       {card && <div className={s.answers}>
@@ -229,7 +229,7 @@ export default function BowlBuzzer() {
             <button key={index} type="button" disabled={round.stage !== 'open'} onClick={() => buzz(index)}
               className="min-h-20 rounded-2xl text-xl font-black text-[#10151b] shadow-[0_6px_0_rgb(0_0_0/.3)] transition-transform active:translate-y-1 disabled:opacity-40"
               style={{ background: PLAYER_COLORS[index] }} aria-label={`${label(index)} buzzer`}>
-              🔔<span className="block text-base">{label(index)}</span>
+              <span className="block text-sm uppercase tracking-widest">Buzz in</span><span className="block text-base">{label(index)}</span>
             </button>
           ))}
         </div>

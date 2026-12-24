@@ -5,7 +5,7 @@ import { codePoints } from '@/lib/round-rules';
 import { useRoundAction } from './useRoundAction';
 
 /** Code Crackers — the secret code is server-side; take turns, use the clues. */
-export default function CodePlay({ room, players, userId, refresh }: RoomBundle) {
+export default function CodePlay({ room, userId, refresh }: RoomBundle) {
   const { busy, error, send, setError } = useRoundAction({ room, refresh });
   const [digits, setDigits] = useState<number[]>([]);
 
@@ -17,7 +17,6 @@ export default function CodePlay({ room, players, userId, refresh }: RoomBundle)
   const turnCount: number = state.turnCount ?? 0;
   const lastResult = state.lastResult ?? null;
   const isMyTurn = room.turn_player_id === userId;
-  const turnPlayer = players.find((p) => p.profile_id === room.turn_player_id);
 
   function press(n: number) {
     if (!isMyTurn || busy || digits.length >= length) return;
@@ -41,9 +40,6 @@ export default function CodePlay({ room, players, userId, refresh }: RoomBundle)
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="pill">
-          {isMyTurn ? '🎯 Your turn — crack the code' : `${turnPlayer?.display_name ?? '…'}'s turn`}
-        </div>
-        <div className="pill">
           Turn {Math.min(turnCount + 1, maxTurns)}/{maxTurns} · +{codePoints(turnCount + 1)} if correct
         </div>
       </div>
@@ -56,15 +52,27 @@ export default function CodePlay({ room, players, userId, refresh }: RoomBundle)
         </div>
       )}
 
-      <div className="glass flex flex-col items-center gap-4 p-6 text-center">
-        <p className="text-sm text-white/65">Enter {length} different digits. Zero can come first.</p>
-        <div role="group" aria-label={`Your code guess: ${digits.length ? digits.join(" ") : "empty"}`} className="flex w-full max-w-sm justify-center gap-1.5 sm:gap-2">
+      <div className="glass code-vault flex flex-col items-center gap-3 p-4 text-center"
+        role="group" aria-label="Code keypad" tabIndex={isMyTurn ? 0 : -1}
+        onKeyDown={event => {
+          if (!isMyTurn || busy || event.altKey || event.ctrlKey || event.metaKey) return;
+          const key = event.key;
+          if (/^[0-9]$/.test(key)) press(Number(key));
+          else if (key === 'Backspace' || key === 'Escape') {
+            setDigits(key === 'Escape' ? [] : digits.slice(0, -1));
+            setError('');
+          } else if (key === 'Enter' && event.currentTarget === event.target) void submit();
+          else return;
+          event.preventDefault();
+        }}>
+        <p className="text-sm text-white/65">{isMyTurn ? `Enter ${length} different digits. Zero can come first.` : 'Watch the guesses. Your keypad unlocks on your turn.'}</p>
+        <div role="group" aria-label={`Your code guess: ${digits.length ? digits.join(" ") : "empty"}`} className="vault-screen" aria-live="polite">
           {Array.from({ length }, (_, i) => (
             <div
               key={i}
-              className="grid h-12 min-w-0 max-w-12 flex-1 place-items-center rounded-xl border border-white/20 bg-white/5 text-xl font-bold"
+              data-active={isMyTurn && !busy && i === digits.length}
             >
-              {digits[i] ?? '•'}
+              {digits[i] ?? '–'}
             </div>
           ))}
         </div>

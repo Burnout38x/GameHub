@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { chainLink } from '@/lib/server/multiplayer-rules';
+import { normalize, isAssociationWord } from '@/lib/local-games/logic';
 import type { RoomBundle } from './RoomClient';
 import { useRoundAction, useRoundDeadline } from './useRoundAction';
 
@@ -19,6 +21,11 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
   const deadline = room.answer_seconds && !challenge && !state.finalReview ? state.deadline : null;
   const { seconds: secondsLeft, retrying } = useRoundDeadline({ room, refresh }, deadline, 'chain');
   const canSubmit = isMyTurn && secondsLeft !== 0 && !busy;
+
+  const warning = !word.trim() ? null
+    : !isAssociationWord(word) ? 'Enter one word using letters.'
+      : chain.some(entry => normalize(entry.word) === normalize(word)) ? 'Already in the chain. Choose another word.'
+        : lastWord && state.rejectedLinks?.includes(chainLink(lastWord.word, word)) ? 'This link was voted out. Try another.' : null;
 
   async function act(body: Record<string, unknown>) {
     if (await send('chain', body)) setWord('');
@@ -77,18 +84,6 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="pill">
-          {isMyTurn ? '🎯 Your turn!' : `${turnPlayer?.display_name ?? '…'}'s turn`}
-        </div>
-        {state.finalReview && <div className="pill">Final review</div>}
-        {secondsLeft !== null && (
-          <div className={`pill ${secondsLeft <= 4 ? '!border-red-400/60 !text-red-300' : ''}`}>
-            ⏱ {secondsLeft}s
-          </div>
-        )}
-      </div>
-
       {retrying && <p role="status" className="text-sm text-amber-200">Connection interrupted. Retrying the turn timer…</p>}
       {state.skipped && <p role="status" className="text-sm text-white/70">The previous turn timed out. Continue from the last word.</p>}
       {state.lastChallenge && (
@@ -104,13 +99,23 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
       )}
 
       <div className="glass flex flex-col items-center gap-4 p-6 text-center">
-        <div className="pill">{lastWord?.name ? `${lastWord.name}’s word` : 'Starting word'}</div>
-        <div className="text-2xl font-black tracking-tight">{lastWord?.word}</div>
+        <div className="chain-timing">
+          <span>{state.finalReview ? 'Final review' : lastWord?.name ? `${lastWord.name}’s word` : 'Starting word'}</span>
+          {secondsLeft !== null && (
+            <strong role="timer" data-urgent={secondsLeft <= 4}>
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="10" cy="11" r="7"/><path d="M10 7v4l3 2M7 1h6M10 1v3"/>
+              </svg>
+              {secondsLeft}s
+            </strong>
+          )}
+        </div>
+        <div className="chain-head">{lastWord?.word}</div>
         {state.finalReview ? <div className="w-full"><p className="text-sm text-white/70">Last word! {isMyTurn ? (canChallenge ? "Accept this link or challenge it before the results." : "Accept this link to see the results.") : `Waiting for ${turnPlayer?.display_name ?? "the next player"} to review the final link.`}</p>{isMyTurn && <button className="btn mt-4" disabled={busy} onClick={() => act({ accept: true })}>Accept & see results</button>}</div> : <form
           className="flex w-full max-w-sm flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (canSubmit && word.trim()) act({ word });
+            if (canSubmit && !warning && word.trim()) act({ word });
           }}
         >
           <input
@@ -123,7 +128,8 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
             disabled={!canSubmit}
             onChange={(e) => { setWord(e.target.value); setError(''); }}
           />
-          <button type="submit" className="btn !py-3" disabled={!canSubmit || !word.trim()}>
+          {warning && <p role="status" className="text-sm font-bold text-amber-200">{warning}</p>}
+          <button type="submit" className="btn !py-3" disabled={!canSubmit || !!warning || !word.trim()}>
             Submit word (+1)
           </button>
         </form>}
@@ -138,7 +144,7 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
 
       <div className="glass p-5">
         <h2 className="text-lg font-black">Chain ({chain.length})</h2>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="chain-links mt-3 flex flex-wrap gap-2">
           {chain.map((c, i) => (
             <span key={`${c.word}-${i}`} className="pill !py-1.5" title={c.name ?? 'starter'}>
               {c.word}

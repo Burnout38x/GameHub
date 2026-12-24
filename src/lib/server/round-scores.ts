@@ -1,3 +1,4 @@
+import { challengeDecision, TWO_MINUTE } from '@/lib/two-minute';
 import { deadlinePassed, isTurnBased } from '@/lib/game-utils';
 import type { RoomPlayer, RoundAnswer } from '@/lib/types';
 import { activeAnswers } from './multiplayer-rules';
@@ -12,6 +13,15 @@ export function scoreRound(
   { room, game, players }: Pick<RoomContext, 'room' | 'game' | 'players'>,
   answers: Pick<RoundAnswer, 'profile_id' | 'answer' | 'points'>[],
 ) {
+  if (game.slug === TWO_MINUTE) {
+    const verdict = challengeDecision(room, players, answers);
+    if (!verdict) return null;
+    const scores = players.map(player => {
+      const start = room.round_state.openingScores?.[player.profile_id] ?? player.score;
+      return start + Number(verdict.result === 'Approved' && player.profile_id === room.turn_player_id);
+    });
+    return { scores, consensus: false, verdict };
+  }
   const active = activeAnswers(answers, players);
   const turnBased = isTurnBased(game.slug, game.type, room.mode);
   const ready = turnBased ? active.some(a => a.profile_id === room.turn_player_id) : active.length === players.length;
@@ -49,6 +59,7 @@ export async function revealRound(ctx: RoomContext) {
   await saveScores(ctx, result.scores);
   const { error: revealError } = await admin.from('rooms').update({
     round_phase: 'revealed',
+    ...(result.verdict ? { round_state: { ...room.round_state, challengeVerdict: result.verdict } } : {}),
     ...(game.config?.optionsFromContent ? { round_state: { ...room.round_state, consensus: result.consensus } } : {}),
   }).eq('id', room.id).eq('current_round', room.current_round).eq('round_phase', 'answering');
   if (revealError) throw new Error('Could not reveal the round.');

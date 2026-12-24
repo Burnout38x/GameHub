@@ -1,4 +1,5 @@
 import './dom-environment';
+import './css-modules';
 import React, { act } from 'react';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';

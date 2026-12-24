@@ -3,8 +3,10 @@ import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextResponse } from 'next/server';
 import { loadRoomContext, jsonError } from '@/lib/server/room-actions';
+import { codeTurnLimit } from '@/lib/round-rules';
+import { deckKind, uniqueCards } from '@/lib/server/multiplayer-rules';
 import { openingScores } from '@/lib/server/round-scores';
-import { shuffle, chainTurnCount, spotlightRoundCount, roundDeadline, isTurnBased, minimumRoomPlayers } from '@/lib/game-utils';
+import { shuffle, chainTurnCount, ruleRoundCount, spotlightRoundCount, roundDeadline, isTurnBased, minimumRoomPlayers } from '@/lib/game-utils';
 import { createMarketDay } from '@/lib/market-day';
 import { randomInt } from 'node:crypto';
 import { buildRuleRound } from '@/lib/server/rule-round';
@@ -32,7 +34,9 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   if (game.type === 'market' && (players.length < 2 || players.length > 4)) return jsonError('Market Day needs 2–4 players', 409);
   if (game.type === 'battle' && players.length !== 2) return jsonError('Fortress Feud needs exactly 2 players', 409);
 
-  const firstTurn = players[0].profile_id;
+  // In a shared puzzle, opening can help or hurt depending on the board.
+  const randomOpener = ['memory', 'guess', 'code', 'rule'].includes(game.type);
+  const firstTurn = players[randomOpener ? randomInt(players.length) : 0].profile_id;
   const update: Record<string, any> = {
     status: 'playing',
     current_round: 0,
@@ -71,15 +75,16 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     update.total_rounds = 10;
     update.round_state = createMarketDay(players.map(p => p.profile_id), randomInt(1, 2147483647));
   } else if (game.type === 'quiz' || game.type === 'prompt' || game.type === 'predict') {
-    let q = admin.from('prompts').select('id').eq('game_id', game.id);
+    let q = admin.from('prompts').select('id,content').eq('game_id', game.id);
     if (room.difficulty !== 'mixed') q = q.eq('difficulty', room.difficulty);
-    const { data: prompts, error: deckError } = await q;
+    const { data, error: deckError } = await q;
     if (deckError) return jsonError('Could not load the deck. Please try again.', 503);
-    if (!prompts || prompts.length === 0)
-      return jsonError(`No ${room.difficulty} prompts for this game yet — ask the admin to add some`, 409);
+    const prompts = uniqueCards(deckKind(game), data ?? []);
+    if (!prompts.length)
+      return jsonError('No playable cards in this deck. Choose another difficulty or ask the host to add cards.', 409);
     const equalTurns = isTurnBased(game.slug, game.type, room.mode) && players.length > 1;
     if (equalTurns && prompts.length < players.length)
-      return jsonError('This deck needs at least one card per player. Choose a larger deck or a smaller group.', 409);
+      return jsonError(`Only ${prompts.length} distinct ${prompts.length === 1 ? 'card is' : 'cards are'} available. ${room.difficulty !== 'mixed' ? 'Try Mixed difficulty or invite fewer players.' : 'Use a smaller group or add more cards.'}`, 409);
     const target = equalTurns
         ? spotlightRoundCount(room.total_rounds, players.length, prompts.length) // equal turns each
         : room.total_rounds;
@@ -116,12 +121,12 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     const { error: deckError } = await admin.from('room_secrets').upsert({ room_id: room.id, secret: { cards } });
     if (deckError) return jsonError('Could not prepare the memory board', 500);
     update.total_rounds = pairCount;
-    update.round_state = { theme, cards: cards.map(() => ({ matched: false })), flipped: [], lastPair: null, moves: 0, matched: 0 };
+    update.round_state = { theme, cards: cards.map(() => ({ matched: false })), flipped: [], lastPair: null, moves: 0, matched: 0, puzzleScores: openingScores(players) };
   } else if (game.type === 'guess') {
     const min = game.config?.min ?? 1;
     const max = game.config?.max ?? 100;
     const secret = Math.floor(Math.random() * (max - min + 1)) + min;
-    update.round_state = { min, max, guesses: [], guessRound: 0 };
+    update.round_state = { min, max, guesses: [], guessRound: 0, openerId: firstTurn, puzzleScores: openingScores(players) };
     const { error: secretError } = await admin
       .from('room_secrets')
       .upsert({ room_id: room.id, secret: { value: secret } });
@@ -136,14 +141,16 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
       guesses: [],
       guessRound: 0,
       turnCount: 0,
-      maxTurns: game.config?.maxTurns ?? 18,
+      maxTurns: codeTurnLimit(game.config?.maxTurns, players.length),
+      openerId: firstTurn,
+      puzzleScores: openingScores(players),
     };
     const { error: secretError } = await admin.from('room_secrets').upsert({ room_id: room.id, secret: { code: digits } });
     if (secretError) return jsonError('Could not prepare the round. Please try again.', 500);
   } else if (game.type === 'rule') {
     const { ruleId, state, usedRuleIds } = buildRuleRound([]);
-    update.total_rounds = Math.min(room.total_rounds, 5);
-    update.round_state = { ...state, ruleRound: 0 };
+    update.total_rounds = ruleRoundCount(room.total_rounds, players.length);
+    update.round_state = { ...state, ruleRound: 0, openerId: firstTurn, puzzleScores: openingScores(players) };
     const { error: secretError } = await admin.from('room_secrets').upsert({ room_id: room.id, secret: { ruleId, usedRuleIds } });
     if (secretError) return jsonError('Could not prepare the round. Please try again.', 500);
   } else if (game.type === 'chain') {

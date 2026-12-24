@@ -31,13 +31,23 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
     </button>
   );
 
+  const phase = revealed ? 2 : stage === 'decide' || stage === 'guess' ? 1 : 0;
+  const steps = (
+    <ol className="predict-steps" aria-label="Question progress">
+      {(freeText ? ['Remember', 'Compare', 'Result'] : ['Answer', 'Predict', 'Reveal']).map((label, index) =>
+        <li key={label} aria-current={phase === index ? 'step' : undefined}>{label}</li>
+      )}
+    </ol>
+  );
+
   // ---------- Who Remembers It Better ----------
   if (freeText) {
     return (
       <div className="flex flex-col gap-3">
-        <div className="glass flex min-h-[140px] flex-col items-center justify-center gap-3 p-6 text-center">
-          <div className="pill">📸 {content.category || 'Shared memory'}</div>
-          {!revealed && stage === 'collect' && <p className="text-sm text-white/70">Answer privately. A match earns 1 point each.</p>}
+        {steps}
+        <div className="predict-card">
+          <strong>{content.category || 'Shared memory'}</strong>
+          {!revealed && stage === 'collect' && <p className="text-sm">A match earns 1 point each.</p>}
           <div className="text-xl font-black leading-snug tracking-tight sm:text-2xl">
             {content.question}
           </div>
@@ -54,13 +64,16 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
             </div>
           ) : (
             <div className="glass-sm flex flex-col gap-2 p-4">
-              <label htmlFor="private-memory" className="text-sm font-semibold">Your private answer</label>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <label htmlFor="private-memory" className="text-sm font-semibold">Your private answer</label>
+                <span className="text-xs tabular-nums">{text.length} / 180</span>
+              </div>
               <textarea
                 id="private-memory"
                 disabled={busy}
                 className="input min-h-[90px]"
                 maxLength={180}
-                placeholder="Type your private answer"
+                placeholder="A shared place, date or detail…"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
@@ -73,8 +86,8 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
 
         {(stage === 'decide' || revealed) && result?.answers && (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {result.answers.map((a: { name: string; value: string }) => (
-              <div key={a.name} className="glass-sm px-4 py-3 text-left">
+            {result.answers.map((a: { name: string; value: string }, i: number) => (
+              <div key={i} className="glass-sm px-4 py-3 text-left">
                 <div className="text-xs font-bold text-white/60">{a.name}</div>
                 <div className="mt-1 whitespace-pre-wrap font-bold">{a.value}</div>
               </div>
@@ -143,17 +156,18 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
 
   return (
     <div className="flex flex-col gap-3">
-      {roleLabel && <div className="pill">{roleLabel}</div>}
-      <div className="glass flex min-h-[140px] flex-col items-center justify-center gap-3 p-6 text-center">
-        {content.category && <div className="pill capitalize">{content.category}</div>}
+      {steps}
+      <div className="predict-card">
+        {content.category && <strong>{content.category}</strong>}
         <div className="text-xl font-black leading-snug tracking-tight sm:text-2xl">
           {content.question}
         </div>
       </div>
 
+      {showOptions && roleLabel && <p className="text-center text-sm font-semibold">{roleLabel}</p>}
       {showOptions ? (
         <div className="grid gap-2.5">
-          {options.map((option) => {
+          {options.map((option, index) => {
             const cls = revealed
               ? option === result?.subjectAnswer
                 ? 'option-correct'
@@ -165,11 +179,12 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
             return (
               <button
                 key={option}
-                className={`option-btn ${cls}`}
+                className={`option-btn quiz-option ${cls}`}
                 disabled={!canPick}
                 onClick={() => act({ answer: option })}
               >
-                {option}
+                <span aria-hidden="true" className="quiz-letter">{String.fromCharCode(65 + index)}</span>
+                <span>{option}</span>
                 {revealed && option === result?.subjectAnswer && <span className="float-right text-emerald-300">✓ Answer</span>}
                 {revealed && !result?.correct && option === result?.guess && <span className="float-right text-red-300">Guess</span>}
               </button>
@@ -177,10 +192,8 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
           })}
         </div>
       ) : (
-        <div className="glass-sm p-4 text-sm text-white/70">
-          {stage === 'subject'
-            ? `Waiting for ${turnPlayer?.display_name ?? 'your partner'} to answer privately…`
-            : `Waiting for ${partner?.display_name ?? 'your partner'} to guess…`}
+        <div role="status" className="glass-sm p-4 text-sm text-white/85">
+          {roleLabel}
         </div>
       )}
 

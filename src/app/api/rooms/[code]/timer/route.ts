@@ -1,3 +1,4 @@
+import { TWO_MINUTE } from '@/lib/two-minute';
 import { NextResponse } from 'next/server';
 import { loadRoomContext, jsonError } from '@/lib/server/room-actions';
 import { withRoomLock } from '@/lib/server/room-lock';
@@ -18,6 +19,15 @@ export async function POST(req: Request, context: { params: Promise<{ code: stri
     const body = (await req.json().catch(() => null)) ?? {};
     if (!['start', 'reset'].includes(body.action)) return jsonError('Choose start or reset');
     if (typeof body.fromRound !== 'number' || body.fromRound !== room.current_round) return jsonError('The round has changed. Please refresh.', 409);
+    if (game.slug === TWO_MINUTE) {
+      if (ctx.players.length < 2) return jsonError('Another player must be here to judge the challenge.', 409);
+      if (body.action !== 'start' || room.round_state.challengeDeadline) return jsonError('The challenge can only start once.', 409);
+      // A saved skip may still be awaiting a reveal after a partial write.
+      const { data, error } = await admin.from('round_answers').select('answer').eq('room_id', room.id)
+        .eq('round_index', room.current_round).eq('profile_id', userId).maybeSingle();
+      if (error) return jsonError('Could not check this challenge. Please retry.', 503);
+      if (data?.answer?.actorId === userId) return jsonError('The challenge has already been skipped.', 409);
+    }
     if (body.action === 'start' && room.round_state?.challengeDeadline) return jsonError('Reset the timer before starting it again', 409);
     const { error } = await admin.from('rooms').update({ round_state: {
       ...room.round_state,

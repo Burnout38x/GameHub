@@ -12,12 +12,12 @@ function rand(a: number, b: number) {
 }
 
 function uniqueOptions(answer: number, spread = 10): number[] {
-  const set = new Set([answer]);
-  while (set.size < 4) {
-    const v = answer + rand(-spread, spread);
-    if (v !== answer && v >= -999) set.add(v);
+  // Every generator below has a nonnegative result. Keep all four choices plausible.
+  const alternatives: number[] = [];
+  for (let n = Math.max(0, answer - spread); n <= answer + spread; n++) {
+    if (n !== answer) alternatives.push(n);
   }
-  return shuffle(Array.from(set));
+  return shuffle([answer, ...shuffle(alternatives).slice(0, 3)]);
 }
 
 export function makeProblem(level: string): MathProblem {

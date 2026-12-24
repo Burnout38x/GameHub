@@ -19,7 +19,9 @@ export default function GuessPlay({ room, players, userId, refresh }: RoomBundle
   const turnPlayer = players.find((p) => p.profile_id === room.turn_player_id);
 
   const { low: lo, high: hi } = guessRange(state);
+  const recent = state.guesses.at(-1);
   const points = numberPoints(state.guesses.length + 1);
+  const span = Math.max(1, state.max - state.min + 1);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -35,12 +37,19 @@ export default function GuessPlay({ room, players, userId, refresh }: RoomBundle
         </div>
       )}
 
-      <div className="glass flex flex-col items-center gap-4 p-7 text-center">
-        <div role="status">
+      <div className="number-board glass flex flex-col items-center gap-4 p-5 text-center">
+        <div role="status" className="w-full">
           <h2 className="text-sm font-semibold text-white/70">{lo === hi ? 'Only one number left' : 'Possible numbers'}</h2>
           <p className="mt-2 text-4xl font-black tabular-nums" style={{ color: 'var(--accent-cool)' }}>
             {lo === hi ? lo : `${lo} – ${hi}`}
           </p>
+          <div className="range-ruler" aria-hidden="true">
+            <i style={{ left: `${(lo-state.min)*100/span}%`, width: `${(hi-lo+1)*100/span}%` }} />
+          </div>
+          <div className="range-scale"><span>{state.min}</span><strong>{hi-lo+1} left</strong><span>{state.max}</span></div>
+          {recent && recent.dir !== 'correct' && <div className="range-feedback">
+            {recent.name} tried {recent.value} · {recent.dir === 'higher' ? 'Go higher ↑' : 'Go lower ↓'}
+          </div>}
           <p className="mt-2 text-sm text-white/70">Guess {state.guesses.length + 1} is worth {points} {points === 1 ? 'point' : 'points'}.</p>
         </div>
 
@@ -60,9 +69,9 @@ export default function GuessPlay({ room, players, userId, refresh }: RoomBundle
               className="input min-w-24 flex-1 text-center text-xl font-black"
               value={value}
               onChange={(e) => { setValue(e.target.value); setError(''); }}
-              placeholder={lo === hi ? String(lo) : `${lo}–${hi}`}
+              placeholder={lo === hi ? String(lo) : '?'}
             />
-            <button className="btn !w-auto px-6" disabled={busy}>
+            <button className="btn !w-auto px-6" disabled={busy || !value}>
               Guess
             </button>
           </form>

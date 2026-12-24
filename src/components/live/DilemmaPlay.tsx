@@ -48,7 +48,7 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
     await send({ type: 'pick', round: view.index, ...(needsChoice ? { choice: current.choice } : {}), ...(needsGuess ? { guess: current.guess } : {}) });
   };
 
-  const question = room ? 'What would you do?' : inSeat ? '🔥 You’re in the hot seat. What would you really do?' : `What would ${seatName} do?`;
+  const question = room ? 'Your situation' : inSeat ? '🔥 You’re in the hot seat. What would you really do?' : `What would ${seatName} do?`;
   const optionButtons = (field: 'choice' | 'guess', label: string) => (
     <fieldset className="mt-1">
       <legend className="mb-2 text-sm font-black">{label}</legend>
@@ -91,25 +91,41 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
   const rows = view.standings.map(standing => ({ id: standing.id, name: standing.name, points: standing.points, gain: reveal?.picks.find(entry => entry.id === standing.id)?.points || undefined }));
 
   return (
-    <div className={s.stage} style={{ ['--tint' as string]: topic.color } as CSSProperties}>
-      <div className={s.bar}>
+    <div className={`${s.stage} ${s.dilemma}`} style={{ ['--tint' as string]: topic.color } as CSSProperties}>
+      <div className={`${s.bar} ${choosing && room ? s.liveBar : ''}`}>
         <span className={s.chip} style={{ background: topic.color }}>{topic.emoji} {topic.name}</span>
-        <span className={s.counter}>{room ? '👀 Read the Room' : '🔥 Hot Seat'} · {view.index + 1} / {view.total}</span>
+        <span className={s.counter}>{room ? 'Read the Room' : 'Hot Seat'} <span className={s.handNo}>{view.index + 1} / {view.total}</span></span>
+        {room && choosing && <CountdownRing deadline={view.deadline} seconds={view.seconds} now={now} color={topic.color} />}
         <MuteButton muted={muted} onToggle={toggle} />
       </div>
 
       <div className={s.card}>
-        <div className="mb-3 flex items-start justify-between gap-3">
+        {(!room || !choosing) && <div className="mb-3 flex items-start justify-between gap-3">
           <p className="eyebrow">{choosing ? question : 'The verdict'}</p>
           {choosing && <CountdownRing deadline={view.deadline} seconds={view.seconds} now={now} color={topic.color} />}
-        </div>
+        </div>}
         <h2 className={s.prompt}>{view.card.scenario}</h2>
         {!room && seat && <p className={s.sub}>{inSeat ? 'Everyone else is guessing your answer. Be honest!' : `${seatName} is in the hot seat.`}</p>}
       </div>
 
       {choosing && !locked && <>
-        {needsChoice && optionButtons('choice', room ? '1. What would YOU do?' : 'Your honest answer')}
-        {needsGuess && optionButtons('guess', partner ? `2. What will ${partner.name} pick?` : room ? '2. What will most people pick?' : `Your guess for ${seatName}`)}
+        {room ? <fieldset className={s.poll}>
+          <legend>What will {partner ? partner.name : 'most people'} pick?</legend>
+          <p>One pick per column. Both stay private until reveal.</p>
+          <div className={s.pollHead} aria-hidden="true"><span>Options</span>
+            <span><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0Z"/></svg>You</span>
+            <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Guess</span></div>
+          {view.card.options.map((option, i) => (
+            <div className={s.pollRow} key={i}>
+              <span>{option}</span>
+              {(['choice', 'guess'] as const).map(field => <button type="button" key={field}
+                aria-label={`${field === 'choice' ? 'Your answer' : 'Your prediction'} — ${option}`}
+                aria-pressed={current[field] === i} disabled={expired || busy} onClick={() => set({ [field]: i })}>
+                <span className={s.selector} aria-hidden="true">{current[field] === i ? '✓' : ''}</span>
+              </button>)}
+            </div>
+          ))}
+        </fieldset> : needsChoice ? optionButtons('choice', 'Your honest answer') : optionButtons('guess', `Your guess for ${seatName}`)}
         <button type="button" className="btn" disabled={!ready || busy || expired} onClick={() => void lock()}>{expired ? 'Time’s up' : busy ? 'Locking in…' : '🔒 Lock it in'}</button>
       </>}
 

@@ -13,7 +13,7 @@ Three AI reviewers evaluated the code and rendered screens. They also contribute
 
 ## Catalogue decisions
 
-- The catalogue has 27 distinct titles. Of these, 25 have online rooms, 12 have shared-device play and three have a dedicated solo route. Lagoon Launch also supports two devices by link. Counts overlap.
+- This earlier review covered 27 distinct titles. See [the follow-up](second-pass.md) for all 28. Of these, 25 have online rooms, 12 have shared-device play and three have a dedicated solo route. Lagoon Launch also supports two devices by link. Counts overlap.
 - Whot! has one launch area when featured. Selecting its category or a mode returns it to the grid. A search for a local mechanic only offers the matching mode.
 - The retired After Dark listing stays out of setup, administration and new rooms. Its deck remains a deliberate choice inside Truth or Dare. Existing history remains available.
 - Mystery Card and Reverse Definition share three answers in their 48-card source decks but no identical clue. One asks players to identify an object or living thing, the other to decode an indirect definition. Their shared-device formats differ. Both remain playable.
@@ -21,7 +21,7 @@ Three AI reviewers evaluated the code and rendered screens. They also contribute
 
 ## Lagoon Launch
 
-Two players take three shots each on independent copies of a Lagos lagoon course. Drag on the scene, or set the angle and power and press Launch. Beacons earn a 100-point bonus on top of damage. Unused balls carry over until the next turn. A clear rebuilds the course for that player.
+Two players take three shots each on independent copies of a Lagos lagoon course. Drag on the scene, or set the angle and power and press Launch. Each pig knocked out earns a 100-point bonus on top of damage. Unused birds carry over until the next turn. A clear rebuilds the course for that player.
 
 The shared-device mode supports names. The link mode uses Coral and Teal. After each shot, send the new link to the other player. A short URL fragment stores a course and up to six moves. It includes neither player names nor scores. The receiving browser validates all moves, runs the same physics and rebuilds the score. Links can be reused or branched, so games are casual and unranked. They do not require accounts or a running room service.
 

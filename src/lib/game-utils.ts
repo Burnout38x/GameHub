@@ -41,7 +41,7 @@ export function deadlinePassed(deadline: string | null | undefined, now: number 
 
 /** Most players a room of this game type can hold. Mirrored by the social invitation SQL. */
 export function minimumRoomPlayers(type: string, slug?: string): number {
-  if (slug === 'would-you-rather') return 2;
+  if (slug === 'would-you-rather' || slug === 'two-minute-challenge') return 2;
   return ['predict', 'battle', 'market', 'rule', 'chain', 'dilemma', 'whot', 'duet', 'postcard'].includes(type) ? 2 : 1;
 }
 
@@ -61,6 +61,12 @@ export function isTurnBased(gameSlug: string, gameType: string, mode: string = '
 export function spotlightEligible(gameSlug: string, gameType: string): boolean {
   // What Would You Do? uses spotlight as its Hot Seat mode.
   return gameType === 'quiz' || gameType === 'dilemma' || gameSlug === 'never-have-i-ever';
+}
+
+/** Each hidden rule can be solved on the opening turn, so everyone opens equally often. */
+export function ruleRoundCount(requested: number, playerCount: number): number {
+  const seats = Math.max(1, playerCount);
+  return Math.ceil(Math.min(5, Math.max(1, requested)) / seats) * seats;
 }
 
 /** Finish whole cycles so every starting seat gets the same number of Word Chain turns. */

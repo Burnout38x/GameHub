@@ -4,13 +4,14 @@ export const maxDuration = 30;
 import { NextRequest, NextResponse } from 'next/server';
 import { loadRoomContext, jsonError, finishGame, nextTurnPlayer } from '@/lib/server/room-actions';
 import { deadlinePassed, roundDeadline } from '@/lib/game-utils';
-import { canChallengeTurn } from '@/lib/server/multiplayer-rules';
+import { canChallengeTurn, chainLink } from '@/lib/server/multiplayer-rules';
 import { normalize, isAssociationWord } from '@/lib/local-games/logic';
 
 interface ChainState {
   chain: { word: string; by: string | null; name: string | null }[];
   turnIndex: number;
   challengedTurn?: number;
+  rejectedLinks?: string[];
   skipped?: boolean;
   finalReview?: boolean;
   challenge: {
@@ -143,6 +144,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
         round_state: {
           ...state,
           chain: succeeded ? state.chain.slice(0, -1) : state.chain,
+          ...(succeeded ? { rejectedLinks: [...(state.rejectedLinks ?? []), chainLink(ch.prev, ch.word)] } : {}),
           challenge: null,
           lastChallenge: {
             word: ch.word, succeeded,
@@ -220,6 +222,8 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   if (word.length < 2) return jsonError('Enter a real word with at least two characters');
   if (word.length > 28) return jsonError('Too long');
   if (!isAssociationWord(body.word)) return jsonError('Enter one word using letters');
+  if (state.rejectedLinks?.includes(chainLink(state.chain[state.chain.length - 1].word, word)))
+    return jsonError('That connection was voted out. Try a different word.');
   if (state.chain.some((c) => normalize(c.word) === word))
     return jsonError('That word has already been used');
 

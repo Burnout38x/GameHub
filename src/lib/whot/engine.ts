@@ -1,4 +1,4 @@
-import { isRecord, topScorers, type LiveBase, type LiveEngine, type LiveUpdate } from '@/lib/live/types';
+import { isRecord, seeded, topScorers, type LiveBase, type LiveEngine, type LiveUpdate } from '@/lib/live/types';
 import { DECK, SHAPES, type Shape } from './cards';
 import { applyMove, deal, type WhotHand, type WhotMove } from './game';
 import { whotSeriesOver, BETWEEN_MS, MAX_HANDS, TURN_SECONDS, type WhotView } from './view';
@@ -50,11 +50,13 @@ export const whotEngine: LiveEngine<WhotState, Record<string, never>> = {
 
   create({ players, rounds, seconds, seed, now }) {
     if (players.length < 2 || players.length > 4) return { error: 'Whot! needs 2–4 players.' };
+    // Use a separate stream from the deck shuffle, then rotate through later hands.
+    const first = Math.floor(seeded(seed + 1)() * players.length);
     const hands = Math.max(1, Math.min(MAX_HANDS, Math.round(rounds) | 1));
     const turnSeconds = Math.max(15, Math.min(60, seconds ?? TURN_SECONDS));
     return {
-      kind: 'whot', version: 1, players, ended: false, seed, hands, handNo: 1, first: 0,
-      deal: deal(players, seed), wins: Object.fromEntries(players.map(player => [player.id, 0])),
+      kind: 'whot', version: 1, players, ended: false, seed, hands, handNo: 1, first,
+      deal: deal(players, seed, first), wins: Object.fromEntries(players.map(player => [player.id, 0])),
       phase: 'play', deadline: now + turnSeconds * 1000, turnSeconds,
     };
   },

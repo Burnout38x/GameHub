@@ -1,19 +1,21 @@
 'use client';
 import { useState } from 'react';
+import { priorRuleExample } from '@/lib/round-rules';
 import type { RoomBundle } from './RoomClient';
 import { useRoundAction } from './useRoundAction';
 
 /** Rule Discoverer — test examples or identify the hidden rule. */
-export default function RulePlay({ room, players, userId, refresh }: RoomBundle) {
+export default function RulePlay({ room, userId, refresh }: RoomBundle) {
   const { busy, error, send, setError } = useRoundAction({ room, refresh });
   const [input, setInput] = useState('');
+  const [explain, setExplain] = useState(false);
 
   const state = room.round_state ?? {};
   const evidence: { value: string; accepted: boolean; system: boolean; by?: string }[] =
     state.evidence ?? [];
   const choices: { id: string; name: string; desc: string }[] = state.choices ?? [];
   const isMyTurn = room.turn_player_id === userId;
-  const turnPlayer = players.find((p) => p.profile_id === room.turn_player_id);
+  const previous = priorRuleExample(state.kind, evidence, input);
 
   async function act(body: Record<string, unknown>) {
     if (await send('rule', body)) setInput('');
@@ -21,15 +23,6 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="pill">
-          {isMyTurn ? '🎯 Your turn — test or guess' : `${turnPlayer?.display_name ?? '…'}'s turn`}
-        </div>
-        <div className="pill capitalize">
-          🧩 {state.kind} rule
-        </div>
-      </div>
-
       {state.lastResult && (
         <div className="glass-sm p-4 text-center text-sm font-bold text-white/85">
           {state.lastResult.name} identified “{state.lastResult.ruleName}” (+{state.lastResult.points}) 🎉
@@ -42,12 +35,12 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
       )}
 
       <section className="glass p-4" aria-label="Evidence">
-        <h2 className="text-lg font-bold">Evidence</h2>
+        <h2 className="text-lg font-bold capitalize">{state.kind} evidence</h2>
         <div className="mt-2 grid grid-cols-2 gap-3">
           {[true, false].map(accepted => (
-            <div key={String(accepted)} className="min-w-0">
+            <div key={String(accepted)} className="rule-clues" data-accepted={accepted}>
               <h3 className={`text-sm font-bold ${accepted ? 'text-emerald-300' : 'text-red-300'}`}>
-                {accepted ? 'Accepted' : 'Rejected'}
+                <span aria-hidden="true">{accepted ? '✓' : '×'} </span>{accepted ? 'Accepted' : 'Rejected'}
               </h3>
               <ul className="mt-2 flex max-h-40 flex-wrap gap-1 overflow-y-auto">
                 {evidence.filter(item => item.accepted === accepted).reverse().map((item, i) => (
@@ -61,12 +54,13 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
         </div>
       </section>
 
-      <div className="glass flex flex-col items-center gap-3 p-4 text-center">
+      <details className="glass p-4">
+        <summary className="cursor-pointer font-bold">Test an example · uses a turn</summary>
         <form
-          className="flex w-full max-w-sm flex-col gap-2"
+          className="mx-auto mt-3 flex w-full max-w-sm flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (input.trim()) act({ test: input });
+            if (input.trim() && !previous) act({ test: input });
           }}
         >
           <label htmlFor="rule-example" className="text-left text-sm font-semibold">{state.kind === 'number' ? 'Test a number' : 'Test a word'}</label>
@@ -81,17 +75,21 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
             disabled={!isMyTurn || busy}
             onChange={(e) => { setInput(e.target.value); setError(''); }}
           />
-          <button type="submit" className="btn-secondary !py-3" disabled={!isMyTurn || busy || !input.trim()}>
+          {previous && <p role="status" className="text-sm">Already {previous.accepted ? 'accepted' : 'rejected'}. Try a new example.</p>}
+          <button type="submit" className="btn-secondary !py-3" disabled={!isMyTurn || busy || !input.trim() || !!previous}>
             Test example
           </button>
         </form>
-        <p id="rule-test-help" className="text-sm text-white/65">An example uses your turn. Use the evidence to identify the rule below.</p>
-        {error && <div role="alert" className="text-sm font-bold text-red-300">{error}</div>}
-      </div>
+        <p id="rule-test-help" className="text-sm text-white/65">Test a new clue or make a guess below.</p>
+      </details>
+      {error && <div role="alert" className="text-sm font-bold text-red-300">{error}</div>}
 
-      <div className="glass p-5">
-        <h2 className="text-lg font-black">💡 Or identify the rule (+5, wrong −1)</h2>
-        <div className="mt-3 grid gap-2">
+      <div className="glass p-4">
+        <h2 className="text-lg font-black">Identify the rule · +5 / −1</h2>
+        {!isMyTurn && <p className="mt-1 text-sm text-white/75">Study these clues while you wait for your turn.</p>}
+        <button type="button" className="rule-guide" aria-expanded={explain} aria-controls="rule-options"
+          onClick={() => setExplain(!explain)}>{explain ? 'Hide explanations −' : 'Show explanations +'}</button>
+        <div className="rule-options grid grid-cols-2 gap-2" id="rule-options" data-expanded={explain}>
           {choices.map((c) => (
             <button
               key={c.id}
@@ -100,7 +98,7 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
               onClick={() => act({ guessId: c.id })}
             >
               <strong>{c.name}{state.ruledOut?.includes(c.id) && ' · Ruled out'}</strong>
-              <div className="mt-0.5 text-sm font-normal text-white/60">{c.desc}</div>
+              {explain && <div className="mt-0.5 text-sm font-normal text-white/75">{c.desc}</div>}
             </button>
           ))}
         </div>

@@ -1,9 +1,11 @@
-import { useMemo, useRef, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { GRAVITY, MAX_ANGLE, MIN_ANGLE } from '@/lib/fortress/content';
 import { launcherPosition, type BodyState, type WorldState } from '@/lib/fortress/world';
 import type { FramePose, Replay } from '@/lib/fortress/physics';
-import { lagoonVelocity, type Ball, type Throw } from '@/lib/lagoon/engine';
+import { PIG_BONUS, lagoonVelocity, type Ball, type Throw } from '@/lib/lagoon/engine';
 import styles from './lagoon.module.css';
+import { BirdArt, PigArt } from './Flock';
+import type { LagoonFrame } from './arena3d';
 
 const X = (x: number) => (x - 22) * 10;
 const Y = (y: number) => 342 - y * 10;
@@ -18,12 +20,7 @@ const palette = {
 function Piece({ body, pose }: { body: BodyState; pose?: FramePose }) {
   const [, x, y, angle] = pose ?? [body.id, body.x * 100, body.y * 100, body.a * 1000];
   const position = `translate(${X(x / 100)} ${Y(y / 100)}) rotate(${-angle * 0.18 / Math.PI})`;
-  if (body.kind === 'royal') return <g transform={position}>
-    <circle r="24" fill="url(#lagoon-halo)" />
-    <circle r="10.6" fill="#ffb828" stroke="#623224" strokeWidth="1.9" />
-    <circle r="7.6" fill="#ff8128" stroke="#fff491" strokeWidth="2" />
-    <path d="M0 -7 2 -2 6 0 2 2 0 7 -2 2 -6 0 -2 -2Z" fill="#fffadb"/>
-  </g>;
+  if (body.kind === 'royal') return <g transform={position}><PigArt/></g>;
   const [edge, fill, light] = palette[body.material];
   const w = Math.max(body.w, body.h) * 10;
   const h = Math.min(body.w, body.h) * 10;
@@ -40,13 +37,11 @@ function Piece({ body, pose }: { body: BodyState; pose?: FramePose }) {
 
 function BallSprite({ ammo, x, y, size }: { ammo: Ball; x: number; y: number; size: number }) {
   return <g transform={`translate(${x} ${y}) scale(${size / 10})`}>
-    <circle r="10" fill={`url(#lagoon-${ammo})`} stroke="#200f24" strokeWidth="1.8"/>
-    <ellipse cx="-3.5" cy="-4" rx="3.4" ry="2" fill="#fffbd5" opacity=".8" transform="rotate(-25)"/>
-    {ammo === 'bomb' && <path d="M0 -7L-4 1H0L-1 7L5 -2H1L3 -7Z" fill="#fff2b4"/>}
+    <BirdArt ammo={ammo} />
   </g>;
 }
 
-function Sling({ aim, ready }: { aim: Throw; ready: boolean }) {
+function Sling({ aim, ready, wind }: { aim: Throw; ready: boolean; wind: number }) {
   const velocity = lagoonVelocity(aim);
   const distance = ready ? 22 + 48 * aim.power : 0;
   const angle = aim.angle * Math.PI / 180;
@@ -66,7 +61,7 @@ function Sling({ aim, ready }: { aim: Throw; ready: boolean }) {
       {Array.from({ length: 16 }, (_, i) => {
         const t = (i + 1) * .095;
         const py = Y(origin.y + velocity.y * t - GRAVITY * t * t / 2);
-        return py < 301 && <circle key={i} cx={X(origin.x + velocity.x * t)} cy={py} r={3.7 - i * .102} fill="#fffdea" stroke="#5f3131" strokeWidth="1" opacity={1 - i * .035}/>;
+        return py < 301 && <circle key={i} cx={X(origin.x + velocity.x * t + .5 * wind * t * t)} cy={py} r={3.7 - i * .102} fill="#fffdea" stroke="#5f3131" strokeWidth="1" opacity={1 - i * .035}/>;
       })}
     </>}
   </>;
@@ -84,11 +79,16 @@ function readReplay(replay: Replay) {
 }
 
 interface SceneProps {
-  world: WorldState; aim: Throw; replay?: Replay; frame: number; ready: boolean; preview: boolean;
+  wind: number; world: WorldState; aim: Throw; replay?: Replay; frame: number; ready: boolean; preview: boolean;
   onAim: (aim: Throw) => void; onLaunch: (aim: Throw) => void;
 }
 
-export default function LagoonScene({ world, aim, replay, frame, ready, preview, onAim, onLaunch }: SceneProps) {
+export default function LagoonScene({ wind, world, aim, replay, frame, ready, preview, onAim, onLaunch }: SceneProps) {
+  const [closeup, setCloseup] = useState<WorldState | null>(null);
+  const inspect = (ready || preview) && closeup === world;
+  const [rendered, setRendered] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const latest = useRef<LagoonFrame | null>(null);
   const drag = useRef<{ id: number; x: number; y: number; start: Throw } | null>(null);
   function pull(event: PointerEvent<SVGSVGElement>, release: boolean) {
     const start = drag.current;
@@ -120,20 +120,51 @@ export default function LagoonScene({ world, aim, replay, frame, ready, preview,
   // Keep high arcs on screen, zooming about the centre of the deck.
   const height = ball ? 302 - Y(ball[2] / 100) : 0;
   const scale = height > 276 ? 276 / height : 1;
-  const beacons = world.bodies.filter(b => b.kind === 'royal' && !removed.has(b.id)).length;
-  return <svg viewBox="0 0 700 350" className={styles.scene} data-active={ready}
-    role="img" aria-label={`Slingshot on the left. ${beacons} gold beacons remaining on the right.`}
+  const hits = events.filter(e => e.t === 'ko').length;
+  const pigs = world.bodies.filter(b => b.kind === 'royal' && !removed.has(b.id)).length;
+  useLayoutEffect(() => {
+    latest.current = {
+      world, aim, wind, frame, inspect, fps: replay?.fps ?? 30, loaded:ready || preview,
+      flying:!!replay, ball, poses:pose?.poses, removed, events,
+      trail: timeline.slice(Math.max(0,frame-10),frame).reverse().flatMap(item=>item.ball?[item.ball]:[]),
+    };
+  });
+  useEffect(() => {
+    const surface = canvas.current;
+    if (!surface || !surface.getContext('webgl2', {antialias:true, alpha:true, powerPreference:'low-power'})) return;
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    function fallback() {
+      disposed=true;
+      stop?.();
+      stop=undefined;
+      setRendered(false);
+    }
+    surface.addEventListener('webglcontextlost',fallback);
+    void import('./arena3d').then(({openArena})=>{
+      if (disposed) return;
+      stop=openArena(surface,()=>latest.current!,()=>setRendered(true));
+    }).catch(fallback);
+    return () => {
+      disposed = true;
+      surface.removeEventListener('webglcontextlost',fallback);
+      stop?.();
+    };
+  }, []);
+  return <div className={styles.stage} data-inspect={inspect} data-renderer={rendered?'3d':'illustrated'}>
+    <canvas ref={canvas} aria-hidden="true" className={styles.view} />
+    <svg viewBox={inspect && !rendered ? '390 125 270 198' : '0 0 700 350'} className={styles.scene} data-active={ready}
+    role="img" aria-label={`Slingshot on the left. ${pigs} sailor pigs remaining on the right.`}
     onPointerDown={e => {
       if (!ready || !e.isPrimary || e.button !== 0) return;
+      if (inspect) { setCloseup(null); return; }
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, start: aim };
     }}
     onPointerMove={e => pull(e, false)} onPointerUp={e => pull(e, true)}
     onPointerCancel={() => { if (drag.current) onAim(drag.current.start); drag.current = null; }}>
+    {!rendered && <>
     <defs>
-      <radialGradient id="lagoon-halo"><stop stopColor="#fff8a6"/><stop offset="1" stopColor="#ff9b24" stopOpacity="0"/></radialGradient>
-      {([['stone','#ffbf51','#f75c27','#961e17'],['iron','#adf7fa','#436e84','#162339'],['bomb','#ff8987','#bc2354','#49122e']]).map(([name,a,b,c]) =>
-        <radialGradient key={name} id={`lagoon-${name}`} cx=".33" cy=".27" r=".72"><stop stopColor={a}/><stop offset=".62" stopColor={b}/><stop offset="1" stopColor={c}/></radialGradient>)}
       <pattern id="lagoon-pier" patternUnits="userSpaceOnUse" x="2" y="302" width="72" height="100">
         <path fill="#162635" d="M0 0h72v22H0zM9 20h18v80H9z"/>
         <path fill="#763f35" d="M0 0h71v12H0zM10 21h5v52h-5z"/>
@@ -144,7 +175,13 @@ export default function LagoonScene({ world, aim, replay, frame, ready, preview,
     <g transform={`translate(350 302) scale(${scale}) translate(-350 -302)`}>
       <polygon points={`${terrain} 1180,500 -220,500`} fill="url(#lagoon-pier)" />
       <polyline points={terrain} fill="none" stroke="#ffbc68" strokeWidth="2" />
-      <Sling aim={aim} ready={ready || preview}/>
+      {wind !== 0 && <g transform={`translate(71 242) scale(${wind < 0 ? -1 : 1} 1)`}>
+        <path d="M0 60V-24" stroke="#5d3240" strokeWidth={4}/>
+        <circle cy="-24" r="4" fill="#ffdc77"/>
+        <path d="M0-20 Q10-27 23-20 T46-21 L38-10 46-4 Q35 3 22-3 T0-3Z" fill="#d44125" stroke="#fff4cf" strokeWidth="1.6"/>
+        <path d="M9-15H30L24-20M30-15L24-10" fill="none" stroke="#fff4cf" strokeWidth={3}/>
+      </g>}
+      <Sling wind={wind} aim={aim} ready={ready || preview}/>
       {world.bodies.map(body => !removed.has(body.id) && <Piece key={body.id} body={body} pose={pose?.poses.get(body.id)} />)}
       {ball && <>
         {timeline.slice(Math.max(0, frame - 12), frame).reverse().map(({ball: b}, i) => b && <circle key={i} cx={X(b[1]/100)} cy={Y(b[2]/100)} r={5.6 - i * .36} fill="#fff9c9" stroke="#8e391f" strokeWidth="1.1" opacity={.9 - i * .055} />)}
@@ -159,9 +196,21 @@ export default function LagoonScene({ world, aim, replay, frame, ready, preview,
         return <g key={index} transform={`translate(${X(e.x)} ${Y(e.y)})`} opacity={1 - p}>
           <circle r={p * spread} stroke={color} strokeWidth={4 * (1-p)} fill="none" />
           {Array.from({ length: 9 }, (_, i) => <rect key={i} x={p * spread * Math.cos(i*2.4)} y={p * spread * Math.sin(i*2.4) + p*p*26} width="5" height="4" fill={color} />)}
-          {e.t === 'ko' && <text y={-11 - p*50} fontSize="24" fontWeight="900" textAnchor="middle" paintOrder="stroke" stroke="#532539" strokeWidth="4" fill="#fff69b">+100</text>}
+          {e.t === 'ko' && <text y={-11 - p*50} fontSize="24" fontWeight="900" textAnchor="middle" paintOrder="stroke" stroke="#532539" strokeWidth="4" fill="#fff69b">+{PIG_BONUS}</text>}
         </g>;
       })}
     </g>
-  </svg>;
+    </>}
+    </svg>
+    {(ready || preview) && <button type="button" className={styles.inspect} aria-pressed={inspect}
+      aria-label={inspect ? 'Return to the slingshot' : 'Inspect pig towers'} onClick={() => setCloseup(inspect ? null : world)}>
+      <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9">
+        <circle cx="8" cy="8" r="6"/><path d="M13 13l5 5M5 8h6"/>{!inspect && <path d="M8 5v6"/>}
+      </svg>
+      {inspect ? 'Aim' : 'Towers'}
+    </button>}
+    {replay && <span aria-live="polite" className={styles.hits}>
+      {hits > 0 && `+${hits * PIG_BONUS} · ${hits === 1 ? '1 pig' : hits + ' pigs'} out`}
+    </span>}
+  </div>;
 }

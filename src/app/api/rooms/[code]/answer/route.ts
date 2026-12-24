@@ -1,3 +1,5 @@
+import { TWO_MINUTE } from '@/lib/two-minute';
+import { voteOnChallenge } from '@/lib/server/challenge-vote';
 import { revealRound } from '@/lib/server/round-scores';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
@@ -20,6 +22,8 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   const { answer } = body;
   if (room.round_phase !== 'answering') return jsonError('Round already revealed', 409);
   if (game.type !== 'quiz' && game.type !== 'prompt') return jsonError('Wrong endpoint for this game');
+
+  if (game.slug === TWO_MINUTE) return voteOnChallenge(ctx, answer, body.actorId);
 
   const turnBased = isTurnBased(game.slug, game.type, room.mode);
   if (turnBased && room.turn_player_id !== userId) return jsonError('Not your turn', 403);
@@ -52,7 +56,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     // The countdown is shared. Players may still report a completed task when time runs out.
     if (Number(cfg.timerSeconds) > 0 && answer === cfg.scoreChoice && !room.round_state?.challengeDeadline)
       return jsonError('Start the timer before marking the challenge complete.', 409);
-    if (cfg.scoreChoice) points = answer === cfg.scoreChoice ? (picking ? pickPoints(room.round_state.pick.kind) : 1) : 0; // Truth-or-Dare / 2-Min Challenge
+    if (cfg.scoreChoice) points = answer === cfg.scoreChoice ? (picking ? pickPoints(room.round_state.pick.kind) : 1) : 0; // Truth-or-Dare and custom prompts
     else if (cfg.countLabel) points = answer === cfg.countLabel ? 1 : 0; // Never Have I Ever counts "I Have"
     // Would You Rather: match bonus handled below once everyone answered
   }

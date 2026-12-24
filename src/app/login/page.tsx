@@ -42,7 +42,7 @@ function LoginForm() {
     <AccountSpread>
       <form onSubmit={submit} className="account-form">
         <h1 className="text-3xl font-black tracking-tight">Welcome back<span aria-hidden="true">.</span></h1>
-        <p className="mt-1 text-sm text-white/60">{next.split('?')[0] === '/leaderboard' ? 'Log in to see the leaderboard and compare your scores.' : 'Log in to start a game night.'}</p>
+        <p className="mt-1 text-sm text-white/60">{/^\/(rooms\/join|room\/[^/?]+)(?:\?|$)/.test(next) ? 'Log in to join your host’s room.' : next.split('?')[0] === '/leaderboard' ? 'Log in to see the leaderboard and compare your scores.' : 'Log in to start a game night.'}</p>
         <label className="field-label" htmlFor="email">Email</label>
         <input id="email" type="email" autoComplete="email" required className="input" value={email}
           onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />

@@ -2,7 +2,8 @@ import { AFTER_DARK_NOTICE, RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { generateRoomCode, spotlightEligible } from '@/lib/game-utils';
+import { deckKind, uniqueCards } from '@/lib/server/multiplayer-rules';
+import { generateRoomCode, spotlightEligible, spotlightRoundCount } from '@/lib/game-utils';
 import { jsonError } from '@/lib/server/room-actions';
 import { isSameOriginRequest } from '@/lib/server/request-origin';
 import { roomPace } from '@/lib/room-settings';
@@ -67,12 +68,17 @@ export async function POST(req: NextRequest) {
   }
   const roomDifficulty = game.config?.pickTruthOrDare && body.difficulty === undefined ? 'easy' : difficulty;
   if (['quiz', 'prompt', 'predict'].includes(game.type)) {
-    let query = admin.from('prompts').select('id', { head: true, count: 'exact' }).eq('game_id', gameId);
+    let query = admin.from('prompts').select('content').eq('game_id', gameId);
     if (roomDifficulty !== 'mixed') query = query.eq('difficulty', roomDifficulty);
-    const { count, error } = await query;
+    const { data, error } = await query;
     if (error) return jsonError('Could not check the deck. Try again.', 503);
-    if (!count) return jsonError('This deck has no cards yet. Try a different difficulty or game.', 409);
-    pace.total_rounds = Math.min(count, pace.total_rounds);
+    const count = uniqueCards(deckKind(game), data ?? []).length;
+    if (!count) return jsonError('No playable cards in this deck. Try another difficulty or game.', 409);
+    if (game.type === 'predict' && count < 2)
+      return jsonError('Partner games need two distinct questions. Try another deck.', 409);
+    pace.total_rounds = game.type === 'predict'
+      ? spotlightRoundCount(pace.total_rounds, 2, count)
+      : Math.min(count, pace.total_rounds);
   }
 
   // Only a completed match owned by this host can advertise a follow-up room.

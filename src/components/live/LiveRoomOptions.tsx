@@ -49,11 +49,11 @@ export function liveRequest(type: LiveType, options: LiveOptions) {
 }
 
 export const LIVE_PLAYER_NOTE: Record<LiveType, string> = {
-  postcard: 'Exactly two players. Take turns leading a mystery date, add a line each, then stamp your shared postcard.',
-  duet: 'Exactly two players. Both picks stay private until the reveal. Take as long as you like.',
-  bowl: 'Play solo or with up to 9 friends. Everyone answers on their own phone; the fastest right answers win.',
-  dilemma: 'For 2–10 players. Everyone picks secretly, then the room argues about the reveal.',
-  whot: 'For 2–4 players. Your cards stay on your phone; the table is shared.',
+  postcard: 'Take turns adding a line to your shared postcard.',
+  duet: 'Picks stay private until the reveal. Take your time.',
+  bowl: 'Play solo or use one phone per player.',
+  dilemma: 'Pick privately, then discuss the reveal.',
+  whot: 'Your cards stay private on your phone.',
 };
 
 export default function LiveRoomOptions({ type, value, onChange }: { type: LiveType; value: LiveOptions; onChange: (next: LiveOptions) => void }) {
@@ -92,11 +92,11 @@ export default function LiveRoomOptions({ type, value, onChange }: { type: LiveT
       </>}
       <label className="field-label" htmlFor="rounds">{ROUNDS[type].label}</label>
       <select id="rounds" className="input" value={String(request.totalRounds)} onChange={event => set({ rounds: event.target.value })}>
-        {roundOptions(type, value).map(option => <option key={option} value={option}>{type === 'whot' ? (option === '1' ? 'Single hand' : `Best of ${option} hands`) : option}</option>)}
+        {roundOptions(type, value).map(option => <option key={option} value={option}>{type === 'whot' ? (option === '1' ? 'Single hand' : `Best of ${option}`) : option}</option>)}
       </select>
       {!isUntimedPairGame(type) && <><label className="field-label" htmlFor="timer">{SECONDS[type].label}</label>
       <select id="timer" className="input" value={String(request.answerSeconds)} onChange={event => set({ seconds: event.target.value })}>
-        {SECONDS[type].options.map(option => <option key={option} value={option}>⏱ {option} seconds</option>)}
+        {SECONDS[type].options.map(option => <option key={option} value={option}>{option} seconds</option>)}
       </select>
       <p className="mt-2 text-xs text-white/70">{type === 'whot' ? 'Run out of time and you go to market automatically.' : 'The server keeps time for everyone.'}</p></>}
     </>

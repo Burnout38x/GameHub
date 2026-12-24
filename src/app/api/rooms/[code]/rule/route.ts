@@ -1,4 +1,5 @@
-import { isCurrentRound } from '@/lib/server/multiplayer-rules';
+import { priorRuleExample } from '@/lib/round-rules';
+import { isCurrentRound, nextPuzzleOpener } from '@/lib/server/multiplayer-rules';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextRequest, NextResponse } from 'next/server';
@@ -29,6 +30,8 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     choices: { id: string; name: string; desc: string }[];
     ruledOut?: string[];
     ruleRound: number;
+    openerId?: string;
+    puzzleScores?: Record<string, number>;
   };
 
   const { data: secretRow } = await admin
@@ -45,6 +48,8 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     if (!value || value.length > 30) return jsonError('Enter a short word or number to test');
     if (!validRuleExample(rule.kind, value))
       return jsonError(rule.kind === 'number' ? 'Use a whole number between −1 billion and 1 billion.' : 'Use one word with letters A–Z.');
+    const previous = priorRuleExample(rule.kind, state.evidence, value);
+    if (previous) return jsonError(`Already ${previous.accepted ? 'accepted' : 'rejected'}. Try a new example.`, 409);
     const accepted = ruleAccepts(rule, value);
     const { error } = await admin
       .from('rooms')
@@ -68,18 +73,22 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
 
   if (state.ruledOut?.includes(picked.id)) return jsonError('That rule was already ruled out.', 409);
 
-  if (picked.id !== rule.id) {
-    await admin
-      .from('room_players')
-      .update({ score: Math.max(0, me.score - 1) })
-      .eq('id', me.id);
+  const correct = picked.id === rule.id;
+  const points = 5;
+  const before = state.puzzleScores?.[userId] ?? me.score;
+  const score = correct ? before + points : Math.max(0, before - 1);
+  const puzzleScores = { ...state.puzzleScores, [userId]: score };
+  const { error: scoreError } = await admin.from('room_players').update({ score }).eq('id', me.id);
+  if (scoreError) return jsonError('Could not save the score. Please retry.', 503);
+  if (!correct) {
     const { error } = await admin
       .from('rooms')
       .update({
         round_state: {
           ...state,
+          puzzleScores,
           ruledOut: [...(state.ruledOut ?? []), picked.id],
-          lastGuess: { name: me.display_name, ruleName: picked.name, lostPoint: me.score > 0 },
+          lastGuess: { name: me.display_name, ruleName: picked.name, lostPoint: before > 0 },
         },
         turn_player_id: nextTurnPlayer(players, userId),
       })
@@ -88,16 +97,15 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     return NextResponse.json({ ok: true, correct: false });
   }
 
-  const points = 5;
-  await admin.from('room_players').update({ score: me.score + points }).eq('id', me.id);
   const lastResult = { name: me.display_name, ruleName: rule.name, ruleDesc: rule.desc, points };
 
   const nextRound = state.ruleRound + 1;
   if (nextRound >= room.total_rounds) {
-    await admin
+    const { error: saveError } = await admin
       .from('rooms')
       .update({ round_state: { ...state, lastResult, lastGuess: null } })
       .eq('id', room.id);
+    if (saveError) return jsonError('Could not save the last rule. Please retry.', 503);
     const { data: fresh } = await admin
       .from('room_players')
       .select('*')
@@ -108,12 +116,14 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   }
 
   const next = buildRuleRound(secretRow?.secret?.usedRuleIds ?? []);
-  await admin.from('room_secrets').update({ secret: { ruleId: next.ruleId, usedRuleIds: next.usedRuleIds } }).eq('room_id', room.id);
+  const { error: secretError } = await admin.from('room_secrets').update({ secret: { ruleId: next.ruleId, usedRuleIds: next.usedRuleIds } }).eq('room_id', room.id);
+  if (secretError) return jsonError('Could not prepare the next rule. Please retry.', 503);
+  const openerId = nextPuzzleOpener(players, state.openerId, userId);
   const { error } = await admin
     .from('rooms')
     .update({
-      round_state: { ...next.state, ruleRound: nextRound, lastResult, lastGuess: null },
-      turn_player_id: nextTurnPlayer(players, userId),
+      round_state: { ...next.state, ruleRound: nextRound, lastResult, lastGuess: null, openerId, puzzleScores },
+      turn_player_id: openerId,
       current_round: nextRound,
     })
     .eq('id', room.id);

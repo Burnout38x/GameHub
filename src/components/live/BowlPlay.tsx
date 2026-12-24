@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { MIXED, sectionById, type Level } from '@/lib/bowl/types';
-import { READY_MS, type BowlView } from '@/lib/bowl/view';
+import { answerPoints, READY_MS, type BowlView } from '@/lib/bowl/view';
 import { useLiveRoom, secondsLeft } from './useLiveRoom';
 import { useSfx } from './sfx';
 import { CountdownRing, LETTERS, MuteButton, Standings, TILE_COLORS } from './parts';
@@ -22,6 +22,8 @@ export default function BowlPlay({ code, initial, userId, onFinished }: Props) {
   const revealed = view.phase === 'reveal' && view.reveal;
   const mine = view.mine?.choice ?? (pending?.index === view.index ? pending.choice : null);
   const myResult = view.reveal?.results.find(result => result.id === userId);
+  const standing = view.standings.find(row => row.id === userId);
+  const available = answerPoints(true, view.deadline - now, view.seconds * 1000, standing?.streak ?? 0, !!view.question?.double);
   const names = new Map(view.standings.map(standing => [standing.id, standing.name]));
 
   // The question is hidden during the countdown: fetch it the moment it goes live.
@@ -59,10 +61,10 @@ export default function BowlPlay({ code, initial, userId, onFinished }: Props) {
   }));
 
   return (
-    <div className={s.stage} style={{ ['--tint' as string]: tint } as CSSProperties}>
+    <div className={`${s.stage} ${s.bowl}`} style={{ ['--tint' as string]: tint } as CSSProperties}>
       <div className={s.bar}>
         <span className={s.chip} style={{ background: tint }}>{section?.emoji} {section?.name}</span>
-        <span className={s.counter}>Question {view.index + 1} / {view.total}</span>
+        <span className={s.counter}><span className={s.questionLabel}>Question </span>{view.index + 1} / {view.total}</span>
         <MuteButton muted={muted} onToggle={toggle} />
       </div>
 
@@ -80,8 +82,13 @@ export default function BowlPlay({ code, initial, userId, onFinished }: Props) {
       {view.question && (
         <div className={s.card}>
           <div className="mb-3 flex items-center justify-between gap-3">
-            <span className="pill">{LEVEL_NAMES[view.question.level]}{view.question.double ? ' · ⚡ double points' : ''}</span>
-            {live ? <CountdownRing deadline={view.deadline} seconds={view.seconds} now={now} color={tint} /> : <span className="text-sm font-black text-white/70">Time!</span>}
+            <div className={s.value}>
+              <span>{LEVEL_NAMES[view.question.level]}{view.question.double ? ' · Double points' : ''}</span>
+              {live && mine === null && <strong>Up to {available.toLocaleString()} pts</strong>}
+              {live && mine !== null && <strong>Answer locked</strong>}
+              {revealed && <strong>{myResult?.correct ? `+${myResult.points.toLocaleString()} pts` : 'No points'}</strong>}
+            </div>
+            {live ? <CountdownRing deadline={view.deadline} seconds={view.seconds} now={now} color={tint} /> : <span className="text-sm font-black text-white/70">{revealed ? 'Answer' : 'Time!'}</span>}
           </div>
           <h2 className={s.prompt}>{view.question.prompt}</h2>
         </div>
@@ -113,12 +120,13 @@ export default function BowlPlay({ code, initial, userId, onFinished }: Props) {
 
       {live && (
         <div className={s.status}>
-          <button type="button" className={s.lifeline} disabled={!view.lifeline || mine !== null || busy}
+          <button type="button" className={s.lifeline} title="Remove two incorrect options once per match" disabled={!view.lifeline || mine !== null || busy}
             onClick={() => { play('pick'); void send({ type: 'lifeline', question: view.index }); }}>
-            ✂️ 50/50 {view.lifeline ? '' : '(used)'}
+            50/50 {view.lifeline ? '' : '(used)'}
           </button>
-          <span aria-live="polite">{mine !== null ? '🔒 Locked in. Waiting for the others…' : 'Fastest right answers score most.'}</span>
+          <span aria-live="polite">{mine !== null ? '🔒 Locked in. Waiting for the others…' : `${standing?.points.toLocaleString() ?? 0} pts · ${standing?.streak ?? 0} in a row`}</span>
           <div className={s.dots} role="img" aria-label={`${view.answered.length} of ${view.standings.length} answered`}>
+            <span className="text-xs font-bold">{view.answered.length}/{view.standings.length} answered</span>
             {view.standings.map(standing => (
               <span key={standing.id} className={`${s.dot} ${view.answered.includes(standing.id) ? s.dotDone : ''}`} title={standing.name} aria-hidden="true">{standing.name.slice(0, 1).toUpperCase()}</span>
             ))}

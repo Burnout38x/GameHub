@@ -1,0 +1,233 @@
+/* The same game cover follows an invitation into play. Keep room codes in a
+   quieter second line so long game titles do not compress the controls. */
+.room-stage .room-context {
+  display: flex; flex-wrap: nowrap; gap: .8rem; margin: -.45rem auto 1.1rem;
+  width: min(100%, 42rem); align-items: center; border: 0; padding: 0;
+}
+.room-stage:is([data-engine=market],[data-engine=whot],[data-engine=battle]) .room-context { width: 100%; }
+.room-stage .room-context img { width: 3.2rem; height: 3.2rem; border-radius: .95rem; object-fit: cover; flex: none; }
+.room-context h1 { font: 500 clamp(1.5rem, 3.2vw, 2.25rem)/1.08 Georgia,serif; letter-spacing: -.045em; }
+.room-context p { margin-top: .2rem; font-size: .76rem; font-weight: 620; color: rgb(var(--ink-rgb)/.72); }
+.room-context strong { display: flex; gap: .42rem; align-items: center; white-space: nowrap; font-size: .78rem; }
+.room-context strong::before { content:''; height:.5rem; width:.5rem; background:currentColor; border-radius:50%; }
+.room-stage .leave-match { text-align:center; }
+.room-stage .leave-match button {
+  font-size:.9rem; min-height:44px; padding:.55rem 1.4rem; width: auto;
+  background: transparent; border-color: transparent;
+}
+.room-stage .leave-match button:hover { background:rgb(var(--ink-rgb)/.05); }
+@media(max-width:560px) {
+  .room-stage .room-context { margin-top: -.75rem; margin-bottom: .75rem; gap: .6rem; }
+  .room-stage .room-context img { width:2.8rem; height:2.8rem; border-radius:.8rem; }
+  .room-context h1 { font-size: 1.35rem; }
+}
+
+/* Slim score rail. Long names can wrap and large tables can grow vertically. */
+.room-stage[data-engine]:not(:is([data-engine=bowl],[data-engine=dilemma],[data-engine=duet],[data-engine=postcard],[data-engine=market],[data-engine=whot],[data-engine=battle])) .room-context { width:min(36rem,100%); }
+.round-score-line { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.45rem; }
+.round-score-line h2 { text-transform:uppercase; letter-spacing:.115em; font-size:.73rem; color:var(--accent-cool); }
+.round-seats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.6rem),1fr)); gap:.55rem; }
+.round-seat {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.1rem .55rem;
+  min-width:0; padding:.42rem .78rem; background:var(--surface);
+  border-radius:.85rem; border:1px solid rgb(var(--ink-rgb)/.16);
+}
+.round-seat[data-turn=true] { background: color-mix(in srgb,var(--surface) 85%,var(--accent-cool)); }
+.round-seat strong { font-size:1.28rem; }
+.round-seat p { letter-spacing:.01em; }
+
+.room-stage { --paper:#ffefd4; --print:#392039; --mark:#88341b; }
+.room-stage[data-game=doctor-dash] { --paper:#d9f7ed; --print:#133934; --mark:#0d645f; }
+.room-stage[data-game=riddle-rush] { --paper:#eadfff; --print:#312041; --mark:#66378d; }
+.room-stage[data-game=emoji-movie] { --paper:#ffe5b3; --print:#442032; --mark:#873824; }
+.room-stage[data-game=movie-trivia] { --paper:#ffddda; --print:#382637; --mark:#8d243d; }
+.quiz-ticket {
+  position:relative; display:grid; justify-items:center; align-content:center; gap:.8rem;
+  padding:1.2rem clamp(1.05rem,4vw,2rem) 1.5rem; background:var(--paper);
+  color:var(--print); text-align:center; border-radius:1.2rem; min-height:8.9rem;
+}
+.quiz-pack { display:flex; align-items:center; justify-content:center; gap:.5rem; text-transform:uppercase; font-size:.71rem; letter-spacing:.115em; font-weight:790; color:var(--mark); }
+.quiz-question { font: 600 clamp(1.3rem, 4vw, 1.8rem)/1.18 Georgia,serif; letter-spacing:-.025em; text-wrap:balance; }
+.quiz-ticket .quiz-hint { font-size:.88rem; font-weight:740; border:1px solid var(--mark); color:var(--mark); min-height:44px; padding:.4rem .95rem; border-radius:2rem; }
+.quiz-hint:focus-visible { outline-color:var(--mark); }
+.room-stage .quiz-option {
+  display:flex; align-items:center; min-height:3.45rem; gap:.8rem; padding:.65rem .9rem;
+  border-radius:.95rem; line-height:1.35; font-weight:650;
+}
+.quiz-option:not(.option-wrong,.option-correct)[aria-pressed=true] { border-color:var(--accent-cool); background:rgb(var(--ink-rgb)/.1); }
+.quiz-letter { display:grid; place-content:center; border-radius:.69rem; flex:none; width:2rem; height:2rem; color:var(--mark); background:var(--paper); font-weight:800; }
+.quiz-option .float-right { margin-inline-start:auto; flex-shrink:0; }
+.room-stage:is([data-game=movie-trivia],[data-game=emoji-movie]) .quiz-ticket::before,
+.room-stage:is([data-game=movie-trivia],[data-game=emoji-movie]) .quiz-ticket::after {
+  content:''; position:absolute; top:1rem; bottom:1rem; width:5px;
+  background:repeating-linear-gradient(var(--mark) 0 6px, transparent 6px 14px); opacity:.46;
+}
+.room-stage:is([data-game=movie-trivia],[data-game=emoji-movie]) .quiz-ticket::before { left:.5rem; }
+.room-stage:is([data-game=movie-trivia],[data-game=emoji-movie]) .quiz-ticket::after { right:.5rem; }
+[data-game=riddle-rush] .quiz-ticket { box-shadow:inset 0 0 0 5px var(--paper), inset 0 0 0 6px #72468f61; }
+@media (max-width:380px) { .quiz-option .float-right { font-size:.75rem; } }
+
+/* Prompts have distinct colour and shape cues. Choices remain explicit in text. */
+[data-game=never-have-i-ever] .party-card { --card:#262348; --flare:#ac8bea; }
+[data-game=would-you-rather] .party-card { --card:#123b42; --flare:#89dfcb; }
+[data-game=truth-or-dare] .party-card,
+[data-game=truth-or-dare] .truth-chooser { --card:#50243c; --flare:#ffa295; }
+[data-game=two-minute-challenge] .party-card { --card:#252f45; --flare:#f5bc65; }
+.room-stage .party-card, .room-stage .truth-chooser {
+  background:radial-gradient(ellipse at top left,color-mix(in srgb,var(--card),var(--flare) 24%),transparent 64%),var(--card);
+  --ink-rgb:255 250 240; --ink:#fffaf0; --accent-cool:var(--flare);
+  border:1px solid color-mix(in srgb,var(--flare) 46%,var(--card)); border-radius:1.35rem;
+  color:var(--ink); padding:clamp(1rem,4vw,1.7rem); gap:.84rem;
+}
+.party-question,.truth-chooser h2 { font:600 clamp(1.4rem,4.3vw,1.95rem)/1.19 Georgia,serif; letter-spacing:-.025em; }
+.party-card p,.truth-chooser p { color:#f9f0eb; max-width:26rem; }
+.truth-chooser .option-btn { border-radius:1rem; background:#3e1933; }
+.truth-chooser .option-btn:first-child { background:#154f52; }
+.truth-chooser .option-btn:enabled:hover { border-color:#fbde86; }
+.party-choices .option-btn { text-align:center; min-height:3.6rem; font-weight:700; border-radius:.92rem; }
+.party-choices .option-btn[aria-pressed=true] { border-color:var(--accent-cool); box-shadow:inset 0 0 0 1px var(--accent-cool); }
+[data-game=never-have-i-ever] .party-choices { grid-template-columns:repeat(2,minmax(0,1fr)); }
+[data-game=never-have-i-ever] .party-choices button[aria-pressed=true] { background:#ad97e633; }
+[data-game=would-you-rather] .party-choices button { display:flex; gap:.75rem; align-items:center; text-align:left; padding:.86rem; }
+.either {
+  display:grid; place-items:center; width:2.3rem; aspect-ratio:1; border-radius:50%; flex:none;
+  background:#acefdb; color:#113b40; font-weight:850;
+}
+.party-choices button+button .either { background:#ffc190; color:#491c36; }
+.split-result { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; margin:.55rem 0; font-weight:650; }
+.split-result meter { display:block; width:100%; height:1rem; accent-color:var(--accent-cool); }
+.party-clock { position:relative; width:8rem; aspect-ratio:1; display:grid; place-items:center; color:#ffdda8; font-weight:750; font-size:1.86rem; font-variant-numeric:tabular-nums; }
+.party-clock svg { position:absolute; inset:0; width:100%; fill:none; stroke:currentColor; stroke-width:4; transform:rotate(-90deg); }
+.party-card button { min-height:44px; }
+[data-game=two-minute-challenge] .party-card button:enabled { background:#ffdda8; color:#312330; border:0; }
+
+/* Identical card backs keep face-down information private. */
+.room-stage .memory-tile { position:relative; display:grid; place-content:center; overflow:hidden; }
+.room-stage .memory-tile[data-side=back] {
+  background:linear-gradient(145deg,#176563,#123949); color:#ffe4aa;
+  border:1px solid #97c9b1; box-shadow:0 3px 0 #092f37,inset 0 0 0 3px #133a42;
+}
+.memory-tile svg { width:100%; height:100%; }
+.room-stage .memory-tile[data-side=back]:hover:enabled { background:#23726f; }
+.room-stage .memory-tile[data-side=face] { background:#fff2d3; border-color:#eec16e; }
+.room-stage .memory-tile[data-side=matched] { background:#c8f0cd; border-color:#7eccb5; }
+.memory-tile b { position:absolute; bottom:0; right:0; padding:.08em .4em; font-size:.8rem; background:#135746; color:#fff; border-top-left-radius:.55rem; }
+
+.number-board .range-ruler {
+  position:relative; height:1.45rem; width:100%; margin-top:1.25rem;
+  background:rgb(var(--ink-rgb)/.13); border-radius:.25rem; overflow:hidden;
+}
+.range-ruler i { position:absolute; inset-block:0; min-width:2px; border-radius:.25rem; background:var(--accent-cool); }
+@media(prefers-reduced-motion:no-preference) { .range-ruler i { transition:left .25s,width .25s; } }
+.range-scale { display:flex; justify-content:space-between; font-size:.81rem; margin-top:.4rem; font-variant-numeric:tabular-nums; }
+.range-scale strong { color:var(--accent-cool); }
+.number-board form label { text-align:center; }
+.room-stage .number-board { border-radius:1.3rem; background:linear-gradient(140deg, color-mix(in srgb,var(--surface),var(--accent-cool) 11%),var(--surface) 65%); }
+
+.room-stage[data-game=mystery-card] { --paper:#fff0bc; --print:#472a1e; --mark:#803618; }
+[data-game=mystery-card] .quiz-ticket { box-shadow:0 .3rem 0 -.08rem #d49355,0 .6rem 0 -.16rem #976142; margin-bottom:.65rem; }
+.room-stage[data-game=reverse-definition] { --paper:#e7e1fb; --print:#39224c; --mark:#613887; }
+[data-game=reverse-definition] .quiz-ticket { border-left:.42rem solid var(--mark); text-align:left; justify-items:start; }
+[data-game=reverse-definition] .quiz-question { font-style:italic; }
+.room-stage[data-game=mental-math-duel] { --paper:#dff4f5; --print:#163957; --mark:#17466e; }
+[data-game=mental-math-duel] .quiz-ticket {
+  background-image:linear-gradient(#3b5b8b14 1px,transparent 1px),linear-gradient(90deg,#3b5b8b14 1px,transparent 1px);
+  background-size:1.12rem 1.12rem;
+}
+[data-game=mental-math-duel] .quiz-question { font:750 clamp(1.65rem,6vw,2.4rem)/1.18 system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+.room-stage[data-game=mental-math-duel] .quiz-option { flex-direction:column; justify-content:center; min-height:4.65rem; font-size:1.32rem; gap:.3rem; }
+[data-game=mental-math-duel] .quiz-option .float-right { margin:auto; font-size:.9rem; }
+
+.predict-steps { display:flex; gap:.35rem; text-align:center; }
+.predict-steps li { flex:1; font-size:.8rem; padding:.42rem 0; border-bottom:2px solid rgb(var(--ink-rgb)/.2); }
+.predict-steps [aria-current] { font-weight:800; color:var(--accent-cool); border-color:currentColor; }
+.predict-card {
+  display:grid; place-content:center; gap:.6rem; padding:1.35rem 1rem 1.7rem;
+  background: radial-gradient(circle at 100% 0,#f7bc9c 0 2rem,transparent 2.05rem),#ffe0d6;
+  text-align:center; color:#49223e; border-radius:1.1rem; text-wrap:balance;
+}
+.predict-card strong { text-transform:uppercase; letter-spacing:.1em; font-size:.74rem; }
+[data-game=who-remembers] .predict-card {
+  color:#283756; border:6px double #fff;
+  background:repeating-linear-gradient(0deg,#e3eeff 0 1.65rem,#d1e1fa 1.65rem 1.7rem);
+}
+.predict-card > div { font:600 clamp(1.35rem,4vw,1.75rem)/1.2 Georgia,serif; }
+.vault-screen {
+  display:flex; width:min(24rem,100%); padding:.6rem; gap:.25rem;
+  background:#102728; box-shadow:inset 0 3px 5px #0007; border-radius:1rem;
+}
+.vault-screen div {
+  flex:1; min-width:0; padding:.58rem 0; font:800 1.55rem/1.25 monospace;
+  background:#1d3939; border-radius:.5rem; color:#81ffe2;
+}
+.vault-screen div[data-active=true] { box-shadow:inset 0 -3px #ffd590; color:#ffd590; }
+.rule-clues { min-width:0; background:rgb(237 89 90/.09); border:1px solid rgb(237 89 90/.45); padding:.6rem; border-radius:1rem; }
+.rule-clues[data-accepted=true] { background:rgb(54 207 161/.09); border-color:rgb(54 207 161/.45); }
+.rule-clues li { min-width:0; overflow-wrap:anywhere; }
+.chain-head { color:#263756; background:#ffdf9f; border-radius:.7rem; padding:.45rem 1rem; font:700 1.75rem/1.24 Georgia,serif; max-width:100%; }
+.chain-links > span:not(:first-child)::before { content:'→'; color:var(--accent-cool); }
+
+.room-stage[data-game=movie-trivia] .quiz-ticket::before,
+.room-stage[data-game=movie-trivia] .quiz-ticket::after {
+  inset:.46rem .88rem auto; width:auto; height:.4rem; opacity:.72;
+  background:radial-gradient(circle,var(--mark) 0 2px,transparent 2.5px) 50% 50%/1rem 100%;
+}
+.room-stage[data-game=movie-trivia] .quiz-ticket::after { top:auto; bottom:.46rem; }
+[data-game=doctor-dash] .quiz-ticket + div:not(.short-answers) { grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr)); }
+[data-game=doctor-dash] .quiz-ticket + div:not(.short-answers) button { flex-wrap:wrap; }
+[data-game=doctor-dash] .quiz-ticket + div:not(.short-answers) .quiz-option span:nth-child(2) { flex:1 1 7rem; min-width:0; }
+.round-score [role=progressbar] { height:.36rem; }
+[data-game=would-you-rather] .party-card > .pill { display:none; }
+@media(max-width:480px) and (max-height:740px) {
+  .room-stage[data-engine=quiz] .quiz-ticket { padding:1rem .95rem; gap:.45rem; min-height:6rem; }
+  .room-stage[data-engine=quiz] .quiz-option { padding:.42rem .6rem; min-height:3rem; }
+  .room-stage[data-engine=quiz] .quiz-question { font-size:1.17rem; }
+  .room-stage[data-engine=quiz] .round-score { margin-bottom:.45rem; }
+}
+.ticket-head { display:flex; gap:.65rem; flex-wrap:wrap; justify-content:center; align-items:center; }
+.ticket-timer { display:flex; align-items:center; gap:.32rem; border-radius:1rem; background:var(--print); color:var(--paper); padding:.25rem .62rem; font-size:.84rem; font-weight:770; font-variant-numeric:tabular-nums; }
+.ticket-timer[data-urgent=true] { background:#97192b; color:white; }
+.room-stage .short-answers { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.room-stage .short-answers .quiz-option { display:grid; grid-template-columns:auto 1fr; gap:.55rem; align-content:center; padding:.6rem; min-height:4rem; }
+.short-answers .quiz-option .float-right { grid-column:1/-1; margin-inline:0; }
+@media(max-width:440px) {
+  .room-stage .short-answers .quiz-option { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.3rem; padding:.5rem .37rem; text-align:center; line-height:1.22; }
+  .short-answers .quiz-letter { width:1.5rem; height:1.5rem; font-size:.83rem; border-radius:.48rem; }
+  .quiz-ticket .quiz-pack { font-size:.64rem; letter-spacing:.07em; gap:.32rem; }
+  .ticket-head { gap:.45rem; }
+}
+.rule-options .option-btn:disabled { border-style:dashed; background:transparent; cursor:default; }
+
+/* The split ballot uses the same two colors during voting and at reveal. */
+.room-stage[data-game=would-you-rather] .party-choices {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem;
+}
+.room-stage[data-game=would-you-rather] .party-choices button {
+  --side:#acefdb; flex-direction:column; justify-content:center; padding:1rem .58rem;
+  text-align:center; line-height:1.24; min-height:7.8rem; font-size:1rem;
+  border-color:color-mix(in srgb,var(--side) 65%,var(--surface));
+  background:linear-gradient(165deg,color-mix(in srgb,var(--side) 15%,var(--surface)),var(--surface));
+}
+.room-stage[data-game=would-you-rather] .party-choices button + button { --side:#ffc190; }
+.room-stage[data-game=would-you-rather] .party-choices button[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--accent-cool); }
+.room-stage[data-game=would-you-rather] .party-choices button:enabled:hover { border-color:var(--accent-cool); }
+.room-stage[data-game=would-you-rather] .split-result span:last-child meter { accent-color:#d78834; }
+.number-board .range-ruler { height:1.1rem; border-radius:1rem; box-shadow:inset 0 1px 3px #0003; }
+.number-board .range-ruler i { background:linear-gradient(90deg,var(--accent-cool),color-mix(in srgb,var(--accent-cool) 40%,#ffc880)); border-radius:1rem; }
+.range-feedback { font-weight:750; margin-top:.6rem; }
+.rule-guide { min-height:44px; color:var(--accent-cool); font-weight:700; font-size:.9rem; }
+.room-stage .rule-options .option-btn { height:100%; padding:.68rem; border-radius:.88rem; overflow-wrap:anywhere; font-size:.925rem; line-height:1.3; }
+.rule-options[data-expanded=false] .option-btn { min-height:3.25rem; text-align:center; }
+@media(max-width:500px) { .rule-options[data-expanded=true] { grid-template-columns:1fr; } }
+.chain-timing { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.6rem; font-size:.9rem; font-weight:720; }
+.chain-timing strong { display:flex; gap:.3rem; align-items:center; font-size:1.18rem; font-variant-numeric:tabular-nums; padding:.28rem .65rem; border-radius:2rem; background:#a4efd5; color:#133d39; }
+.chain-timing strong[data-urgent=true] { color:#5d1621; background:#ffc2ac; }
+
+/* Keep all four timed clues on a short screen even when a species name wraps. */
+@media(max-width:480px) and (max-height:740px) {
+  .room-stage[data-game=mystery-card] .quiz-ticket { gap:.42rem; padding:.75rem; margin-bottom:.3rem; }
+  .room-stage[data-game=mystery-card] .quiz-question { font-size:1.09rem; line-height:1.15; }
+  .room-stage[data-game=mystery-card] .short-answers .quiz-option { flex-direction:row; min-height:3.4rem; gap:.35rem; text-align:left; justify-content:flex-start; font-size:.88rem; padding:.34rem; }
+  .room-stage[data-game=mystery-card] .short-answers .quiz-option:has(.float-right) { flex-direction:column; }
+  .room-stage[data-game=mystery-card] .short-answers .quiz-option > span:nth-child(2) { min-width:0; hyphens:auto; }
+}

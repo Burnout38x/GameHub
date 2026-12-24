@@ -106,3 +106,98 @@
   .splashCount, .double, .row { animation: none; }
   .answer, .share, .ringFill { transition: none; }
 }
+
+/* A live score ticket keeps the available points beside the clock. */
+.bowl .card:not(.splash) {
+  background: #ffefd6; color: #302039; border: 0;
+  border-radius: 1.3rem; padding: 1.05rem 1.25rem 1.35rem;
+}
+.bowl .card:not(.splash)::before { height: .34rem; background: var(--tint); }
+.bowl .ringTrack { stroke: #30203925; }
+.bowl .ringFill { stroke: #196058; }
+.bowl .urgent .ringFill { stroke: #a23320; }
+.bowl .urgent .ringText { color: #912614; }
+.bowl .card:not(.splash) span { color: inherit; }
+.bowl .prompt { font: 600 clamp(1.3rem, 4.2vw, 1.8rem)/1.18 Georgia,serif; letter-spacing: -.03em; }
+.bowl .value { display:grid; gap:.15rem; }
+.value span { font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
+.value strong { font-variant-numeric: tabular-nums; font-size: 1.06rem; }
+.bowl .answer { min-height: 3.45rem; padding: .66rem .8rem; border-radius: .95rem; }
+.bowl .answerText { font-weight: 680; }
+.bowl .letter { border-radius: 50%; }
+.bowl .dotDone { color: var(--canvas); }
+.bowl .dim { opacity: .68; }
+.bowl .status { font-weight: 650; font-variant-numeric: tabular-nums; }
+.bowl .lifeline { color: var(--accent); }
+.bowl .dots { flex-wrap: wrap; }
+@media (max-width: 540px) {
+  .bowl { gap: .6rem; }
+  .bowl .answers { gap: .5rem; }
+  .bowl .bar { gap: .38rem; }
+  .bowl .chip { padding: .4rem .6rem; }
+  .bowl .status { gap: .42rem; }
+  .bowl .dot { width: 1.5rem; height: 1.5rem; }
+}
+.bowl .buzzCue { color: #7a3823; font-weight: 780; font-size: .94rem; }
+.bowl .card:not(.splash) .urgent .ringText { color: #912614; }
+.bowl .card:not(.splash) .ring { width: 44px; height: 44px; }
+.bowl .card:not(.splash) .ringText { font-size: 1rem; }
+.dilemma .card:first-of-type, .dilemma .bar + .card {
+  background: linear-gradient(135deg, #482542, #33263e); color: #fff2db;
+  border-color: #9d627c; padding: 1.05rem 1.2rem 1.3rem;
+}
+.dilemma .bar + .card::before { background: var(--tint); height: .24rem; }
+.dilemma .bar + .card .sub, .dilemma .bar + .card p { color: #fdd4d6; }
+.dilemma .bar + .card .prompt { font: 500 clamp(1.28rem,4vw,1.8rem)/1.2 Georgia,serif; letter-spacing:-.02em; }
+.dilemma .ring, .dilemma .ring svg { height: 44px; width: 44px; }
+.dilemma .bar { gap:.4rem; }
+.dilemma .answer { min-height: 3.5rem; padding:.63rem .8rem; }
+.dilemma .dim { opacity:.72; }
+.dilemma .picked { background: var(--accent-cool); color: var(--canvas); }
+.poll legend { font-weight:760; font-size:1.05rem; }
+.poll p { margin:.2rem 0 .65rem; font-size:.85rem; color:rgb(var(--ink-rgb)/.78); }
+.pollRow, .pollHead { display:grid; align-items:center; gap:.4rem; grid-template-columns:1fr 3.4rem 3.4rem; }
+.pollHead { font-size:.8rem; font-weight:720; padding-block:.4rem; text-align:center; }
+.pollHead span:first-child { text-align:left; }
+.pollRow { border-top: 1px solid rgb(var(--ink-rgb)/.16); padding:.32rem 0; font-size:.94rem; font-weight:580; }
+.pollRow button { min-height:44px; border:1px solid rgb(var(--ink-rgb)/.22); border-radius:.8rem; background: var(--surface); }
+.pollRow button[aria-pressed=true] { background:var(--accent-cool); color:var(--canvas); font-weight:900; }
+.pollRow button:last-child[aria-pressed=true] { background:#ffbe90; color:#402227; }
+.selector { display:inline-grid; place-content:center; width:1.2rem; height:1.2rem; border-radius:50%; border:2px solid currentColor; }
+.pollRow button:first-of-type[aria-pressed=false] { color:var(--accent-cool); }
+.pollRow button:last-child[aria-pressed=false] { color:#ffbe90; }
+:global([data-theme="light"]) .pollRow button:last-child[aria-pressed=false] { color:#803526; }
+.pollRow button[aria-pressed=true] .selector { border:0; font-size:1.1rem; }
+.dilemma .counter { text-align:center; flex-shrink:0; }
+.handNo { display:block; }
+@media (max-width:380px) {
+  .dilemma .chip { font-size:.69rem; padding-inline:.58rem; }
+  .dilemma .counter { font-size:.75rem; }
+}
+.bowl .counter, .pollHead span { white-space:nowrap; }
+@media (max-width: 400px) {
+  .questionLabel { position:absolute; width:1px; height:1px; clip-path: inset(50%); overflow:hidden; }
+  .pollHead span { font-size:.73rem; }
+}
+.bowl .dots { align-items:center; }
+.pollHead svg { margin:0 auto .15rem; width:18px; height:18px; stroke:currentColor; stroke-width:2; fill:none; }
+.pollHead span:nth-child(2) { color:var(--accent-cool); }
+.pollHead span:last-child { color:#ffbe90; }
+:global([data-theme="light"]) .pollHead span:last-child { color:#803526; }
+
+.dilemma .liveBar { position:sticky; top:4.4rem; z-index:3; background:var(--canvas); padding-block:.28rem; }
+@media (max-width:639px),(max-height:500px) { .dilemma .liveBar { top:0; } }
+@media(max-width:400px) {
+  .dilemma .liveBar { gap:.22rem; }
+  .liveBar .chip { min-width:0; line-height:1.17; }
+  .liveBar .counter { max-width:4.3rem; line-height:1.2; }
+}
+@media (max-width:560px) {
+  .stage.dilemma { gap:.5rem; }
+  .dilemma .bar + .card { padding:.9rem; }
+  .dilemma .bar + .card .prompt { font-size:1.15rem; line-height:1.18; text-wrap:pretty; }
+  .poll p { margin:.1rem 0 .18rem; font-size:.8rem; }
+  .pollRow { gap:.3rem; font-size:.9rem; line-height:1.25; padding:.25rem 0; }
+  .pollHead { padding-block:.28rem; }
+  .pollHead svg { display:inline-block; vertical-align:middle; width:.9rem; margin:0 .18rem 0 0; }
+}

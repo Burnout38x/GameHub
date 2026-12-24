@@ -106,7 +106,14 @@ try{
  await other.page.reload();await poll(async()=>/01:/.test(await other.page.locator('main').innerText()),'Countdown lost on reload');
  assert.equal((await snap(other,code)).room.round_state.challengeDeadline,deadline);
  await bothThemes(p.page,'prompt-shared-timer');
- await p.page.locator('main .option-btn').first().click();await p.page.getByRole('button',{name:/Finish game/}).click();await end(code,'prompt');
+ assert.equal(await p.page.getByRole('button',{name:/Approve|Deny|Skip challenge|Reset/}).count(),0);
+ await other.page.getByRole('button',{name:'Approve'}).click();
+ await p.page.getByRole('button',{name:/Next/}).click();
+ assert.equal((await snap(p,code)).players.find(a=>a.profile_id===p.id).score,1);
+ await other.page.getByRole('button',{name:'▶ Start',exact:true}).click();
+ await p.page.getByRole('button',{name:'Deny'}).click();
+ await other.page.getByRole('button',{name:/Finish game/}).click();await end(code,'prompt');
+ assert.equal((await snap(p,code)).players.find(a=>a.profile_id===other.id).score,0);
  // Memory: spectator cards disabled, solve generated local-only deck via real buttons.
  code=await create('memory-match',2,4);b=await snap(people[0],code);p=actor(b);other=people.find(person=>person.id!==p.id);
  await p.page.getByRole('button',{name:'Face-down card 1',exact:true}).waitFor();assert.ok(await other.page.getByRole('button',{name:'Face-down card 1',exact:true}).isDisabled());
@@ -157,10 +164,22 @@ try{
  await p.page.getByRole('button',{name:'Submit guess',exact:true}).click();await end(code,'code');
  // Rule: test consumes turn; next player chooses the rule from displayed choices.
  code=await create('rule-discoverer');b=await snap(people[0],code);p=actor(b);other=people.find(person=>person.id!==p.id);
- await p.page.getByLabel('Test a word or number',{exact:true}).waitFor();assert.ok(await other.page.getByLabel('Test a word or number',{exact:true}).isDisabled());
- await bothThemes(p.page,'rule-play');await p.page.getByLabel('Test a word or number',{exact:true}).fill(b.room.round_state.evidence[0].value);await p.page.getByRole('button',{name:'Test example',exact:true}).click();
+ await p.page.getByText(/Test an example ·/).click();
+ await p.page.getByLabel(/^Test a (word|number)$/).waitFor();assert.ok(await other.page.getByLabel(/^Test a (word|number)$/).isDisabled());
+ await bothThemes(p.page,'rule-play');
+ const ruleInput=p.page.getByLabel(/^Test a (word|number)$/);
+ await ruleInput.fill(b.room.round_state.evidence[0].value);
+ assert.equal(await p.page.getByRole('button',{name:'Test example',exact:true}).isDisabled(),true);
+ await ruleInput.fill(b.room.round_state.kind==='number'?'807133':'waterfall');
+ await p.page.getByRole('button',{name:'Test example',exact:true}).click();
  b=await poll(async()=>{const state=await snap(people[0],code);return state.room.turn_player_id!==p.id?state:null;},'Rule turn not passed');p=actor(b);
- const hidden=(await privateSecret(code)).ruleId;const choice=b.room.round_state.choices.find(c=>c.id===hidden);await p.page.getByRole('button',{name:choice.name+' '+choice.desc,exact:true}).click();await end(code,'rule');
+ assert.equal(b.room.total_rounds,2);
+ for (let round=0;round<2;round++){
+  if(round) b=await poll(async()=>{const state=await snap(people[0],code);return state.room.current_round===round?state:null;},'Next rule not dealt');
+  const hidden=(await privateSecret(code)).ruleId;const choice=b.room.round_state.choices.find(c=>c.id===hidden);
+  await actor(b).page.getByRole('button',{name:choice.name+' '+choice.desc,exact:true}).click();
+ }
+ await end(code,'rule');
  // Chain: invalid input rejected, final link can be challenged and independent third player votes.
  code=await create('word-chain',3,1);b=await snap(people[0],code);p=actor(b);other=people.find(person=>person.id!==p.id);
  await p.page.getByRole('textbox',{name:'Your connected word',exact:true}).waitFor();assert.ok(await other.page.getByRole('textbox',{name:'Your connected word',exact:true}).isDisabled());

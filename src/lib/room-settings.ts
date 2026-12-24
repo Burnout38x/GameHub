@@ -44,7 +44,7 @@ const instructions: Record<string, string> = {
   'never-have-i-ever': 'Each “I Have” adds a point to your count. Compare answers after the reveal.',
   'would-you-rather': 'Pick a side in secret. If everyone agrees, each player gets a point. Wins and streaks stay the same.',
   'truth-or-dare': 'Take turns choosing truth or dare. A completed truth earns one point and a dare earns two. You can always skip.',
-  'two-minute-challenge': 'Start the countdown on your turn. Complete the challenge in two minutes for one point.',
+  'two-minute-challenge': 'Take turns performing a two-minute challenge. Only the other players can approve or deny it. A majority must approve for one point. Ties score zero.',
   'memory-match': 'Flip two cards. A match earns a point and another turn. A miss passes play to the next person.',
   'number-guess': 'Take turns narrowing the range. The right guess wins the round. Fewer guesses mean more points.',
   'know-your-partner': 'One player answers privately. The other earns a point for predicting the answer. Swap roles after each question.',

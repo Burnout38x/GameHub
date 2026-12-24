@@ -161,8 +161,8 @@ const firedBySeat = (siege: OnlineSiege, seat: number): number => siege.match?.p
 
 /**
  * Points for the room: up to 100 for what is left standing, plus 50 for a win. Only players
- * who actually fired earn anything, and a duel only has a winner once both sides have fired,
- * so idle or throwaway matches between two accounts pay nothing.
+ * who fired and stayed in the room can earn points. A duel only credits a winner once
+ * both sides have fired. Quitting early cannot cash in an intact fortress.
  */
 export function settleSiege(siege: OnlineSiege): Settlement | null {
   const result = siege.result;
@@ -172,7 +172,7 @@ export function settleSiege(siege: OnlineSiege): Settlement | null {
   const winners: string[] = [];
   siege.players.forEach((id, seat) => {
     const side = humanSide(siege, seat);
-    const active = firedBySeat(siege, seat) > 0;
+    const active = firedBySeat(siege, seat) > 0 && result.forfeitBy !== id;
     const won = active && result.winner === side && (siege.mode === 'coop' || everyoneFired);
     scores[id] = active ? Math.round(result.score[side] / 3) + (won ? 50 : 0) : 0;
     // A drawn duel has no winner, so two idle accounts cannot farm wins.

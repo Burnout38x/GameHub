@@ -52,7 +52,8 @@ export default function MemoryPlay({ room, players, userId, refresh }: RoomBundl
               onClick={() => send('memory', { index: i, fromFlip })}
               aria-label={faceUp ? `${card.name ?? card.emoji}${card.matched ? ", matched" : ""}` : `Face-down card ${i + 1}`}
               disabled={!isMyTurn || faceUp || busy || !!peek || state.flipped.length >= 2}
-              className={`aspect-square min-w-0 rounded-xl border text-2xl transition-colors sm:text-4xl ${
+              data-side={card.matched ? 'matched' : faceUp ? 'face' : 'back'}
+              className={`memory-tile aspect-square min-w-0 rounded-xl border text-2xl transition-colors sm:text-4xl ${
                 card.matched
                   ? 'border-emerald-400/60 bg-emerald-400/[0.15]'
                   : faceUp
@@ -60,7 +61,12 @@ export default function MemoryPlay({ room, players, userId, refresh }: RoomBundl
                     : 'border-white/[0.13] bg-gradient-to-br from-indigo-300/25 to-pink-300/15 hover:from-indigo-300/35'
               } ${!isMyTurn && !faceUp ? 'cursor-not-allowed opacity-80' : ''}`}
             >
-              {faceUp ? card.emoji : '❓'}
+              {faceUp ? <><span>{card.emoji}</span>{card.matched && <b aria-hidden="true">✓</b>}</> :
+                <svg viewBox="0 0 60 60" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4">
+                  <path d="M30 7 53 30 30 53 7 30ZM7 7h8L7 15ZM53 7h-8l8 8ZM7 53h8l-8-8ZM53 53h-8l8-8Z"/>
+                  <path d="M30 15c0 9 6 15 15 15-9 0-15 6-15 15 0-9-6-15-15-15 9 0 15-6 15-15Z" fill="currentColor"/>
+                  <circle cx="30" cy="30" r="11" strokeDasharray="2 4"/>
+                </svg>}
             </button>
           );
         })}

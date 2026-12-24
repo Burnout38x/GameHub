@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import QuizTicket from './QuizTicket';
 import type { RoomBundle } from './RoomClient';
 import { useRoundAction, useRoundDeadline } from './useRoundAction';
 import { shuffle, isTurnBased } from '@/lib/game-utils';
@@ -37,40 +38,34 @@ export default function QuizPlay({ room, game, players, answers, prompt, userId,
 
   return (
     <div className="flex flex-col gap-3">
-      {!revealed && (turnBased || secondsLeft !== null) && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {turnBased && (
-            <div className="pill">
-              {isMyTurn ? '🎯 Your turn!' : `${turnPlayer?.display_name ?? '…'}'s turn`}
-            </div>
-          )}
-          {!turnBased && <span className="text-sm text-white/70">{answers.length} of {players.length} answered</span>}
-          {secondsLeft !== null && (
-            <div className={`pill ${secondsLeft <= 5 ? '!border-red-400/60 !text-red-300' : ''}`}>
-              ⏱ {secondsLeft}s
+      <div className="quiz-ticket">
+        <div className="ticket-head">
+          <QuizTicket slug={game.slug} />
+          {!revealed && secondsLeft !== null && (
+            <div className="ticket-timer" data-urgent={secondsLeft <= 5} role="timer">
+              <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="10" cy="10" r="8"/><path d="M10 5v5l4 2"/>
+              </svg>
+              {secondsLeft}s
             </div>
           )}
         </div>
-      )}
-      <div className="glass flex min-h-32 flex-col items-center justify-center gap-3 p-5 text-center sm:min-h-44">
-        {game.slug === 'mystery-card' && <span className="eyebrow">What am I?</span>}
-        {game.slug === 'reverse-definition' && <span className="eyebrow">Find the word</span>}
         {content.emoji && <div className="max-w-full text-4xl leading-tight sm:text-6xl">{content.emoji}</div>}
-        <div className={game.slug === 'mental-math-duel' ? 'text-3xl font-bold tabular-nums' : 'text-xl font-bold leading-snug tracking-tight sm:text-2xl'}>
-          {content.question}
-        </div>
+        {(!content.emoji || !/^guess the movie[.!?]?$/i.test(content.question?.trim() ?? '')) &&
+          <div className="quiz-question">{content.question}</div>}
         {game.config?.showHint && content.hint && !revealed && (
           <>
-            <button className="min-h-11 text-sm font-bold text-amber-200" aria-expanded={showHint} onClick={() => setShowHint(!showHint)}>
+            <button className="quiz-hint" aria-expanded={showHint} onClick={() => setShowHint(!showHint)}>
               {showHint ? 'Hide hint' : 'Show hint 💡'}
             </button>
-            {showHint && <p className="text-sm text-white/75">{content.hint}</p>}
+            {showHint && <p className="text-sm">{content.hint}</p>}
           </>
         )}
       </div>
 
-      <div className={game.slug === 'mental-math-duel' ? 'grid grid-cols-2 gap-2.5' : 'grid gap-2.5'}>
-        {options.map((option) => {
+      <div className={game.slug === 'mental-math-duel' ? 'grid grid-cols-2 gap-2.5' :
+        options.length === 4 && options.every(option => option.length <= (['movie-trivia', 'mystery-card'].includes(game.slug) ? 28 : 16)) ? 'short-answers grid gap-2' : 'grid gap-2.5'}>
+        {options.map((option, i) => {
           const picked = selected?.answer?.value === option;
           const cls = revealed
             ? option === content.answer
@@ -84,12 +79,13 @@ export default function QuizPlay({ room, game, players, answers, prompt, userId,
           return (
             <button
               key={option}
-              className={`option-btn ${game.slug === 'mental-math-duel' ? '!text-center tabular-nums' : ''} ${cls}`}
+              className={`option-btn quiz-option ${game.slug === 'mental-math-duel' ? '!text-center tabular-nums' : ''} ${cls}`}
               disabled={!canAnswer || busy}
               aria-pressed={picked}
               onClick={() => send('answer', { answer: option })}
             >
-              {option}
+              {game.slug !== 'mental-math-duel' && <span className="quiz-letter" aria-hidden="true">{String.fromCharCode(65 + i)}</span>}
+              <span>{option}</span>
               {revealed && option === content.answer && <span className="float-right text-emerald-300">✓ Correct</span>}
               {revealed && picked && option !== content.answer && <span className="float-right text-red-300">✕ Picked</span>}
             </button>

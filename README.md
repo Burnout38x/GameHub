@@ -6,10 +6,25 @@ turns and answers syncing in real time.
 
 **Stack:** Next.js 16.4 (App Router, React 19.3, TypeScript 7, Tailwind 4.3) · Supabase (Postgres + Auth + Realtime) · Vercel
 
-## Online games (19)
+## Game library
+
+The library has 28 distinct games. A game with several ways to play appears once. The 25 room titles use room codes. Pocket Paradise is a solo town builder at `/play/pocket-paradise`. Two games also offer guest competitions without accounts.
+
+- **Eko Circuit** at `/games/local/eko-circuit` is a 2.4 km landscape sprint. Beat five non-contact rivals, then pass the device or send a recorded run. Steer with the arrow buttons, brake for corners and use nitro on the straights. P pauses. Challenges replay the driving inputs locally and are unranked.
+- **Lagoon Launch** at `/games/local/lagoon-launch` is a landscape slingshot duel. Use the kingfisher, hornbill and sunbird once each to topple three sailor pigs. Inspect the towers, then drag to aim or use the angle and power controls. Three.js renders a 3D scene over side-view Planck physics. An illustrated version uses the same rules if WebGL 2 is unavailable. Pass the device or share a new link after every shot. Sea breeze changes the wind after each pair of shots. Older links use calm conditions.
+
+See the [game-by-game checks](docs/second-pass.md) for balance changes, browser coverage and limitations.
+
+## Online games (25)
 
 | Game | Type | Source |
 |---|---|---|
+| Brain Bowl | Timed questions, streaks and a lifeline | local + online |
+| What Would You Do? | Read the Room or Hot Seat | local + online |
+| Whot! | Card play against other players or the Machine | solo + online |
+| Which of Us? | Private picks and partner predictions | local + online |
+| Postcards for Two | Two-player writing game | online |
+| Market Day | District ownership, contracts and trades | online |
 | 🩺 Doctor Dash | Quiz (everyone answers at once) | your original file |
 | 🧠 Riddle Rush | Quiz | your original file (+10 new easy riddles) |
 | 🎬 Emoji Movie Guess | Quiz with emoji + hints | your original file |
@@ -17,7 +32,7 @@ turns and answers syncing in real time.
 | 🙈 Never Have I Ever | Prompt — counts "I Have"s | your original file |
 | 🤔 Would You Rather | Prompt — match bonus if everyone agrees | new (25 prompts) |
 | 😈 Truth or Dare | Pick truth (+1) or dare (+2) each turn; Classic, After Dark (18+) or Mixed vibe | 81 cards (merged with After Dark) |
-| ⏱️ 2-Minute Challenge | Prompt — turn-based with timer | your original file |
+| ⏱️ 2-Minute Challenge | Performer starts the timer. Only the other players can approve or deny. A majority earns the performer one point. A tie earns zero. | online |
 | 🃏 Memory Match | Shared live board, turn-based | your original themes |
 | 🔢 Number Guess Battle | Duel — secret is server-side | new |
 | 🕵️ Mystery Card | Timed quiz | local + online |
@@ -139,7 +154,7 @@ tests/game-logic.test.ts       unit tests (npm test)
 
 ## Game-night consistency update (October 2026)
 
-The library includes 18 online games and eight same-device games. Local games and the
+In October this edition included 18 online games and eight same-device games. Local games and the
 library are available without an account; online rooms keep authenticated membership.
 The navigation theme switch offers warm dark and bright themes and saves the choice on
 the current device. Shared forms, boards, status/error feedback, and mobile navigation

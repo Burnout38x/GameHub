@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
+import { gameCover } from '@/lib/game-library';
+import './PlayStage.css';
 import dynamic from 'next/dynamic';
 import type { Game, Prompt, Room, RoomPlayer, RoundAnswer } from '@/lib/types';
 import Lobby from './Lobby';
@@ -137,9 +140,10 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
   const inRoom = bundle.players.some((p) => p.profile_id === userId);
 
   const connectionNotice = error ? <div role="alert" className="glass-sm mx-auto mb-4 max-w-xl p-4 text-sm text-red-200">{error}<button className="btn-secondary mt-3 !py-2" onClick={() => void load()}>Retry connection</button></div> : null;
-  return <div className="room-stage">
+  return <div className="room-stage" data-engine={game.type} data-game={game.slug}>
     {room.status !== 'lobby' && <div className="room-context" aria-label="Room information">
-      <span>{game.name}</span><span>Room {code}</span>
+      <Image src={gameCover(game.slug)} width={56} height={56} alt="" />
+      <div><h1>{game.name}</h1><p>Room {code}</p></div>
       <strong>{room.status === 'finished' ? 'Results' : room.status === 'playing' ? 'In play' : 'Lobby'}</strong>
     </div>}
     <RoomStage full={full} code={code} inRoom={inRoom} connectionNotice={connectionNotice} />

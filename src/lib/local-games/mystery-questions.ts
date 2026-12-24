@@ -19,7 +19,7 @@ export const MYSTERY_QUESTIONS: MysteryQuestion[] = [
   { difficulty: 'easy', category: 'nonliving', clue: 'I have four wheels and carry people along roads.', answer: 'Car', options: ['Car', 'Boat', 'Train', 'Bicycle'] },
   { difficulty: 'easy', category: 'nonliving', clue: 'You open me to enter a room and close me for privacy.', answer: 'Door', options: ['Door', 'Window', 'Curtain', 'Gate'] },
   { difficulty: 'easy', category: 'nonliving', clue: 'I keep food cold and usually stand in a kitchen.', answer: 'Refrigerator', options: ['Refrigerator', 'Oven', 'Microwave', 'Toaster'] },
-  { difficulty: 'easy', category: 'nonliving', clue: 'I have pages, words, and a cover. People read me.', answer: 'Book', options: ['Book', 'Notebook', 'Television', 'Poster'] },
+  { difficulty: 'easy', category: 'nonliving', clue: 'A publisher prints my chapters, gives me an ISBN and sends me to a library. What am I?', answer: 'Book', options: ['Book', 'Bookmark', 'Television', 'Poster'] },
   { difficulty: 'easy', category: 'nonliving', clue: 'I shine in a dark room when electricity passes through me.', answer: 'Light bulb', options: ['Light bulb', 'Candle', 'Flashlight', 'Television'] },
   { difficulty: 'medium', category: 'living', clue: 'I sleep upside down, navigate in darkness, and am the only mammal capable of true flight.', answer: 'Bat', options: ['Bat', 'Flying squirrel', 'Owl', 'Moth'] },
   { difficulty: 'medium', category: 'living', clue: 'I carry my home on my back, move slowly, and may live on land or in water.', answer: 'Turtle', options: ['Turtle', 'Snail', 'Crab', 'Armadillo'] },

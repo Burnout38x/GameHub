@@ -69,6 +69,12 @@ export default function BuildScreen({ title, budget, coopSeat, initial, confirmL
   const [testing, setTesting] = useState<'running' | { moved: number; fallen: number } | null>(null);
   const [tab, setTab] = useState<'pieces' | 'royals' | 'templates'>('pieces');
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  function bringPlotIntoView() {
+    const plot = canvasRef.current?.parentElement;
+    if (!plot || window.innerWidth >= 1024 || plot.getBoundingClientRect().top >= 0) return;
+    plot.scrollIntoView({ block: 'start', behavior: 'instant' });
+    plot.focus({ preventScroll: true });
+  }
   const stageRef = useRef<Stage | null>(null);
   const dragRef = useRef<{ id: number; moved: boolean } | null>(null);
 
@@ -262,7 +268,7 @@ export default function BuildScreen({ title, budget, coopSeat, initial, confirmL
     : testing ? (testing.moved === 0 ? '✅ Rock solid — nothing moved.' : `⚠️ ${testing.moved} piece${testing.moved === 1 ? '' : 's'} shifted${testing.fallen ? `, ${testing.fallen} royal fell` : ''}. Brace it before battle.`)
       : tool ? (tool.type === 'piece' ? `Placing ${PIECES[tool.kind].name}. Tap or drag on the plot, ← → to nudge, Enter to place.` : `Placing your ${ROYALS[tool.role].name}. Royals stand on floors or the ground.`)
         : selection ? 'Drag to move · pick a material to swap it · Delete removes it.'
-          : 'Pick a piece, then tap the plot to drop it.';
+          : 'Pick a piece, then tap to place.';
 
   return (
     <section className={`glass ${s.builder}`} aria-labelledby="build-title">
@@ -272,12 +278,15 @@ export default function BuildScreen({ title, budget, coopSeat, initial, confirmL
           <h1 id="build-title" className="mt-1 text-2xl font-black sm:text-3xl">{title}</h1>
         </div>
         <dl className={s.stats}>
-          <div><dt>Build cost</dt><dd className={cost > budget ? 'text-red-300' : 'text-[#fde68a]'}>🪙 {cost}</dd></div>
-          <div><dt>{coopSeat === undefined ? 'Ammo money' : 'Your ammo'}</dt><dd className={cost > budget ? 'text-red-300' : 'text-[#fde68a]'}>🪙 {ammoMoney}</dd></div>
-          <div><dt>Toughness</dt><dd>{designHp(design).toLocaleString()} HP</dd></div>
+          <div><dt>Build</dt><dd className={cost > budget ? 'text-red-300' : 'text-[#fde68a]'}>🪙 {cost}</dd></div>
+          <div><dt>Ammo</dt><dd className={cost > budget ? 'text-red-300' : 'text-[#fde68a]'}>🪙 {ammoMoney}</dd></div>
+          <div><dt>HP</dt><dd>{designHp(design).toLocaleString()}</dd></div>
           <div><dt>Pieces</dt><dd>{design.pieces.length}/{MAX_PIECES}</dd></div>
         </dl>
       </header>
+      <div className={s.allocation} aria-label={`${budget - ammoMoney} of ${budget} gold spent`} role="img">
+        <span style={{ width: `${Math.min(100, (budget - ammoMoney) * 100 / Math.max(1, budget))}%` }} />
+      </div>
       {buildControls}
 
       <div className={s.layout}>
@@ -301,6 +310,14 @@ export default function BuildScreen({ title, budget, coopSeat, initial, confirmL
           <p className={s.status} role="status">{status}</p>
         </div>
 
+        <div className={s.commitArea}>
+          {note}
+          {problem && <p role="alert" className="text-sm text-amber-200">⚠️ {problem}</p>}
+          <div className={s.buildActions}>
+            <button type="button" className="btn" disabled={Boolean(problem) || busy || locked} onClick={() => onConfirm(design)}>{busy ? 'Building…' : confirmLabel}</button>
+            {onBack && <button type="button" className="btn-secondary" onClick={onBack}>{backLabel}</button>}
+          </div>
+        </div>
         <div className={s.palette}>
           <div className={s.tabs} role="tablist" aria-label="Build tools">
             {([['pieces', '🧱 Pieces'], ['royals', '👑 Royals'], ['templates', '📐 Templates']] as const).map(([id, label]) => (
@@ -325,7 +342,7 @@ export default function BuildScreen({ title, budget, coopSeat, initial, confirmL
                 const active = tool?.type === 'piece' && tool.kind === kind;
                 return (
                   <button key={kind} type="button" aria-pressed={active} className={s.piece} title={PIECES[kind].blurb}
-                    onClick={() => { setTool(active ? null : { type: 'piece', kind }); setSelection(null); setGhostX(active ? null : 9); }}>
+                    onClick={() => { if (!active) bringPlotIntoView(); setTool(active ? null : { type: 'piece', kind }); setSelection(null); setGhostX(active ? null : 9); }}>
                     <PieceIcon kind={kind} material={pieceMaterial} />
                     <span className={s.pieceName}>{PIECES[kind].name}</span>
                     <span className={s.pieceCost}>🪙 {pieceCost(kind, pieceMaterial)}</span>
@@ -342,7 +359,7 @@ export default function BuildScreen({ title, budget, coopSeat, initial, confirmL
                 const active = tool?.type === 'royal' && tool.role === role;
                 return (
                   <button key={role} type="button" aria-pressed={active} className={s.piece} disabled={placed >= ROYAL_SET[role]}
-                    onClick={() => { setTool(active ? null : { type: 'royal', role }); setSelection(null); setGhostX(active ? null : 9); }}>
+                    onClick={() => { if (!active) bringPlotIntoView(); setTool(active ? null : { type: 'royal', role }); setSelection(null); setGhostX(active ? null : 9); }}>
                     <span className="text-3xl" aria-hidden="true">{ROYAL_ICON[role]}</span>
                     <span className={s.pieceName}>{ROYALS[role].name}</span>
                     <span className={s.pieceCost}>{placed}/{ROYAL_SET[role]} placed · {ROYALS[role].hp} HP</span>
@@ -362,7 +379,7 @@ export default function BuildScreen({ title, budget, coopSeat, initial, confirmL
               {TEMPLATE_ORDER.map(id => {
                 const preview = templateDesign(id, SCHEMES[scheme]);
                 return (
-                  <button key={id} type="button" className={s.template} onClick={() => applyTemplate(id)}>
+                  <button key={id} type="button" className={s.template} onClick={() => { applyTemplate(id); bringPlotIntoView(); }}>
                     <span className="text-2xl" aria-hidden="true">{TEMPLATES[id].emoji}</span>
                     <span className="min-w-0 flex-1 text-left"><strong className="block">{TEMPLATES[id].name}</strong><small className="text-white/65">{TEMPLATES[id].blurb}</small></span>
                     <span className={`${s.pieceCost} ${designCost(preview) > budget ? 'text-red-300' : ''}`}>🪙 {designCost(preview)}</span>
@@ -387,12 +404,6 @@ export default function BuildScreen({ title, budget, coopSeat, initial, confirmL
         </div>
       </div>
 
-      {note}
-      {problem && <p role="alert" className="text-sm text-amber-200">⚠️ {problem}</p>}
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <button type="button" className="btn" disabled={Boolean(problem) || busy} onClick={() => onConfirm(design)}>{busy ? 'Building…' : confirmLabel}</button>
-        {onBack && <button type="button" className="btn-secondary" onClick={onBack}>{backLabel}</button>}
-      </div>
     </section>
   );
 }

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { RoomBundle } from './RoomClient';
 import { useRoundAction } from './useRoundAction';
+import { majority, TWO_MINUTE, type ChallengeDecision } from '@/lib/two-minute';
 import { isTurnBased } from '@/lib/game-utils';
 import { cardText, hasPicked, pickPoints, TRUTH_OR_DARE_VIBES, type DareKind } from '@/lib/truth-or-dare';
 
@@ -44,15 +45,14 @@ export default function PromptPlay({ room, game, players, answers, prompt, userI
   if (picking && !picked) {
     return (
       <div className="flex flex-col gap-3">
-        <div className="pill mx-auto">{isMyTurn ? '🎯 Your turn!' : `${turnPlayer?.display_name ?? '…'}'s turn`}</div>
-        <section className="glass flex flex-col items-center gap-4 p-6 text-center sm:p-8" aria-labelledby="pick-title">
+        <section className="glass truth-chooser flex flex-col items-center gap-4 p-6 text-center sm:p-8" aria-labelledby="pick-title">
           <span className="pill">{vibe.short}</span>
           {vibe.adults && <p className="text-sm text-white/65">18+ · Agree on boundaries. Only involve willing adults; you can always skip.</p>}
           <h2 id="pick-title" className="text-2xl font-black tracking-tight">{isMyTurn ? 'Truth or dare?' : `${turnPlayer?.display_name ?? 'The other player'} is choosing…`}</h2>
           <p className="text-sm text-white/65">A truth earns 1 point and a dare earns 2. You can skip either card.</p>
           {isMyTurn && <div className="grid w-full max-w-md grid-cols-2 gap-3">
-            <button className="option-btn !min-h-28 text-center" disabled={busy} onClick={() => send('pick', { kind: 'truth' })}><span aria-hidden="true" className="block text-4xl">😇</span><strong className="mt-2 block text-lg">Truth</strong><span className="text-xs text-white/60">+1 point</span></button>
-            <button className="option-btn !min-h-28 border-pink-400/50 text-center" disabled={busy} onClick={() => send('pick', { kind: 'dare' })}><span aria-hidden="true" className="block text-4xl">😈</span><strong className="mt-2 block text-lg">Dare</strong><span className="text-xs text-white/60">+2 points</span></button>
+            <button className="option-btn !min-h-28 text-center" disabled={busy} onClick={() => send('pick', { kind: 'truth' })}><span aria-hidden="true" className="block text-4xl">😇</span><strong className="mt-2 block text-lg">Truth</strong><span className="text-xs text-white/85">+1 point</span></button>
+            <button className="option-btn !min-h-28 border-pink-400/50 text-center" disabled={busy} onClick={() => send('pick', { kind: 'dare' })}><span aria-hidden="true" className="block text-4xl">😈</span><strong className="mt-2 block text-lg">Dare</strong><span className="text-xs text-white/85">+2 points</span></button>
           </div>}
         </section>
         {error && <p role="alert" className="text-sm font-bold text-red-300">{error}</p>}
@@ -62,32 +62,83 @@ export default function PromptPlay({ room, game, players, answers, prompt, userI
 
   if (!prompt) return <div className="glass p-6 text-white/60">Loading prompt…</div>;
 
+  const clock = timerLength > 0 && !revealed && (
+    <div className="party-clock" role="timer" aria-label={`${timeLeft} seconds left`}>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="46" strokeOpacity=".18" />
+        <circle cx="50" cy="50" r="46" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - 100 * timeLeft / timerLength} />
+      </svg>
+      {formatTime(timeLeft)}
+    </div>
+  );
+
+  if (game.slug === TWO_MINUTE) {
+    const actorId = room.turn_player_id;
+    const actor = turnPlayer?.display_name ?? 'The performer';
+    const judges = players.length - 1;
+    const verdict: ChallengeDecision | undefined = room.round_state.challengeVerdict;
+    const vote = (answer: 'Skip' | 'Approve' | 'Deny') => send('answer', { answer, actorId });
+    const ready = room.round_state.challengeReady;
+    const canJudge = !revealed && !ready && !!deadline && !myAnswer && !isMyTurn;
+    return (
+      <div className="flex flex-col gap-3 text-center [overflow-wrap:anywhere]">
+        <section className="glass party-card flex flex-col items-center gap-3 p-5 sm:p-7" aria-label="Challenge">
+          <h2 className="party-question">{content.text}</h2>
+          {clock}
+          {revealed ? (
+            <div role="status">
+              <strong className="text-xl text-[#ffdda8]">{verdict?.result ?? 'Challenge over'}</strong>
+              {verdict && <p className="mt-1">{actor} · {verdict.result === 'Approved' ? '+1 point' : 'No point'}</p>}
+              {verdict && verdict.result !== 'Skipped' && <p className="mt-1 text-sm">{verdict.approvals} approved · {verdict.denials} denied</p>}
+            </div>
+          ) : ready ? (
+            <p role="status">Decision recorded</p>
+          ) : !deadline ? (
+            <p className="text-sm">{isMyTurn ? judges === 1 ? 'Start when you’re ready. Only the other player can judge your act.' : 'Start when you’re ready. Only the other players can judge your act.' : `You’re a judge. Watch ${actor} once the timer starts.`}</p>
+          ) : (
+            <div role="status">
+              {timeLeft === 0 && <p className="mb-1 font-bold">Time’s up!</p>}
+              <p className="font-bold">{isMyTurn
+                ? judges === 1 ? 'The other player decides.' : 'The other players decide.'
+                : myAnswer ? `You voted to ${myAnswer.answer.value.toLowerCase()}.` : `Did ${actor} finish in time?`}</p>
+              {judges > 1 && <p className="mt-1 text-sm">{answers.length} of {judges} voted · {majority(judges)} approvals needed{judges % 2 === 0 && '. A tie earns no point.'}</p>}
+            </div>
+          )}
+        </section>
+        {revealed ? (
+          <button className="btn" disabled={busy} onClick={() => send('advance')}>
+            {room.current_round + 1 >= room.total_rounds ? 'Finish game 🏁' : 'Next →'}
+          </button>
+        ) : ready ? (
+          <button className="btn-secondary" disabled={busy} onClick={() => send('advance', { retryReveal: true })}>Show result</button>
+        ) : canJudge ? (
+          <div className="grid grid-cols-2 gap-2">
+            <button className="btn !bg-[#98ebc6] !text-[#10332d]" disabled={busy} onClick={() => vote('Approve')}><span aria-hidden="true">✓</span> Approve</button>
+            <button className="btn !bg-[#ffb8ac] !text-[#501e27]" disabled={busy} onClick={() => vote('Deny')}><span aria-hidden="true">✕</span> Deny</button>
+          </div>
+        ) : isMyTurn && !deadline && (
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <button className="btn !bg-[#ffdda8] !text-[#312330]" disabled={busy} onClick={() => send('timer', { action: 'start' })}>▶ Start</button>
+            <button className="btn-secondary" disabled={busy} onClick={() => vote('Skip')}>Skip challenge</button>
+          </div>
+        )}
+        {error && <p role="alert" className="text-sm font-bold text-red-300">{error}</p>}
+      </div>
+    );
+  }
+
   const isWyr = !!cfg.optionsFromContent;
 
   return (
     <div className="flex flex-col gap-3">
-      {turnBased && !revealed && (
-        <div className="pill mx-auto">
-          {isMyTurn ? '🎯 Your turn!' : `${turnPlayer?.display_name ?? '…'}'s turn`}
-        </div>
-      )}
-
-      <div className="glass flex min-h-40 flex-col items-center justify-center gap-4 p-5 sm:p-7 text-center">
+      <div className="glass party-card flex min-h-40 flex-col items-center justify-center gap-4 p-5 sm:p-7 text-center">
         {pickedKind ? <div className="flex flex-wrap justify-center gap-2"><span className="pill">{pickedKind === 'dare' ? '😈 Dare' : '😇 Truth'} · +{pickPoints(pickedKind)}</span>{content.heat && <span className="pill">{content.heat}</span>}</div> : content.category && <div className="pill">{content.category}</div>}
         {(cfg.adultsOnly || (picking && content.deck === 'after-dark')) && <p className="text-sm text-white/65">18+ · Agree on boundaries. Only involve willing adults; you can always skip.</p>}
         {picking && room.round_state?.pick?.fallback && <p className="text-sm text-amber-200">That deck ran out, so here is a {pickedKind} instead.</p>}
-        <div className="text-2xl font-black leading-snug tracking-tight">{picking ? cardText(content.text) : content.text}</div>
+        <div className="party-question">{picking ? cardText(content.text) : content.text}</div>
         {isWyr && !revealed && <p className="text-sm text-white/70">If everyone chooses the same answer, you each earn 1 point.</p>}
-        {cfg.countLabel && !revealed && <p className="text-sm text-white/70">Each “{cfg.countLabel}” adds 1 to your count.</p>}
-        {timerLength > 0 && !revealed && (
-          <div
-            className={`text-5xl font-black tracking-tight ${
-              timeLeft === 0 ? 'text-red-400' : timeLeft <= 10 ? 'text-orange-300' : 'text-emerald-300'
-            }`}
-          >
-            {formatTime(timeLeft)}
-          </div>
-        )}
+        {cfg.countLabel && !revealed && <p className="text-sm text-white/70">Each “{cfg.countLabel}” adds one to your count. Everyone will see your answer.</p>}
+        {clock}
         {waitingToStart && canAnswer && <p className="text-sm text-white/70">Start the timer to play for 1 point or skip this challenge.</p>}
         {timerLength > 0 && timeLeft === 0 && !revealed && <p role="status" className="font-bold">Time’s up! {isMyTurn ? 'Mark how you did.' : 'Waiting for the result.'}</p>}
         {timerLength > 0 && !revealed && isMyTurn && (
@@ -106,8 +157,8 @@ export default function PromptPlay({ room, game, players, answers, prompt, userI
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        {choices.map((choice) => {
+      <div className="party-choices grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {choices.map((choice, index) => {
           const mine = myAnswer?.answer?.value === choice;
           const locked = waitingToStart && choice === cfg.scoreChoice;
           return (
@@ -118,6 +169,7 @@ export default function PromptPlay({ room, game, players, answers, prompt, userI
               aria-pressed={mine}
               onClick={() => send('answer', { answer: choice })}
             >
+              {isWyr && <span className="either" aria-hidden="true">{index === 0 ? 'A' : 'B'}</span>}
               {locked && <span aria-hidden="true">🔒 </span>}
               {waitingToStart && !locked ? 'Skip challenge' : choice}
             </button>
@@ -151,6 +203,12 @@ export default function PromptPlay({ room, game, players, answers, prompt, userI
             ) : (
               <>
                 <strong>Split decision!</strong>
+                <div className="split-result">{choices.map((option, i) => {
+                  const count = answers.filter(a => a.answer?.value === option).length;
+                  return <span key={option}>{i === 0 ? 'A' : 'B'} · {count} of {answers.length}
+                    <meter min={0} max={Math.max(1, answers.length)} value={count} aria-label={option} />
+                  </span>;
+                })}</div>
                 <ul className="mt-1 text-white/70">
                   {answers.map((a) => {
                     const p = players.find((pl) => pl.profile_id === a.profile_id);

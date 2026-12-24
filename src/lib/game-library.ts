@@ -21,6 +21,7 @@ export type LibraryFilters = { search: string; category: GameCategory | 'all'; a
 const taxonomy: Record<string, { category: GameCategory; audiences: GameAudience[] }> = {
   'pocket-paradise': { category: 'board', audiences: ['family', 'groups', 'couples'] },
   'market-day': { category: 'board', audiences: ['family', 'groups', 'couples'] },
+  'eko-circuit': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
   'lagoon-launch': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
   'fortress-feud': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
   'brain-bowl': { category: 'trivia', audiences: ['groups', 'couples', 'family'] },
@@ -66,7 +67,7 @@ export function matchesGame(game: LibraryGame, filters: LibraryFilters, mode: Ex
 }
 
 const coverSlugs = new Set([
-  'postcards-for-two', 'which-of-us', 'brain-bowl', 'code-crackers', 'doctor-dash', 'emoji-movie', 'fortress-feud',
+  'eko-circuit', 'postcards-for-two', 'which-of-us', 'brain-bowl', 'code-crackers', 'doctor-dash', 'emoji-movie', 'fortress-feud',
   'know-your-partner', 'market-day', 'memory-match', 'mental-math-duel',
   'movie-trivia', 'mystery-card', 'never-have-i-ever', 'number-guess',
   'pocket-paradise', 'reverse-definition', 'riddle-rush', 'rule-discoverer',
@@ -75,7 +76,7 @@ const coverSlugs = new Set([
 ]);
 
 export function gameCover(slug: string) {
-  if (slug === 'lagoon-launch') return '/covers/lagoon-launch.svg';
+  if (slug === 'lagoon-launch') return '/covers/lagoon-launch.jpg';
   return coverSlugs.has(slug) ? `/covers/${slug}.webp` : '/brand/game-night.webp';
 }
 

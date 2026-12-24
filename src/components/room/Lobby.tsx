@@ -1,8 +1,8 @@
 'use client';
 import { AFTER_DARK_NOTICE, RETIRED_AFTER_DARK } from '@/lib/game-visibility';
 import Link from 'next/link';
-import Image from 'next/image';
-import { gameCover } from '@/lib/game-library';
+import RoomHeading from './RoomHeading';
+import styles from './RoomWelcome.module.css';
 import { roomLength, roomInstructions } from '@/lib/room-settings';
 import LiveLobbyInfo from '@/components/live/LiveLobbyInfo';
 import { isLiveType, isUntimedPairGame } from '@/lib/live/types';
@@ -12,7 +12,7 @@ import { callRoomApi } from '@/lib/room-api';
 import LeaveButton from './LeaveButton';
 import RoomFriendsInvite from '@/components/social/RoomFriendsInvite';
 import { TRUTH_OR_DARE_VIBES } from '@/lib/truth-or-dare';
-import { chainTurnCount, minimumRoomPlayers, roomCapacity, spotlightEligible } from '@/lib/game-utils';
+import { chainTurnCount, isTurnBased, minimumRoomPlayers, roomCapacity, ruleRoundCount, spotlightEligible } from '@/lib/game-utils';
 import { BATTLE_DIFFICULTY_LABELS } from '@/lib/fortress/rooms';
 
 export default function Lobby(props: RoomBundle & { code: string; inRoom: boolean }) {
@@ -21,6 +21,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
+  const [manualCopy, setManualCopy] = useState('');
   if (game.slug === RETIRED_AFTER_DARK) {
     return (
       <section className="glass mx-auto grid max-w-lg gap-4 p-6">
@@ -38,8 +39,25 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
   const minimum = minimumRoomPlayers(game.type, game.slug);
   const needsPartner = minimum > 1;
   const capacity = roomCapacity(game.type);
+  const canInvite = inRoom && players.length < capacity;
   const canStart = players.length >= minimum && players.length <= capacity;
-  const rounds = game.type === 'chain' ? chainTurnCount(room.total_rounds, players.length) : room.total_rounds;
+  const rounds = game.type === 'chain' ? chainTurnCount(room.total_rounds, players.length)
+    : game.type === 'rule' ? ruleRoundCount(room.total_rounds, players.length) : room.total_rounds;
+  const deckLimited = game.type === 'quiz' || game.type === 'prompt' || game.type === 'predict';
+  const equalTurns = deckLimited && isTurnBased(game.slug, game.type, room.mode);
+  const length = roomLength(game, rounds);
+  const lengthLabel = equalTurns ? `${length} planned` : deckLimited ? `Up to ${length}` : length;
+
+  function playerHint() {
+    if (!inRoom) return players.length >= capacity ? 'All seats are taken. Try a different room.' : 'Join to play when the host starts.';
+    if (isBattle) return room.mode === 'coop' ? 'Exactly two players, side by side against the Machine.' : 'Exactly two players. May the best fortress win.';
+    if (isPredict) return game.config?.freeText ? 'Both players answer privately before comparing memories.' : 'Exactly two players. You’ll take turns answering and predicting.';
+    if (isUntimedPairGame(game.type)) return canStart ? 'Both players are here.' : 'Exactly two players. Invite your partner to join.';
+    if (game.type === 'whot') return 'Two to four players around the table.';
+    if (needsPartner) return 'At least two players are needed to start.';
+    return isHost ? 'Invite your group or start a solo game.' : 'Play together on your own devices.';
+  }
+
   async function act(action: string) {
     if (busy) return;
     setBusy(true);
@@ -55,27 +73,27 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
   }
 
   async function copyCode(link = false) {
+    const value = link ? new URL('/room/' + code, window.location.origin).href : code;
+    setManualCopy('');
     try {
-      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
-      await navigator.clipboard.writeText(link ? new URL('/room/' + code, window.location.origin).href : code);
-      setCopyMessage(link ? 'Invite link copied.' : 'Room code copied. Share it with your people!');
+      await navigator.clipboard.writeText(value);
+      setCopyMessage(link ? 'Invite link copied.' : 'Room code copied.');
     } catch {
-      setCopyMessage('Copy isn’t available here. Select the code above and copy it manually.');
+      setCopyMessage(`Select the ${link ? 'link' : 'code'} below to copy it manually.`);
+      setManualCopy(value);
     }
   }
 
   return (
-    <div className="lobby-layout">
-      <section className="min-w-0" aria-labelledby="lobby-title">
-        <div className="setup-game">
-          <Image src={gameCover(game.slug)} unoptimized alt="" width={476} height={266} />
-          <div>
-            <p className="eyebrow">Room lobby{(!inRoom || players.length >= capacity) && ' · ' + code}</p>
-            <h1 id="lobby-title" className="room-display">{game.name}</h1>
-          </div>
-        </div>
+    <div className={`lobby-layout ${styles.lobby}`} data-joined={inRoom}>
+      <section className={styles.brief} aria-labelledby="lobby-title">
+        <RoomHeading id="lobby-title" game={game} caption={`${room.is_public ? 'Public' : 'Private'} lobby${canInvite ? '' : ' · ' + code}`} />
+        <div className={`lobby-rules ${styles.rules}`} aria-label="Game rules and settings">
         {!live && !isBattle && game.type !== 'market' && <p className="setup-guide">{roomInstructions(game)}</p>}
-        <div className="lobby-rules" aria-label="Game rules and settings">
+        {deckLimited && <p className="mt-2 text-sm text-white/75">
+          {equalTurns ? 'The count adjusts for equal turns and the available cards.' : 'The game may be shorter if the deck runs out.'}
+          {game.type === 'quiz' && ' Repeated and incomplete cards are skipped.'}
+        </p>}
         {game.type === 'market' && <div className="glass-sm mt-4 p-4 text-left">
           <h2 className="font-bold">Your goal: finish with the most prosperity</h2>
           <p className="mt-2 text-sm text-white/70">Buy businesses, build district sets and fulfill shared contracts before your rivals. Trade to complete a set or secure supplies. Everyone gets ten turns; equal final scores share the win.</p>
@@ -84,9 +102,15 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
         {isBattle && <div className="glass-sm mt-4 p-4 text-left">
           <h2 className="font-bold">{room.mode === 'coop' ? 'Team up and topple the Machine' : 'Smash your rival’s keep'}</h2>
           <p className="mt-2 text-sm text-white/70">{room.mode === 'coop' ? 'The first design either teammate locks in becomes your shared fortress. Split the cost and take turns shooting. The Machine fires after each of you.' : 'Each of you builds a fortress from timber, stone and steel in secret, then you take turns launching at each other.'} Drag back to aim, let go to fire, and knock out the enemy King and Knights.</p>
-          <p className="mt-2 text-xs text-white/60">45 seconds a turn and 10 shots each. Gold buys ammo. Elixir builds up for Barrages and Titan Boulders. {room.mode === 'coop' ? 'Leaving ends the battle for both teammates without a result.' : 'Leaving a duel after both sides have fired counts as a loss.'}</p>
+          <p className="mt-2 text-xs text-white/60">45 seconds a turn and 10 shots each. Gold buys ammo. Elixir builds up for Barrages and Titan Boulders. {room.mode === 'coop' ? 'Leaving ends the battle for both teammates without a result.' : 'Leaving a duel after both sides have fired counts as a loss and gives you zero points.'}</p>
           <Link href="/play/fortress-feud" className="mt-3 inline-block text-sm font-bold text-indigo-200">Practice against the Machine first →</Link>
         </div>}
+        {game.type === 'rule' && <p className="mt-2 text-sm text-white/75">
+          {canStart
+            ? `Each player opens ${rounds / players.length} ${rounds === players.length ? 'rule' : 'rules'}.`
+            : 'The count rounds up so everyone goes first equally often.'}
+          {rounds !== room.total_rounds && ` Adjusted from ${room.total_rounds} to ${rounds} rules.`}
+        </p>}
         {game.type === 'chain' && <p className="mt-2 text-sm text-white/75">
           {canStart
             ? `${rounds / players.length} ${rounds === players.length ? 'turn' : 'turns'} each with ${players.length} players.`
@@ -95,7 +119,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
         </p>}
         {live && <LiveLobbyInfo type={live} room={room} />}
         {!live && <div className="mt-4 flex flex-wrap gap-2 text-xs">
-          {isBattle ? <span className="pill">{room.mode === 'coop' ? `🤝 Co-op vs Machine · ${BATTLE_DIFFICULTY_LABELS[room.difficulty].split(' — ')[0]}` : '⚔️ 1v1 Duel'}</span> : <span className="pill">{roomLength(game, rounds)}</span>}
+          {isBattle ? <span className="pill">{room.mode === 'coop' ? `🤝 Co-op vs Machine · ${BATTLE_DIFFICULTY_LABELS[room.difficulty].split(' — ')[0]}` : '⚔️ 1v1 Duel'}</span> : <span className="pill">{lengthLabel}</span>}
           {game.type === 'memory' && <span className="pill">{room.round_state?.theme ?? 'Random theme'}</span>}
           {game.type === 'prompt' && !game.config?.pickTruthOrDare && <span className="pill">{room.difficulty} difficulty</span>}
           {!!game.config?.timerSeconds && <span className="pill">{game.config.timerSeconds}s challenge</span>}
@@ -107,25 +131,31 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
         </div>}
         </div>
       </section>
-      <div className="grid min-w-0 gap-4">
-        {inRoom && players.length < capacity && <section className="invite-ticket" aria-label="Invite players">
-          <h2>Invite with your room code</h2>
-          <div className="invite-actions">
-            <button type="button" className="invite-code" onClick={() => copyCode()} aria-label={`Copy room code ${code}`}>{code}</button>
-            <button type="button" onClick={() => copyCode(true)}>Copy invite link</button>
+      <div className={styles.actions}>
+        {canInvite && <section className={styles.ticket} aria-label="Invite players">
+          <h2>Room code</h2>
+          <div className={styles.copy}>
+            <button type="button" onClick={() => copyCode()} aria-label={`Copy room code ${code}`}>{code}</button>
+            <button type="button" onClick={() => copyCode(true)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M9.5 14.5l5-5M7 10l-2.5 2.5a5 5 0 0 0 7 7L14 17M17 14l2.5-2.5a5 5 0 0 0-7-7L10 7" />
+              </svg>
+              Copy invite link
+            </button>
           </div>
-          <p role="status">{copyMessage || 'Tap the code to copy it, or share a direct link.'}</p>
+          <p role="status">{copyMessage || 'Tap the code to copy it.'}</p>
+          {manualCopy && <input aria-label="Invitation to copy" readOnly value={manualCopy} onFocus={event => event.target.select()} />}
         </section>}
-      <section className="glass p-5 sm:p-6" aria-labelledby="players-title" aria-busy={busy}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="players-title" className="text-lg font-black">Players <span className="text-white/60">{players.length}/{capacity}</span></h2>
-
+      <section className={`glass ${styles.roster}`} aria-labelledby="players-title" aria-busy={busy}>
+        <div className={styles.seats}>
+          <h2 id="players-title" aria-live="polite">Players <span>{players.length}/{capacity}</span></h2>
+          <div aria-hidden="true">
+            {Array.from({ length: capacity }, (_, index) => <span key={index} data-occupied={index < players.length} />)}
+          </div>
         </div>
-        <p className="mt-1 text-sm text-white/65">
-          {isBattle ? (room.mode === 'coop' ? 'Exactly two players, side by side against the Machine.' : 'Exactly two players. May the best fortress win.') : isPredict ? (game.config?.freeText ? 'Both players answer privately before comparing memories.' : 'Exactly two players. You’ll take turns answering and predicting.') : isUntimedPairGame(game.type) ? (canStart ? 'Both players are here.' : 'Exactly two players. Invite your partner to join.') : game.type === 'whot' ? 'Two to four players around the table.' : needsPartner ? 'At least two players are needed to start.' : 'Invite your group or start a solo game.'}
-        </p>
+        <p className="mt-1 text-sm text-white/75">{playerHint()}</p>
         {players.length === 0 && <p role="status" className="mt-4 text-sm text-white/65">No players have joined yet.</p>}
-        <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <ul className={styles.players}>
           {players.map((p) => (
             <li key={p.id} className="lobby-member">
               <span aria-hidden="true">{Array.from(p.display_name)[0]?.toUpperCase()}</span>
@@ -137,7 +167,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
           ))}
         </ul>
         {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
-        <div className="mt-5 flex flex-col gap-3">
+        <div className={styles.start}>
           {!inRoom && (
             <button className="btn" disabled={busy || players.length >= capacity} onClick={() => act('join')}>
               {busy ? 'Joining…' : players.length >= capacity ? 'Room is full' : 'Join this room'}
@@ -153,7 +183,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
           {inRoom && <LeaveButton code={code} status={room.status} isHost={isHost} />}
         </div>
       </section>
-      {inRoom && players.length < capacity && <RoomFriendsInvite code={code} />}
+      {canInvite && <RoomFriendsInvite code={code} />}
       </div>
     </div>
   );

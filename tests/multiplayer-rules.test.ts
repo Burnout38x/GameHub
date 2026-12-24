@@ -54,7 +54,7 @@ test('private snapshots hide quiz answers and other players answers until reveal
   const out = sanitizeSnapshot(source, 'a');
   assert.equal(out.prompt?.content.answer, undefined);
   assert.equal(out.prompt?.content.fact, undefined);
-  assert.deepEqual(out.prompt?.content.options, ['yes', 'no']);
+  assert.deepEqual(out.prompt?.content.options, ['no', 'yes'], 'source answer ordering is removed');
   assert.deepEqual(out.answers[0].answer, { value: 'secret a' });
   assert.deepEqual(out.answers[1].answer, {});
   assert.equal(out.answers[1].is_correct, null);

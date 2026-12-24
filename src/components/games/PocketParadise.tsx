@@ -69,6 +69,21 @@ export default function PocketParadise() {
   const [saveStatus, setSaveStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const map = useRef<HTMLDivElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  function showBuildArea(target: HTMLDivElement | null, block: ScrollLogicalPosition) {
+    if (!target || window.innerWidth > 760) return;
+    requestAnimationFrame(() => {
+      const bounds = target.getBoundingClientRect();
+      const header = document.querySelector('body > header');
+      const top = header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+      if (bounds.top < top || bounds.bottom > window.innerHeight) {
+        target.scrollIntoView({ block, behavior: 'instant' });
+        const covered = top - target.getBoundingClientRect().top;
+        if (covered > 0) window.scrollBy({ top: -covered - 8, behavior: 'instant' });
+      }
+    });
+  }
   const attempted = useRef('');
   const saveAttempt = useRef(0);
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -140,9 +155,20 @@ export default function PocketParadise() {
   const board = preview?.board ?? run?.board ?? DEMO;
   const displayScore = previewScore ?? score ?? scorePocketBoard(DEMO, 'demo', 2);
   const legacy = !!run && version === 1;
+  const nextMedal = score?.medal === 'bronze' ? 'silver' : score?.medal === 'silver' || score?.medal === 'gold' ? 'gold' : 'bronze';
+  const target = POCKET_MEDALS[nextMedal];
+  const guidance = !run || !score || done || legacy ? null
+    : !run.board[POCKET_GATE] ? 'Keep the west gate free for a path.'
+      : run.board[POCKET_GATE] !== 'path' ? 'The gate is blocked. Your town can still grow, but it cannot earn a charter.'
+        : !score.charterComplete ? score.requests.filter(r => !r.complete).map(r => {
+          const remaining = r.target - r.current;
+          return remaining + ' more ' + (r.tile === 'home' ? 'happy home' : 'open stall') + (remaining === 1 ? '' : 's');
+        }).join(' · ')
+          : score.medal === 'gold' ? 'Gold secured. How high can you score?' : (target - score.total) + ' points to ' + nextMedal;
   function confirm() {
     if (!preview || cell === null || !previewScore || !score) return;
     const services = version === 2 ? ` ${previewScore.happyHomes.length - score.happyHomes.length} new happy homes, ${previewScore.openStalls.length - score.openStalls.length} new open stalls.` : '';
+    if (preview.moves.length < 20) showBuildArea(map.current, 'start');
     setRun(preview); setCell(null); setOffer(0); setMessage(`${POCKET_LABELS[preview.board[cell]!]} built. +${previewDelta} points.${services}`);
   }
   function postcard(completed: PocketRun) {
@@ -159,14 +185,14 @@ export default function PocketParadise() {
   }
   const boardScene = <div className={`${styles.scene} ${flat ? styles.flat : ''}`}>
     <div className={styles.landscape}><span>WILLOW MEADOW</span><span>{run ? `${20 - run.moves.length} plots to grow` : 'A town that works together'}</span></div>
-    <div className={styles.map}>
+    <div className={styles.map} ref={map}>
       <div className={styles.board} role="group" aria-label="Neighborhood: four rows and five columns. West gate enters row 2, column 1.">
       {!legacy && <div className={styles.gate} aria-label="West entry gate leads to row 2 column 1"><span>GATE</span><b>→</b></div>}
 
         {board.map((tile, i) => {
           const selected = cell === i;
           const active = displayScore.happyHomes.includes(i) || displayScore.openStalls.includes(i) || displayScore.connected.includes(i);
-          return <button key={i} data-pocket-cell={i} type="button" disabled={!run || !!run.board[i] || done} aria-pressed={selected} aria-label={`Row ${Math.floor(i / 5) + 1}, column ${i % 5 + 1}: ${tile ? `${POCKET_LABELS[tile]}${!legacy ? `, ${tileState(board, i, displayScore)}` : ''}${selected ? ', preview' : ''}` : `empty plot${i === POCKET_GATE && !legacy ? ', gate entrance: build a path here' : ''}`}`} className={`${styles.plot} ${tile ? styles[tile] : ''} ${selected ? styles.selected : ''} ${active && !legacy ? styles.served : ''} ${i === POCKET_GATE && !legacy ? styles.entryPlot : ''}`} onClick={() => setCell(i)}>
+          return <button key={i} data-pocket-cell={i} type="button" disabled={!run || !!run.board[i] || done} aria-pressed={selected} aria-label={`Row ${Math.floor(i / 5) + 1}, column ${i % 5 + 1}: ${tile ? `${POCKET_LABELS[tile]}${!legacy ? `, ${tileState(board, i, displayScore)}` : ''}${selected ? ', preview' : ''}` : `empty plot${i === POCKET_GATE && !legacy ? ', gate entrance: build a path here' : ''}`}`} className={`${styles.plot} ${tile ? styles[tile] : ''} ${selected ? styles.selected : ''} ${active && !legacy ? styles.served : ''} ${i === POCKET_GATE && !legacy ? styles.entryPlot : ''}`} onClick={() => { setCell(i); showBuildArea(actions.current, 'end'); }}>
             {tile ? <>
               {tile === 'path' && !legacy && <span className={styles.roadLines} aria-hidden="true">{pocketNeighbors(i).filter(n => board[n] === 'path').map(n => <i key={n} className={n === i - 5 ? styles.north : n === i + 5 ? styles.south : n === i - 1 ? styles.west : styles.east} />)}{i === POCKET_GATE && <i className={styles.west} />}</span>}
               <span key={selected ? 'preview' : 'built'} className={`${styles.building} ${selected ? styles.ghost : ''}`}>{tile === 'path' && !legacy ? <svg className={styles.miniature} viewBox="0 0 80 80" aria-hidden="true"><rect x="10" y="25" width="60" height="30" rx="5" fill="#e6debc"/><path d="M30 25V55M50 25V55M10 40H70" stroke="#c8b994" strokeWidth="1.5"/></svg> : <PocketTileArt tile={tile} />}</span>
@@ -193,14 +219,14 @@ export default function PocketParadise() {
         <button aria-pressed={flat} onClick={toggleFlat}>{flat ? 'Flat pieces' : 'Miniatures'}</button></div>
       <div className={styles.playLayout}>
         <div className={styles.boardColumn}>
-          {!legacy && <section className={styles.charter} aria-label="Opening-day charter"><div><span className={styles.eyebrow}>OPENING-DAY CHARTER</span><strong>{score!.won ? `${score!.medal} ${done ? 'charter' : 'pace'}` : done ? 'Opening delayed' : 'Earn your first stamp'}</strong></div><div className={styles.progressRow}>{score!.requests.map(r => <div key={r.text}><span>{r.text}</span><b>{r.current}/{r.target} {r.complete ? '✓' : ''}</b><progress aria-label={r.text} value={Math.min(r.current, r.target)} max={r.target} /></div>)}<div><span>36 points</span><b>{score!.total}/36 {score!.total >= 36 ? '✓' : ''}</b><progress aria-label="Points toward bronze" value={Math.min(score!.total, 36)} max={36} /></div></div></section>}
+          {!legacy && <section className={styles.charter} aria-label="Opening-day charter"><div><span className={styles.eyebrow}>OPENING-DAY CHARTER</span><strong>{score!.won ? `${score!.medal} ${done ? 'charter' : 'pace'}` : done ? 'Opening delayed' : 'Build toward bronze'}</strong></div><div className={styles.progressRow}>{score!.requests.map(r => <div key={r.text}><span>{r.text}</span><b>{r.current}/{r.target} {r.complete ? '✓' : ''}</b><progress aria-label={r.text} value={Math.min(r.current, r.target)} max={r.target} /></div>)}<div><span className="capitalize">{nextMedal} points</span><b>{score!.total}/{target} {score!.total >= target ? '✓' : ''}</b><progress aria-label={'Points toward ' + nextMedal} value={Math.min(score!.total, target)} max={target} /></div></div>{guidance && <p className={styles.townHint}>{guidance}</p>}</section>}
           {boardScene}
           {!done && <section className={styles.tray} aria-label="Build a tile">
             <div className={styles.trayHeading}><h2>Choose your next little piece</h2><span>Turn {run.moves.length + 1}/20</span></div>
             <div className={styles.offers}>{offers.map((tile, i) => <button key={tile} aria-pressed={offer === i} className={`${styles.offer} ${offer === i ? styles.activeOffer : ''}`} onClick={() => setOffer(i)}><PocketTileArt tile={tile} /><span>{POCKET_LABELS[tile]}</span></button>)}</div>
             <p className={styles.contextHelp}>{legacy ? 'Homes earn 2 per neighboring park; stalls earn 2 per neighboring path. Park pairs and path pairs earn 1.' : HELP[offers[offer]]}</p>
             <div className={styles.preview} aria-live="polite">{cell !== null ? <><strong>{POCKET_LABELS[offers[offer]]} · row {Math.floor(cell / 5) + 1}, column {cell % 5 + 1} · +{previewDelta} pts</strong>{!legacy && <span>{previewScore!.connected.length - score!.connected.length} new connected paths · {previewScore!.happyHomes.length - score!.happyHomes.length} new happy homes · {previewScore!.openStalls.length - score!.openStalls.length} new open stalls</span>}{!legacy && cell === POCKET_GATE && offers[offer] !== 'path' && <b className={styles.warning}>This blocks the only gate. The charter will become unreachable.</b>}{!legacy && previewScore!.isolated.includes(cell) && <span>Not served yet. Leave space for its missing neighbors.</span>}</> : <span>Tap an empty plot to preview. Your town changes only when you build.</span>}</div>
-            <div className={styles.buildActions}><button className={styles.primary} disabled={cell === null} onClick={confirm}>{cell === null ? 'Choose a plot above' : `Build ${POCKET_LABELS[offers[offer]].toLowerCase()} · +${previewDelta}`}</button>{cell !== null && <button className={styles.secondary} onClick={() => setCell(null)}>Cancel</button>}</div>
+            <div className={styles.buildActions} ref={actions}><button className={styles.primary} disabled={cell === null} onClick={confirm}>{cell === null ? 'Choose a plot above' : `Build ${POCKET_LABELS[offers[offer]].toLowerCase()} · +${previewDelta}`}</button>{cell !== null && <button className={styles.secondary} onClick={() => { setCell(null); showBuildArea(map.current, 'start'); }}>Cancel</button>}</div>
             {run.moves.length < 19 && <p className={styles.forecast}>Next delivery: {pocketOffers(run.seed, run.moves.length + 1, version).map(t => POCKET_LABELS[t]).join(' · ')}</p>}
             <p className={styles.announcement} role="status">{message}</p>
           </section>}

@@ -8,7 +8,7 @@ type Move = { type: 'pick'; choice: Seat; guess: Seat | null } | { type: 'skip' 
 function Choices({ title, names, value, choose }: { title: string; names: string[]; value: Seat | null; choose: (v: Seat) => void }) {
   return <fieldset className={styles.choices}><legend>{title}</legend><div>
     {([0,1] as const).map(i => <label key={i}><input type="radio" name={title} checked={value === i} onChange={() => choose(i)} />
-      <span>{names[i]}</span></label>)}
+      <i aria-hidden="true" className={styles.seal}>{names[0][0]?.toUpperCase() === names[1][0]?.toUpperCase() ? i + 1 : Array.from(names[i])[0]?.toUpperCase()}</i><span>{names[i]}</span></label>)}
   </div></fieldset>;
 }
 
@@ -23,12 +23,24 @@ export function DuetRound({ view, seat, submit, busy, shared = false }: {
   return <section className={styles.paper} aria-label="Which of Us? round">
     <header className={styles.strip}><span>{modeNames[view.mode]}</span><span>Card {view.index+1} / {view.total}</span></header>
     <div className={styles.inner}>
-      <p className={styles.theme}>{view.card.theme}</p><h1>{view.card.question}</h1>
+      <div className={styles.cardLine}>
+        <p className={styles.theme}>{view.card.theme}</p>
+        <div className={styles.progress} aria-hidden="true">
+          {Array.from({ length: view.total }, (_, i) =>
+            <i key={i} data-step={i < view.index ? 'past' : i === view.index ? 'current' : 'future'} />)}
+        </div>
+      </div>
+      <h1>{view.card.question}</h1>
       {view.phase === 'reveal' ? <>
         <h2>{!picks ? 'Card passed' : picks[0].choice === picks[1].choice ? 'You chose the same person' : 'Two different picks'}</h2>
         {picks ? <><ul className={styles.rows}>{picks.map((pick,i) => <li key={i}><strong>{names[i]}</strong>
           <span>Picked {names[pick.choice]}{pick.guess !== null && <> · Guessed {names[pick.guess]}<b>{pick.guess === picks[1-i].choice ? 'Correct prediction · +1' : 'Missed prediction'}</b></>}</span></li>)}</ul>
           <p className={styles.follow}>{view.card.followUp}</p></> : <p>This card is left out of your scores.</p>}
+        <p className={styles.record}>{view.mode === 'predict'
+          ? view.players.map((p, i) => <span key={p.id}>{p.name} <b>{view.summary.hits[i]}</b></span>)
+          : <span>In agreement <b>{view.summary.matched} of {view.summary.answered}</b></span>}
+          {view.summary.skipped > 0 && <span>Passed <b>{view.summary.skipped}</b></span>}
+        </p>
         {view.ready[seat] && !shared ? <p role="status">Waiting for {partner} to continue…</p> :
           <button className={styles.primary} disabled={busy} onClick={() => submit({ type: 'next' })}>{view.index+1 === view.total ? 'See results' : 'Next card'}</button>}
       </> : view.mine ? <p role="status">Your pick is locked. Waiting for {partner}…</p> : <>

@@ -26,3 +26,25 @@
 .review { min-width: 0; overflow-wrap: anywhere; }
 .review > summary { padding: 14px; border: 1px solid rgb(var(--ink-rgb) / .2); border-radius: 12px; cursor: pointer; font-size: .9rem; font-weight: 700; }
 .review[open] > summary { margin-bottom: 1rem; }
+
+.quickNav { display:flex; gap:.4rem; padding:.3rem; background:var(--surface); border-radius:1rem; border:1px solid rgb(var(--ink-rgb)/.2); position:sticky; top:4.7rem; z-index:4; }
+.quickNav button { flex:1; min-height:44px; font-size:.86rem; font-weight:750; border-radius:.75rem; color:var(--ink); }
+.quickNav button:hover,.quickNav button:focus-visible { background:rgb(var(--ink-rgb)/.1); }
+.boardShell,.controls,.contractSection { scroll-margin-top:9rem; }
+@media(max-width:639px),(max-height:500px) {
+  .quickNav { top:.2rem; }
+  .boardShell,.controls,.contractSection { scroll-margin-top:4.25rem; }
+}
+.turnHeading { display:flex; gap:.25rem .6rem; align-items:baseline; flex-wrap:wrap; }
+.turnHeading strong { font:700 1.35rem Georgia,serif; }
+.turnHeading span { font-size:.88rem; margin-left:auto; font-weight:650; }
+.turnHeading p { flex-basis:100%; font-size:.92rem; }
+@media(max-width:639px) {
+  .game { gap:.65rem; }
+  .game .goal { gap:.18rem; padding:.45rem .66rem; font-size:.78rem; }
+  .quickNav { padding:.12rem; }
+}
+.routes summary { cursor:pointer; font-weight:700; font-size:.92rem; min-height:44px; padding:.7rem; color:var(--accent-cool); }
+.routes button { display:flex; width:100%; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.3rem; margin:.4rem 0; padding:.7rem; background:var(--surface); border:1px solid rgb(var(--ink-rgb)/.2); border-radius:.85rem; font-weight:650; }
+.routes button:hover { border-color:var(--accent-cool); }
+.routes button small { font-size:.85rem; color:var(--accent-cool); }

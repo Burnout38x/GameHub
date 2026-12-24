@@ -40,7 +40,10 @@ async function create(game,count=2,rounds=1){
 for(const game of games){
  if(['quiz','prompt','predict'].includes(game.type)){
   const content=game.type==='quiz'?{question:`Audit ${game.slug}`,options:['Correct','Wrong'],answer:'Correct'}:game.type==='predict'?{question:'Audit memory?',options:['Tea','Coffee']}:{text:'Audit reaction',choices:['Tea','Coffee']};
-  const {error}=await admin.from('prompts').insert([1,2,3,4].map(()=>({game_id:game.id,difficulty:'easy',content})));if(error)throw error;
+  const {error}=await admin.from('prompts').insert([1,2,3,4].map(index=>({
+    game_id:game.id,difficulty:'easy',
+    content:content.question ? {...content,question:content.question+' '+index} : {...content,text:content.text+' '+index},
+  })));if(error)throw error;
  }
  const code=await create(game,game.type==='chain'?3:2);
  await act(host,code,'start');
@@ -66,13 +69,23 @@ for(const game of games){
       await act(current(b),code,'pick',{kind:'truth',fromRound:round});
       b=await snap(host,code);
     }
-    if(game.config.timerSeconds){
+    if(game.slug==='two-minute-challenge'){
+     const actorId=b.room.turn_player_id,judge=people.find(p=>p.id!==actorId);
+     const decide=(p,answer)=>request(p,`/api/rooms/${code}/answer`,{answer,actorId,fromRound:round});
+     assert.equal((await decide(judge,'Approve')).status,409);
      await act(current(b),code,'timer',{action:'start',fromRound:round});
      assert.equal(typeof (await snap(partner,code)).room.round_state.challengeDeadline,'string');
-     const denied=await request(people.find(p=>p.id!==b.room.turn_player_id),`/api/rooms/${code}/timer`,{action:'reset',fromRound:round});assert.equal(denied.status,403);
+     for(const answer of ['Approve','Deny','Completed','Failed']) assert.equal((await decide(current(b),answer)).status,403);
+     assert.equal((await decide(current(b),'Skip')).status,409);
+     assert.equal((await request(judge,`/api/rooms/${code}/timer`,{action:'reset',fromRound:round})).status,403);
+     assert.equal((await request(current(b),`/api/rooms/${code}/timer`,{action:'reset',fromRound:round})).status,409);
+     for(const extra of [{},{revealOnly:true},{retryReveal:true}])
+      assert.equal((await request(current(b),`/api/rooms/${code}/advance`,{fromRound:round,...extra})).status,409);
+     assert.equal((await decide(judge,'Approve')).status,200);
+    }else{
+     const choice=game.config.optionsFromContent?b.prompt.content.choices[0]:game.config.choices[0];
+     await Promise.all((turnBased?[current(b)]:[host,partner]).map(p=>act(p,code,'answer',{answer:choice})));
     }
-    const choice=game.config.optionsFromContent?b.prompt.content.choices[0]:game.config.choices[0];
-    await Promise.all((turnBased?[current(b)]:[host,partner]).map(p=>act(p,code,'answer',{answer:choice})));
    }else if(game.config.freeText){
     await act(host,code,'predict',{answer:'Tea'});
     const hidden=await snap(partner,code);assert.deepEqual(hidden.answers.find(a=>a.profile_id===host.id).answer,{});
@@ -91,7 +104,22 @@ for(const game of games){
   for(const pair of pairs.values()){b=await snap(host,code);const p=current(b);await act(p,code,'memory',{index:pair[0]});await act(p,code,'memory',{index:pair[1]});}
  }else if(game.type==='guess') await act(current(b),code,'guess',{value:(await secret(code)).value});
  else if(game.type==='code') await act(current(b),code,'crack',{guess:(await secret(code)).code.join('')});
- else if(game.type==='rule'){assert.equal(b.room.round_state.usedRuleIds,undefined);await act(current(b),code,'rule',{guessId:(await secret(code)).ruleId});}
+ else if(game.type==='rule'){
+  assert.equal(b.room.total_rounds,2);
+  const opener=current(b);
+  const duplicate=b.room.round_state.evidence[0].value;
+  const repeated=await request(opener,`/api/rooms/${code}/rule`,{test:' '+duplicate.toUpperCase()+' ',fromRound:0});
+  assert.equal(repeated.status,409);
+  const unchanged=await snap(host,code);
+  assert.equal(current(unchanged).id,opener.id);
+  assert.deepEqual(unchanged.room.round_state.evidence,b.room.round_state.evidence);
+  for(let round=0;round<2;round++){
+   assert.equal(b.room.round_state.usedRuleIds,undefined);
+   if(round)assert.notEqual(current(b).id,opener.id);
+   await act(current(b),code,'rule',{guessId:(await secret(code)).ruleId});
+   b=await snap(host,code);
+  }
+ }
  else if(game.type==='chain'){
   const invalid=await request(current(b),`/api/rooms/${code}/chain`,{word:'123',fromRound:b.room.current_round});assert.equal(invalid.status,400);
   assert.equal(b.room.total_rounds,3);
@@ -103,11 +131,32 @@ for(const game of games){
  const end=await snap(host,code);assert.equal(end.room.status,'finished',game.slug);
  if (['would-you-rather','who-remembers'].includes(game.slug)) assert.deepEqual(end.room.winner_ids,[]);
  else assert.ok(end.room.winner_ids.length>0);
- const expected = (game.config.pickTruthOrDare || game.slug==='two-minute-challenge') ? Array(2).fill(end.room.total_rounds/2) : game.type==='quiz' || ['never-have-i-ever','would-you-rather'].includes(game.slug) ? [1,1] : game.type==='predict' ? (game.config.freeText ? [2,2] : [1,1]) : game.type==='memory' ? [0,end.room.total_rounds] : game.type==='guess'||game.type==='code' ? [0,10] : game.type==='rule' ? [0,5] : game.type==='chain' ? [1,1,1] : [0,1];
+ const expected = (game.config.pickTruthOrDare || game.slug==='two-minute-challenge') ? Array(2).fill(end.room.total_rounds/2) : game.type==='quiz' || ['never-have-i-ever','would-you-rather'].includes(game.slug) ? [1,1] : game.type==='predict' ? (game.config.freeText ? [2,2] : [1,1]) : game.type==='memory' ? [0,end.room.total_rounds] : game.type==='guess'||game.type==='code' ? [0,10] : game.type==='rule' ? [5,5] : game.type==='chain' ? [1,1,1] : [0,1];
  assert.deepEqual(end.players.map(p=>p.score).sort((a,b)=>a-b),expected,`${game.slug} scores`);
  const {count}=await admin.from('match_history').select('id',{head:true,count:'exact'}).eq('room_id',end.room.id);assert.equal(count,end.players.length);
  console.log(`PASS ${game.slug}: create/join/start/play/score/finish/history`);
 }
+// Independent decisions for larger groups, including an early majority and a tied vote.
+const timedGame=games.find(g=>g.slug==='two-minute-challenge');
+for (const count of [3,4]) {
+ const code=await create(timedGame,count);
+ await act(host,code,'start');
+ const {room}=await snap(host,code);
+ await act(host,code,'timer',{action:'start',fromRound:0});
+ const ballot={actorId:room.turn_player_id,answer:'Approve'};
+ await act(partner,code,'answer',ballot);
+ const waiting=await snap(host,code);
+ assert.equal(waiting.room.round_phase,'answering');
+ assert.deepEqual(waiting.answers[0].answer,{});
+ assert.equal((await request(partner,`/api/rooms/${code}/answer`,{...ballot,answer:'Deny',fromRound:0})).status,409);
+ await act(third,code,'answer',{...ballot,answer:count===3?'Deny':'Approve'});
+ const verdict=await snap(host,code);
+ assert.equal(verdict.room.round_state.challengeVerdict.result,count===3?'Tie':'Approved');
+ assert.equal(verdict.players.find(p=>p.profile_id===host.id).score,count===3?0:1);
+ assert.ok(verdict.answers.every(a=>!a.answer.value));
+ for(const player of people.slice(1,count))await act(player,code,'leave');
+}
+console.log('PASS challenge group votes, privacy, majority, duplicate rejection and ties');
 // Concurrency: simultaneous partners compete for the one remaining two-player seat.
 const predict=games.find(g=>g.slug==='know-your-partner');
 const twoCode=await create(predict,1);

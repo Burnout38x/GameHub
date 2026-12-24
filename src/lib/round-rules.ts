@@ -15,3 +15,18 @@ export function guessRange(state: {
 
 export const numberPoints = (attempt: number) => Math.max(1, 11 - attempt);
 export const codePoints = (attempt: number) => Math.max(1, 10 - Math.floor((attempt - 1) / 2));
+
+/** If nobody cracks the code, every seat should have had the same number of guesses. */
+export function codeTurnLimit(configured: unknown, players: number) {
+  const turns = typeof configured === 'number' && Number.isSafeInteger(configured) && configured > 0 ? configured : 18;
+  return Math.ceil(turns / players) * players;
+}
+
+/** A new test must add evidence, even if a player changes case or writes a leading zero. */
+export function priorRuleExample<T extends { value: string }>(kind: string, evidence: readonly T[], input: string): T | undefined {
+  const value = input.trim();
+  if (!value) return undefined;
+  return evidence.find(item => kind === 'number'
+    ? Number(item.value) === Number(value)
+    : item.value.trim().toLowerCase() === value.toLowerCase());
+}

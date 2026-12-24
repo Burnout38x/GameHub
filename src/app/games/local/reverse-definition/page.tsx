@@ -179,7 +179,7 @@ export default function ReverseDefinitionPage() {
           {players.map((p, i) => (
             <button
               key={p}
-              className="option-btn text-center disabled:opacity-30"
+              className="option-btn text-center disabled:opacity-60 last:odd:col-span-2"
               disabled={locked.includes(i)}
               onClick={() => buzz(i)}
             >

@@ -23,7 +23,7 @@ export default function BattlePlay(props: RoomBundle) {
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const quit = useCallback(async () => {
-    const warning = !siege ? 'Leave this battle and return to the games list?' : siege.mode === 'coop' ? 'Leave and end this co-op battle for both of you? No result will be recorded.' : 'Leave now? Walking out of a duel counts as a loss once both sides have fired.';
+    const warning = !siege ? 'Leave this battle and return to the games list?' : siege.mode === 'coop' ? 'Leave and end this co-op battle for both of you? No result will be recorded.' : 'Leave now? After both sides have fired, leaving gives your opponent the win and you receive zero points.';
     if (leaving || !window.confirm(warning)) return;
     setLeaving(true);
     setLeaveError(null);
@@ -37,7 +37,7 @@ export default function BattlePlay(props: RoomBundle) {
   }, [siege, leaving, code, router]);
 
   const leaveButton = <div>
-    <button className="btn-danger !w-auto !px-4 !py-2 !text-sm" type="button" disabled={leaving} onClick={quit}>
+    <button className="nav-link !text-sm underline underline-offset-4" type="button" disabled={leaving} onClick={quit}>
       {leaving ? 'Leaving…' : 'Leave battle'}
     </button>
     {leaveError && <p role="alert" className="mt-2 text-sm text-red-200">{leaveError}</p>}
@@ -105,14 +105,14 @@ function OnlineSiegeView({ exit, initial, ...props }: RoomBundle & { initial: Pu
         coopSeat={coop ? (seat === 1 ? 1 : 0) : undefined}
         initial={DEFAULT_DESIGN}
         buildControls={<div className="flex flex-wrap items-center justify-between gap-2">
-          <strong role="timer" className="text-sm tabular-nums">⏱ {secondsLeft}s left to build</strong>
+          <strong role="timer" className="text-sm tabular-nums">Build · {secondsLeft}s</strong>
           {leaveButton}
         </div>}
         confirmLabel={coop ? '🔒 Lock in our fortress' : '🔒 Lock in my fortress'}
         busy={driver.busy || leaving || secondsLeft === 0}
         onConfirm={design => { if (designCost(design) <= START_GOLD) driver.submitDesign(design); }}
         note={<>
-          <p className="glass-sm p-3 text-sm text-white/75">If time runs out, you get the standard keep. {coop ? `You and ${nameOf(seat === 0 ? 1 : 0)} share one fortress: whoever locks in first builds it, and you split the cost.` : 'Your opponent can’t see your design until the battle starts.'}</p>
+          <p className="text-xs leading-relaxed text-white/80">{coop ? 'First lock sets your shared fort. Split the cost.' : 'Your design stays private until battle.'} Timeout uses the standard keep.</p>
           {driver.error && <p role="alert" className="text-sm text-red-200">{driver.error}</p>}
         </>}
       />

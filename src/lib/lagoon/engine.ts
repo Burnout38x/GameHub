@@ -7,6 +7,7 @@ export type Ball = 'stone' | 'iron' | 'bomb';
 export type Throw = { angle: number; power: number; ammo: Ball };
 export interface LagoonMatch {
   course: Course;
+  breeze: boolean;
   worlds: [WorldState, WorldState];
   scores: [number, number];
   used: [Ball[], Ball[]];
@@ -17,8 +18,20 @@ export interface LagoonMatch {
   winner: 0 | 1 | null;
 }
 
+// Horizontal acceleration in m/s². The two seats share each forecast, including
+// when a clear rebuilds just one player's pier. Keep v2 forecasts stable for links.
+const forecasts: Record<Course, readonly number[]> = {
+  jetty: [0.6, -1.2, 0.9],
+  arches: [-0.8, 1.3, -1.0],
+  spire: [1.0, -1.5, 1.2],
+};
+
+export function lagoonWind(match: Pick<LagoonMatch, 'course' | 'turn' | 'breeze'>): number {
+  return match.breeze ? forecasts[match.course][Math.floor(match.turn / 2)] ?? 0 : 0;
+}
+
 const POWER_SCALE = 0.55;
-export const BEACON_BONUS = 100;
+export const PIG_BONUS = 100;
 export function isCourse(value: unknown): value is Course {
   return value === 'jetty' || value === 'arches' || value === 'spire';
 }
@@ -38,7 +51,7 @@ export function lagoonVelocity(input: Throw) {
 type Material = 'wood' | 'stone' | 'glass';
 const strength = { wood: 18, stone: 32, glass: 8 };
 const RADIUS = 1.05;
-const BEACON_HP = 8;
+const PIG_HP = 8;
 // Planck keeps a small skin around polygon fixtures at rest.
 const GAP = 0.015;
 
@@ -65,11 +78,11 @@ function buildCourse(course: Course): WorldState {
     return deck(x, bottom + height + GAP, width);
   }
 
-  // The shared physics engine treats a beacon as a fixed-rotation round target.
-  function beacon(x: number, bottom: number) {
+  // The shared physics engine treats a pig as a fixed-rotation round target.
+  function pig(x: number, bottom: number) {
     world.bodies.push({
       id: world.nextId++, side: 1, kind: 'royal', role: 'knight', r: RADIUS,
-      x, y: bottom + RADIUS, a: 0, hp: BEACON_HP, maxHp: BEACON_HP,
+      x, y: bottom + RADIUS, a: 0, hp: PIG_HP, maxHp: PIG_HP,
     });
   }
 
@@ -80,39 +93,40 @@ function buildCourse(course: Course): WorldState {
       let y = pier(x, floor, 4.6, 3.4, i === 0 ? 'wood' : 'stone');
       if (i >= 1) y = pier(x, y, 4.2, 2.8, i === 1 ? 'glass' : 'wood');
       if (i === 2) y = pier(x, y, 3.8, 2.8, 'wood');
-      beacon(x, y);
+      pig(x, y);
     }
   } else if (course === 'arches') {
     // A continuous bridge. Losing a shared support can tip several decks.
     for (const x of [68.5, 73.5, 78.5, 83.5]) block('column', 'stone', x, floor, 1.1, 3.5);
     for (const x of [71, 76, 81]) {
       const y = deck(x, floor + 3.5 + GAP, 4.94);
-      beacon(x, x === 76 ? y : pier(x, y, 4.35, 3.2, 'glass'));
+      pig(x, x === 76 ? y : pier(x, y, 4.35, 3.2, 'glass'));
     }
   } else {
     // Low landing stages flank a tapering three-storey signal tower.
-    for (const x of [71, 81]) beacon(x, pier(x, floor, 4.1, 3.2, 'glass'));
+    for (const x of [71, 81]) pig(x, pier(x, floor, 4.1, 3.2, 'glass'));
     const base = pier(76, floor, 5.5, 3.6, 'stone');
     const middle = pier(76, base, 4.5, 3.3, 'wood');
-    beacon(76, pier(76, middle, 3.5, 3, 'glass'));
+    pig(76, pier(76, middle, 3.5, 3, 'glass'));
   }
   return world;
 }
 
-export function createLagoon(course: Course): LagoonMatch {
+export function createLagoon(course: Course, breeze = false): LagoonMatch {
   if (!isCourse(course)) throw new Error('Choose a lagoon course.');
+  if (typeof breeze !== 'boolean') throw new Error('Choose a valid breeze setting.');
   const world = buildCourse(course);
-  return { course, worlds: [world, structuredClone(world)], scores: [0, 0], used: [[], []], turn: 0, seat: 0, ended: false, winner: null };
+  return { course, breeze, worlds: [world, structuredClone(world)], scores: [0, 0], used: [[], []], turn: 0, seat: 0, ended: false, winner: null };
 }
 
 export function throwBall(match: LagoonMatch, input: Throw): { match: LagoonMatch; replay: Replay; points: number } {
   if (match.ended) throw new Error('This match is over.');
-  if (!isThrow(input)) throw new Error('Choose a valid ball, angle and power.');
+  if (!isThrow(input)) throw new Error('Choose a valid bird, angle and power.');
   const seat = match.seat;
-  if (match.used[seat].includes(input.ammo)) throw new Error('You already used that ball.');
-  const shot = simulateShot(match.worlds[seat], { side: 0, angle: input.angle, power: POWER_SCALE * input.power, ammo: input.ammo }, 0);
+  if (match.used[seat].includes(input.ammo)) throw new Error('You already used that bird.');
+  const shot = simulateShot(match.worlds[seat], { side: 0, angle: input.angle, power: POWER_SCALE * input.power, ammo: input.ammo }, lagoonWind(match));
   const replay = shot.replay!;
-  // A beacon that slides into the water or out of the lane is out, even
+  // A pig that slides into the water or out of the lane is out, even
   // if it survived the impact. Record that ruling in the last replay frame.
   let knockouts = shot.knockouts.length;
   shot.world.bodies = shot.world.bodies.filter(body => {
@@ -122,7 +136,7 @@ export function throwBall(match: LagoonMatch, input: Throw): { match: LagoonMatc
     knockouts++;
     return false;
   });
-  const points = shot.damage[1] + BEACON_BONUS * knockouts;
+  const points = shot.damage[1] + PIG_BONUS * knockouts;
   const next: LagoonMatch = {
     ...match, turn: match.turn + 1, seat: seat === 0 ? 1 : 0,
     worlds: [...match.worlds], scores: [...match.scores], used: [...match.used],

@@ -202,7 +202,7 @@ export default function MentalMathDuelPage() {
         {[0, 1].map((pi) => (
           <div
             key={pi}
-            className={`glass-sm flex flex-col gap-2 p-2 sm:p-4 ${locked[pi] && !done ? 'opacity-50' : ''}`}
+            className={`glass-sm flex flex-col gap-2 p-2 sm:p-4 ${locked[pi] && !done ? 'border-amber-300/65' : ''}`}
           >
             <div id={`player-${pi}`} className="text-center font-black">{players[pi]} <span className="block text-xl text-[var(--accent-cool)]">{scores[pi]}</span></div>
             <div className="grid grid-cols-2 gap-2">

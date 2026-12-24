@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { launchVelocity, simulateShot } from '../src/lib/fortress/physics';
-import { BEACON_BONUS, createLagoon, isCourse, isThrow, lagoonVelocity, throwBall, type Throw } from '../src/lib/lagoon/engine';
+import { PIG_BONUS, createLagoon, isCourse, isThrow, lagoonVelocity, throwBall, type Throw } from '../src/lib/lagoon/engine';
 
 const courses = ['jetty', 'arches', 'spire'] as const;
 const balls = ['stone', 'iron', 'bomb'] as const;
@@ -25,7 +25,7 @@ test('Lagoon accepts only known courses and playable angles, power and ammunitio
   }
 });
 
-test('Each Lagoon course has three stable beacons and identical independent player worlds', () => {
+test('Each Lagoon course has three stable pigs and identical independent player worlds', () => {
   const layouts = new Set<string>();
   for (const course of courses) {
     const { worlds: [world, other] } = createLagoon(course);
@@ -49,7 +49,7 @@ test('Each Lagoon course has three stable beacons and identical independent play
   assert.equal(layouts.size, courses.length);
 });
 
-test('Lagoon guidance and replay use the same launch velocity, damage and beacon bonus', () => {
+test('Lagoon guidance and replay use the same launch velocity, damage and pig bonus', () => {
   for (const ammo of balls) {
     const input = { ...aim, ammo };
     assert.deepEqual(lagoonVelocity(input), launchVelocity(0, aim.angle, aim.power * 0.55));
@@ -62,12 +62,12 @@ test('Lagoon guidance and replay use the same launch velocity, damage and beacon
       assert.ok(replay.frames.length > 1);
       assert.deepEqual(replay.events[0], { f: 0, t: 'launch', x: 36, y: 9.8 });
       const kos = replay.events.filter(event => event.t === 'ko');
-      assert.ok(kos.length >= 1, 'default aim hits a beacon');
+      assert.ok(kos.length >= 1, 'default aim hits a pig');
       assert.equal(kos.length, 3 - match.worlds[0].bodies.filter(b => b.kind === 'royal').length);
       assert.equal(new Set(kos.map(e => e.id)).size, kos.length);
       assert.ok(kos.every(e => e.f < replay.frames.length));
       const physical = simulateShot(start.worlds[0], { ...input, power: input.power * 0.55, side: 0 }, 0, { record: false });
-      assert.equal(points, physical.damage[1] + BEACON_BONUS * kos.length);
+      assert.equal(points, physical.damage[1] + PIG_BONUS * kos.length);
       assert.deepEqual(match.scores, [points, 0]);
     }
   }

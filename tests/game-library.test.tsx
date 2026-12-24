@@ -61,7 +61,7 @@ test('library filters show accurate per-mode counts, preserve launch links, and 
   assert.ok(view.getByRole('heading', { name: 'No games found' }));
   fireEvent.click(view.getByRole('button', { name: 'Show all games' }));
   assert.equal((view.getByLabelText('Find a game') as HTMLInputElement).value, '');
-  assert.equal(view.getByRole('button', { name: 'All ways to play 13' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(view.getByRole('button', { name: 'All ways to play 14' }).getAttribute('aria-pressed'), 'true');
   assert.equal(view.getByRole('link', { name: 'Create Mental Math room' }).getAttribute('href'), '/rooms/new?game=mental-math-duel');
 });
 
@@ -118,17 +118,18 @@ test('new strategy games retain distinct solo and online launch flows', () => {
   cleanup();
 });
 
-test('a catalog outage preserves all three solo routes without offering offline rooms', async t => {
+test('a catalog outage preserves all four solo routes without offering offline rooms', async t => {
   const { SOLO_FALLBACK } = await import('../src/lib/game-library');
   const view = render(<GameLibrary online={SOLO_FALLBACK} local={LOCAL_GAMES} />);
   t.after(cleanup);
   assert.equal(view.queryByRole('link', { name: /Create .* room/ }), null);
-  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 3' }));
+  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 4' }));
   assert.equal(window.location.hash, '#solo');
+  assert.equal(view.getByRole('link', { name: 'Race five rivals in Eko Circuit' }).getAttribute('href'), '/games/local/eko-circuit');
   for (const { slug } of SOLO_FALLBACK) assert.ok(view.container.querySelector(`a[href="/play/${slug}"]`));
   fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
   assert.equal(window.location.hash, '');
-  assert.ok(view.getByRole('button', { name: 'All ways to play 15' }));
+  assert.ok(view.getByRole('button', { name: 'All ways to play 16' }));
 });
 
 test('the feature leaves space for a mode, search or category selection', t => {
@@ -157,12 +158,12 @@ test('a small solo selection shares one grid with per-game categories and no emp
   const { SOLO_FALLBACK } = await import('../src/lib/game-library');
   const view = render(<GameLibrary online={SOLO_FALLBACK} local={LOCAL_GAMES} />);
   t.after(cleanup);
-  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 3' }));
+  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 4' }));
   const shelf = view.getByRole('region', { name: 'Solo adventures' });
   assert.equal(shelf.querySelectorAll('.library-grid').length, 1);
-  assert.equal(shelf.querySelectorAll('article').length, 3);
+  assert.equal(shelf.querySelectorAll('article').length, 4);
   const labels = [...shelf.querySelectorAll('.library-category')].map(label => label.textContent);
-  assert.deepEqual(labels.sort(), ['Action & strategy', 'Board games', 'Card games']);
+  assert.deepEqual(labels.sort(), ['Action & strategy', 'Action & strategy', 'Board games', 'Card games']);
   fireEvent.click(view.getByText('Categories · All games'));
   const categoryChoices = view.getByRole('group', { name: 'Game categories' });
   assert.equal(categoryChoices.querySelectorAll('button').length, 4);

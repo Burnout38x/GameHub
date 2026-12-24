@@ -46,7 +46,8 @@ main { overflow-wrap: anywhere; }
 .pill { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 /* A wrapping phone navigation must scroll away rather than cover the game. */
 @media (max-width: 639px), (max-height: 500px) {
-  body > header { position: static; }
+  /* Keep z-40 effective above isolated covers even when the bar scrolls away. */
+  body > header { position: relative; }
   #invitations { scroll-margin-top: 1rem; }
 }
 
@@ -127,7 +128,7 @@ input, textarea { caret-color: var(--accent-cool); }
 a { text-underline-offset: .2em; }
 .btn, .btn-secondary, .btn-danger, .option-btn { transition: transform 140ms var(--ease-play), background-color 160ms ease-out, border-color 160ms ease-out; }
 .btn-secondary:active:not(:disabled), .btn-danger:active:not(:disabled), .option-btn:active:not(:disabled) { transform: scale(.985); }
-.page-enter { animation: page-arrive 240ms var(--ease-play) both; }
+.page-enter { animation: page-arrive 240ms var(--ease-play) backwards; }
 .suggestion-enter { animation: deal-reveal 260ms var(--ease-play) both; }
 .score-change { animation: score-reward 240ms var(--ease-play); }
 .result-enter { animation: result-arrive 280ms var(--ease-play) both; }
@@ -406,11 +407,29 @@ body { background: var(--canvas); }
 .room-context span:first-child { font-weight: 650; }
 .room-context strong { margin-left: auto; color: var(--accent-cool); }
 
-.site-menu { position: relative; }
-.site-menu summary { cursor: pointer; list-style: none; }
+.site-menu { position: relative; margin-left: auto; }
+.site-menu summary { cursor: pointer; list-style: none; gap: .45rem; }
 .site-menu summary::-webkit-details-marker { display: none; }
-.site-menu summary::after { content: '⌄'; padding-inline-start: .35em; }
-.menu-panel { position: absolute; right: 0; top: calc(100% + .5rem); z-index: 50; display: grid; width: min(15rem, 90vw); padding: .5rem; background: var(--surface); border: 1px solid rgb(var(--ink-rgb)/.16); border-radius: 12px; box-shadow: 0 10px 30px #0003; }
+.site-menu summary::after { content: ''; width: .47rem; height: .47rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-.12rem) rotate(45deg); }
+.site-menu[open] summary { background: var(--accent-cool); color: var(--canvas); }
+.site-menu[open] summary::after { transform: translateY(.12rem) rotate(225deg); }
+.menu-panel {
+  position: absolute; right: 0; top: calc(100% + .5rem); z-index: 50;
+  display: grid; width: min(16rem, 100vw - 2rem);
+  max-height: calc(100vh - 5rem);
+  max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto; overscroll-behavior: contain; padding: .55rem;
+  background: var(--surface); border: 1px solid rgb(var(--ink-rgb)/.2);
+  border-radius: 1.1rem; box-shadow: 0 1.1rem 2.8rem -.6rem #060d1e70;
+  overflow-wrap: anywhere;
+}
+.site-menu .menu-panel .nav-link { min-height: 44px; padding: .6rem .85rem; gap: .8rem; color: var(--ink); }
+.menu-panel .nav-link svg { flex-shrink: 0; color: var(--accent-cool); }
+.menu-panel .nav-link:focus-visible { outline-offset: -3px; }
+.menu-panel > div:last-child { margin-top: .35rem; padding: .4rem 0 0; }
+.menu-panel > div:last-child:empty { display: none; }
+.menu-panel > div:last-child > div { width: 100%; }
+.menu-panel button { min-height: 44px; width: 100%; }
 @media(max-width: 420px) { header .nav-link { padding-inline: .55rem; } }
 
 @media(max-width: 375px) { header nav { column-gap: .25rem; } header nav img { width: 1.7rem; height: 1.7rem; } header .nav-link { padding-inline: .4rem; } }
@@ -693,3 +712,13 @@ main:has(.game-night), body:has(.game-night) > header nav { max-width: 78rem; }
   .night-duel > span { padding: 0 1.25rem; }
   .night-duel b { margin-inline: 1.25rem; text-align: center; }
 }
+
+@media (max-height: 500px) and (min-width: 480px) {
+  .menu-panel { width: min(28rem, 100vw - 3rem); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu-panel > div:last-child { padding: 0; margin: 0; border: 0; }
+}
+
+.night-circuit { background:#292342; }
+.night-circuit b { background:#96f5e1; color:#221e38; }
+.night-circuit small { color:#96f5e1; }
+.night-circuit strong { font-style:italic; }

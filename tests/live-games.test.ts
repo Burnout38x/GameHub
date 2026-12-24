@@ -324,11 +324,13 @@ test('online Whot: only your own cards are visible, slow players go to market, b
   assert.equal(view.seats[0].cards?.length, 5);
   assert.equal(view.seats[1].cards, null, 'opponent hand hidden');
   assert.equal(view.seats[1].count, 5);
-  assert.ok('error' in whotEngine.act(state, 'bayo', { type: 'draw', step: 0 }, T0), 'not your turn');
-  assert.ok('error' in whotEngine.act(state, 'ada', { type: 'draw', step: 9 }, T0), 'stale step');
+  const opener = state.deal.turn;
+  const other = 1 - opener;
+  assert.ok('error' in whotEngine.act(state, P[other].id, { type: 'draw', step: 0 }, T0), 'not your turn');
+  assert.ok('error' in whotEngine.act(state, P[opener].id, { type: 'draw', step: 9 }, T0), 'stale step');
   state = ok(whotEngine.advance(state, state.deadline + 1));
-  assert.equal(state.deal.seats[0].hand.length, 6, 'timed out: picked from market');
-  assert.equal(state.deal.turn, 1);
+  assert.equal(state.deal.seats[opener].hand.length, 6, 'timed out: picked from market');
+  assert.equal(state.deal.turn, other);
   // Play the hands out with bots until the match is decided.
   const random = seeded(4);
   for (let guard = 0; !state.ended && guard < 2000; guard++) {
@@ -346,11 +348,13 @@ test('leaving Whot returns the cards to the market and passes the turn on', () =
   const players = P.concat({ id: 'dee', name: 'Dee' });
   let state = whotEngine.create({ players, setup: {}, difficulty: 'mixed', mode: 'classic', rounds: 1, seconds: 30, seed: 2, now: T0 }) as WhotState;
   const market = state.deal.market.length;
-  state = ok(whotEngine.remove(state, 'ada', T0));
+  const opener = state.deal.turn;
+  const next = players[(opener + 1) % players.length];
+  state = ok(whotEngine.remove(state, players[opener].id, T0));
   assert.equal(state.deal.seats.length, 3);
   assert.equal(state.deal.market.length, market + 5);
-  assert.equal(state.deal.seats[state.deal.turn].id, 'bayo');
-  state = ok(whotEngine.remove(ok(whotEngine.remove(state, 'bayo', T0)), 'chi', T0));
+  assert.equal(state.deal.seats[state.deal.turn].id, next.id);
+  for (const player of state.players.slice(0, 2)) state = ok(whotEngine.remove(state, player.id, T0));
   assert.ok(state.ended, 'one player left ends the match');
 });
 
@@ -384,7 +388,7 @@ test('Hot Seat keeps the same seat when someone else leaves mid-round', () => {
 test('a Whot leaver between hands keeps the result pointing at the right seats', () => {
   const players = P.concat({ id: 'dee', name: 'Dee' });
   let state = whotEngine.create({ players, setup: {}, difficulty: 'mixed', mode: 'classic', rounds: 3, seconds: 30, seed: 8, now: T0 }) as WhotState;
-  state = { ...state, phase: 'between', deal: { ...state.deal, winners: [2], tender: [10, 20, 5, 30] } };
+  state = { ...state, first: 0, phase: 'between', deal: { ...state.deal, winners: [2], tender: [10, 20, 5, 30] } };
   state = ok(whotEngine.remove(state, 'ada', T0));
   assert.deepEqual(state.deal.winners, [1]);
   assert.equal(state.deal.seats[1].id, 'chi');

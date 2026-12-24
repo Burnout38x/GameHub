@@ -184,7 +184,15 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
   const lastPlay = [...table.events].reverse().find((event): event is Extract<WhotEvent, { t: 'play' }> => event.t === 'play');
   const others = table.seats.map((seat, index) => ({ seat, index })).filter(entry => entry.index !== table.me);
   const isPlayable = (id: number) => myTurn && canPlay(cardById(id), top, table.called);
-  const anyPlayable = mine.some(isPlayable);
+  const legal = mine.filter(isPlayable);
+  const anyPlayable = legal.length > 0;
+  function findMatch() {
+    const hand = handRef.current;
+    const first = hand?.querySelector<HTMLButtonElement>('button:not([disabled])');
+    if (!hand || !first) return;
+    first.focus({ preventScroll: true });
+    first.scrollIntoView({ block: 'nearest', inline: 'center', behavior: prefersStill() ? 'instant' : 'smooth' });
+  }
   // Cards you just picked arrive face-up once their flight lands.
   const myDraw = drawPlan(table.events, table.step - 1).find(entry => entry.seat === table.me);
   const arriving = myDraw ? myDraw.count : 0;
@@ -310,7 +318,7 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
             <div className="flex items-center gap-2 text-sm font-black">
               <span className={s.avatar} aria-hidden="true">{table.seats[table.me]?.name.slice(0, 1).toUpperCase()}</span>
               <span className={s.myCount} data-my-count aria-label={`You hold ${mine.length} card${mine.length === 1 ? '' : 's'}`}>🃏 {mine.length}</span>
-              <span>{myTurn ? (anyPlayable ? 'Your turn: tap a glowing card' : 'No match. Tap the market to draw') : table.winners ? 'Hand over' : expired ? 'Time’s up. Updating the table…' : `${name(table.turn)}’s turn`}</span>
+              <span>{myTurn ? (anyPlayable ? 'Your turn. Pick a glowing card.' : 'No match. Tap the market to draw') : table.winners ? 'Hand over' : expired ? 'Time’s up. Updating the table…' : `${name(table.turn)}’s turn`}</span>
               {mine.length === 1 && !table.winners && <span className={s.last}>LAST CARD!</span>}
             </div>
             <div className="flex items-center gap-2">
@@ -319,6 +327,12 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
               <MuteButton muted={muted} onToggle={onToggleMute} />
             </div>
           </div>
+          {!table.winners && <div className={s.readout}>
+            <span title="Lowest total wins if the market runs out twice">Tender <b>{handPoints(mine)}</b></span>
+            {myTurn && anyPlayable && <button type="button" disabled={busy || calling !== null} onClick={findMatch}>
+              Find a match · {legal.length} playable
+            </button>}
+          </div>}
           <div className={s.hand} ref={handRef} role="group" tabIndex={0} aria-label={`Your hand: ${mine.length} cards`}>
             {mine.map((id, index) => {
               const can = isPlayable(id);

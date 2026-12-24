@@ -25,6 +25,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     lastPair: { a: number; b: number; matched: boolean } | null;
     moves: number;
     matched: number;
+    puzzleScores?: Record<string, number>;
   };
 
   if (
@@ -59,10 +60,13 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
       ({ matched: c.matched || (isMatch && (i === a || i === b)) })
     );
     const matched = state.matched + (isMatch ? 1 : 0);
+    // Use the score at this board position so retrying a failed board write never pays twice.
+    const score = (state.puzzleScores?.[userId] ?? me.score) + Number(isMatch);
     update = {
       round_state: {
         ...state,
         cards,
+        puzzleScores: { ...state.puzzleScores, [userId]: score },
         flipped: [],
         // Allow a full poll interval plus the brief client-side peek.
         lastPair: { a, b, matched: isMatch, ...(!isMatch ? { hideAt: Date.now() + 2800 } : {}) },
@@ -73,10 +77,12 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
       turn_player_id: isMatch ? userId : nextTurnPlayer(players, userId),
     };
     if (isMatch) {
-      await admin.from('room_players').update({ score: me.score + 1 }).eq('id', me.id);
+      const { error } = await admin.from('room_players').update({ score }).eq('id', me.id);
+      if (error) return jsonError('Could not save your pair. Please retry.', 503);
     }
     if (matched >= room.total_rounds) {
-      await admin.from('rooms').update(update).eq('id', room.id);
+      const { error } = await admin.from('rooms').update(update).eq('id', room.id);
+      if (error) return jsonError('Could not save the last pair. Please retry.', 503);
       // refresh player scores before computing winners
       const { data: fresh } = await admin
         .from('room_players')

@@ -18,10 +18,31 @@
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .primary,.text { min-height: 44px; cursor: pointer; font-weight: 750; border-radius: .55rem; padding: .7rem 1rem; }
 .primary { color: white; background: #512b49; }
-.primary:disabled,.text:disabled { opacity: .55; cursor: default; }
+.primary:disabled,.text:disabled { opacity:.75; cursor: default; }
 .text { color: #63384d; text-decoration: underline; text-underline-offset: .2em; }
 .rows { display: grid; gap: .55rem; }
 .rows li { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .3rem 1rem; border-bottom: 1px solid #d8c5bf; padding: .65rem 0; overflow-wrap: anywhere; }
 .follow,.memory { border-left: 3px solid #b77057; padding: .4rem .8rem; }
 .paper :focus-visible,.modes input:focus-visible { outline: 3px solid #157188; outline-offset: 3px; }
 @media(max-width: 360px) { .names { grid-template-columns: 1fr; } }
+.cardLine,.record { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:.55rem; }
+.progress { display:flex; gap:3px; }
+.progress i { width:.36rem; height:.36rem; border-radius:.5rem; background:#d6bdc4; }
+.progress i[data-step=past] { background:#653d59; }
+.progress i[data-step=current] { width:.95rem; background:#b44a32; }
+.record { border-block:1px solid #ddcbbb; padding-block:.7rem; font-size:.92rem; }
+.record b { color:#52244a; font-variant-numeric:tabular-nums; margin-inline-start:.3rem; }
+@media(max-width:500px) {
+  .choices label { padding:.6rem; }
+  .actions .primary { flex:1 1 100%; }
+  .actions .text { margin:auto; }
+  .inner { gap:.92rem; }
+}
+.choices .seal { flex:none; display:grid; place-items:center; width:1.65rem; height:1.65rem; border-radius:50%; color:#fff7e7; background:#873956; font:600 .98rem/1 Georgia,serif; }
+.choices label:nth-child(2) .seal { background:#166658; }
+@media(max-width:400px) {
+  .choices label { flex-wrap:nowrap; gap:.25rem; padding:.36rem; }
+  .choices input { margin-right:auto; }
+  .choices label span { flex:1; min-width:0; }
+  .choices .seal { width:1.22rem; height:1.22rem; font-size:.75rem; }
+}

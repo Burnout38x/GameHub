@@ -30,6 +30,7 @@ function game(type: RoomOption['type'], slug: string): RoomOption {
 const games = [
   game('quiz', 'mystery-card'), game('quiz', 'emoji-movie'), game('prompt', 'truth-or-dare'),
   game('market', 'market-day'), game('prompt', 'would-you-rather'), game('chain', 'word-chain'),
+  game('rule', 'rule-discoverer'), game('prompt', 'two-minute-challenge'),
   { ...game('memory', 'memory-match'), themes: [{ name: 'Animals', pairs: 20 }, { name: 'Short', pairs: 6 }] },
   game('bowl', 'brain-bowl'), game('dilemma', 'what-would-you-do'), game('whot', 'whot'),
 ];
@@ -59,6 +60,31 @@ test('Word Chain explains full cycles and previews the adjusted turns as the ros
   view.rerender(<Lobby {...bundle} players={bundle.players.slice(0, 4)} code="TEST22" inRoom={false} />);
   assert.ok(view.getByText('12 turns'));
   assert.ok(view.getByText('3 turns each with 4 players.'));
+});
+
+test('Rule Discoverer rounds up for equal openers and recalculates when the roster changes', () => {
+  const setup = form('rule-discoverer');
+  assert.ok(setup.getByText(/three rules become four/));
+  setup.unmount();
+  const bundle = {
+    room: { status: 'lobby', total_rounds: 3, host_id: '0', mode: 'classic' },
+    game: { ...game('rule', 'rule-discoverer'), config: {} },
+    players: Array.from({ length: 3 }, (_, i) => ({ id: String(i), profile_id: String(i), display_name: 'Player ' + i })),
+    userId: 'observer',
+  } as unknown as RoomBundle;
+  const view = render(<Lobby {...bundle} players={bundle.players.slice(0, 2)} code="TEST22" inRoom={false} />);
+  assert.ok(view.getByText('4 rules'));
+  assert.ok(view.getByText(/Each player opens 2 rules/));
+  view.rerender(<Lobby {...bundle} code="TEST22" inRoom={false} />);
+  assert.ok(view.getByText('3 rules'));
+  assert.ok(view.getByText('Each player opens 1 rule.'));
+});
+
+test('Two-minute challenges tell the host that other players decide and solo starts are unavailable', () => {
+  const setup = form('two-minute-challenge');
+  assert.ok(setup.getByText(/Only the other players can approve or deny/));
+  assert.equal(playerRange(game('prompt', 'two-minute-challenge')), '2–10 players');
+  assert.equal(minimumRoomPlayers('prompt', 'truth-or-dare'), 1);
 });
 
 test('switching games resets incompatible timers, modes, decks and live settings', () => {

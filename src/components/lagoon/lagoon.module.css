@@ -99,17 +99,10 @@
 .score > div:nth-of-type(2)[data-active=true] { color: #143a40; background: var(--mint); }
 .score > span { grid-column: 2; grid-row: 1; }
 .score small { display: block; font-weight: 540; }
-.score strong { font-size: 1.65rem; }
+.score strong { flex: none; white-space: nowrap; font-size: 1.65rem; }
 .summary h1 { font: 500 clamp(1.65rem,3.5vw,2.5rem)/1.07 Georgia, serif; letter-spacing: -.04em; }
 .summary button { flex-shrink: 0; }
 .controls { gap: .85rem; }
-.controls .row i {
-  display: inline-block; background: radial-gradient(circle at 33% 25%,#ffbd69, #f65b23 53%, #841826);
-  height: 1.05rem; width: 1.05rem; border-radius: 50%; margin: 0 .4rem -.16rem 0;
-  box-shadow: 0 1px 3px #062c36ab;
-}
-.controls .row i[data-ball=iron] { background: radial-gradient(circle at 33% 25%,#adf7fa,#436e84 55%,#162339); }
-.controls .row i[data-ball=bomb] { background: radial-gradient(circle at 33% 25%,#ff8987,#bc2354 55%,#49122e); }
 .aim { display: grid; align-items: center; grid-template-columns: 1fr 1fr 28%; gap: 1.5rem; }
 .aim label { font-size: .9rem; font-weight: 680; min-width: 0; }
 .aim b { float: right; color: var(--peach); font-variant-numeric: tabular-nums; }
@@ -141,6 +134,125 @@
   .row { gap: .32rem; }
   .row button, .summary button { font-size: .82rem; padding-inline: .2rem; }
   .summary button { padding-inline: .6rem; }
-  .controls .row i { margin-right: .23rem; }
   .intro h1 { font-size: 2.15rem; }
+}
+
+.wind { display:flex; gap:.3rem .7rem; align-items:center; justify-content:space-between; padding:.52rem .78rem; background:#082b35; border-radius:.8rem; flex-wrap:wrap; font-size:.86rem; }
+.wind strong { color:var(--peach); font-variant-numeric:tabular-nums; }
+.wind span { color:var(--foam); }
+
+.arena { position: relative; }
+.stage {
+  position: relative; aspect-ratio: 2; min-width: 0; overflow: hidden;
+  background: radial-gradient(circle at 62% 17%, #fffad5 0 5%, #ffefa95c 5.2%, transparent 20%),
+    linear-gradient(#47bdf4, #a4e7ff 24%, #ffe1b6 52%, #21bacd 70%);
+}
+.stage .scene, .view { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+.view { pointer-events: none; opacity: 0; }
+.stage[data-renderer="3d"] .view { opacity: 1; }
+.stage[data-renderer="3d"] .scene { background: none; }
+.inspect, .pigCount, .hits {
+  position: absolute; top: .75rem; display: flex; align-items: center; justify-content: center; gap: .4rem;
+  padding: 0 .75rem; border-radius: 2rem; background: #082b39eb; color: var(--foam);
+  font-size: .85rem; font-weight: 750; min-height: 44px; box-shadow: 0 2px 6px #154b6433;
+}
+.inspect { left: max(.75rem, env(safe-area-inset-left)); }
+.inspect:hover { background: #124f59; }
+.pigCount { right: max(.75rem, env(safe-area-inset-right)); padding-left: .35rem; pointer-events: none; }
+.pigCount svg { width: 2.25rem; height: 2.25rem; }
+.hits { left: 50%; transform: translateX(-50%); color: #ffe077; white-space: nowrap; }
+.hits:empty { display: none; }
+.top .expand { display: grid; place-items: center; margin-left: auto; width: 44px; height: 44px; }
+.flock { display: grid; grid-template-columns: repeat(3,1fr); text-align: center; align-content: start; }
+.flock h2 { grid-column: 1/-1; text-align: left; }
+.flock svg { margin: 0 auto .35rem; width: clamp(3rem,7vw,4rem); height: auto; }
+.flock span { font-size: .9rem; font-weight: 700; }
+.flock small { display: block; color: #d0e9e5; font-size: .78rem; font-weight: 520; }
+.controls > .row button { display: flex; align-items: center; justify-content: center; padding: .4rem; gap: .4rem; }
+.controls > .row svg { width: 2.8rem; height: 2.8rem; flex: none; }
+.controls > .row small { margin: .15rem 0 0; }
+.outcome { display: flex; align-items: center; gap: .5rem; }
+.outcome svg { width: 2.5rem; height: 2.5rem; flex: none; }
+.score > div { min-width: 0; }
+.score > div span { min-width: 0; max-width: 100%; }
+@media (max-width: 720px) {
+  .controls > .row button { flex-direction: column; font-size: .81rem; gap: .15rem; padding-inline: .1rem; }
+  .controls > .row small, .flock small { font-size: .72rem; }
+  .flock span { font-size: .8rem; }
+  .inspect,.pigCount { top: .32rem; font-size: .77rem; padding: 0 .58rem; gap: .24rem; }
+  .inspect { left: max(.4rem, env(safe-area-inset-left)); }
+  .pigCount { right: max(.4rem, env(safe-area-inset-right)); padding-left: .2rem; }
+  .stage { aspect-ratio: 1.7; }
+}
+@media (orientation: landscape) and (min-width: 480px) {
+  :global(body):has(.duel) { overflow: hidden; }
+  :global(.page-enter):has(.duel) { animation: none; }
+  .duel {
+    position: fixed; inset: 0; z-index: 100; background: #0b2c35; color: var(--foam); max-width: none;
+    display: grid; grid-template-rows: clamp(48px,8dvh,72px) minmax(0,1fr);
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+    --gutter: max(.65rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+  .duel .top { position: absolute; top: env(safe-area-inset-top); right: var(--gutter); margin: 0; height: clamp(48px,8dvh,72px); gap: .55rem; }
+  .duel .top a, .duel .rules { display: none; }
+  .duel .score { grid-row: 1; width: min(calc(100% - 9rem - 2 * var(--gutter)), 53rem); margin: auto; }
+  .duel .score > div { flex-direction: row; background: #1b434d; padding: .1rem .85rem; }
+  .duel .score span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .duel .score strong { font-size: clamp(1.15rem,3dvh,1.65rem); }
+  .duel .arena { grid-row: 2; display: grid; grid-template-rows: minmax(0,1fr) clamp(68px,12dvh,100px); border-radius: 0; }
+  .duel .stage { height: 100%; min-height: 0; aspect-ratio: auto; }
+  .duel .controls { padding: .35rem var(--gutter); align-content: center; gap: 1rem; }
+  .duel[data-phase=aim] .controls { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); align-items: center; }
+  .duel[data-phase=aim] .summary, .duel .wind {
+    position: absolute; top: .75rem; left: 50%; transform: translateX(-50%); pointer-events: none;
+    border-radius: 2rem; background: #082b39eb; padding: .55rem 1rem; white-space: nowrap; max-width: 46%;
+  }
+  .duel[data-phase=aim] .summary h1 { line-height: 1.2; font-family: inherit; font-weight: 750; font-size: 1rem; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+  .duel .arena:has([data-inspect=true]) :is(.summary, .guide, .wind) { visibility: hidden; }
+  .duel .controls:has(.wind) .summary { top: .6rem; left: 34%; max-width: 29%; }
+  .duel .wind { left: 62%; top: .6rem; padding: .52rem .8rem; }
+  .duel .wind span { display: none; }
+  .duel .guide { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(clamp(68px,12dvh,100px) + .5rem); border-radius: 1rem; padding: .4rem .8rem; background: #082b39eb; pointer-events: none; text-align: center; }
+  .duel .guide span { display: none; }
+  .duel .aim { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 1rem; }
+  .duel .aim button { grid-column: auto; }
+  .duel:is([data-phase=handoff],[data-phase=result]) .arena { grid-template-rows: 1fr; place-items: center stretch; }
+  .duel:is([data-phase=handoff],[data-phase=result]) .controls, .duel .confirm {
+    position: absolute; width: min(34rem, 90%); top: 50%; left: 50%; transform: translate(-50%,-50%); max-height: 96%; overflow: auto;
+    z-index: 2; border-radius: 1.3rem; background: #103842; padding: 1.35rem; align-content: start; box-shadow: 0 0 0 100vmax #041f2e75;
+  }
+  .duel .confirm { z-index: 3; }
+  .duel .hits { left: var(--gutter); transform: none; }
+}
+@media (orientation: landscape) and (max-width: 1140px) {
+  .duel .score { margin-left: var(--gutter); }
+}
+@media (orientation: landscape) and (min-width: 480px) and (max-width: 980px),
+       (orientation: landscape) and (min-width: 480px) and (max-height: 650px) {
+  .duel .guide, .duel .controls > .row small { display: none; }
+  .duel .controls { gap: .6rem; }
+  .duel .controls > .row button { padding: .16rem; font-size: .75rem; gap: .15rem; }
+  .duel .controls > .row svg { width: 2.15rem; height: 2.15rem; }
+  .duel .aim { gap: .6rem; }
+  .duel .aim label { font-size: .78rem; }
+  .duel .aim button { padding: .5rem .8rem; font-size: .94rem; }
+  .duel .aim button span { display: none; }
+  .duel:is([data-phase=handoff],[data-phase=result]) .controls { padding: .8rem 1.2rem; gap: .5rem; }
+  .duel .summary h1 { font-size: 1.5rem; }
+}
+@media (orientation: landscape) and (min-width: 480px) and (max-width: 720px) {
+  .duel .score > div { padding: .1rem .45rem; }
+  .duel .pigCount { min-height: 34px; }
+  .duel .pigCount svg { width: 1.8rem; height: 1.8rem; }
+  .duel .score { gap: .3rem; width: calc(100% - 8.25rem - 2 * var(--gutter)); }
+  .duel .top { gap: .1rem; }
+  .duel[data-phase=aim] .summary { top: .4rem; padding: .35rem .75rem; }
+  .duel[data-phase=aim] .summary h1, .duel .wind { font-size: .8rem; }
+  .duel .wind { top: .6rem; padding: .3rem .65rem; left: 64%; }
+  .duel .score strong { font-size: 1.08rem; }
+  .duel .controls > .row svg { width: 1.92rem; height: 1.92rem; }
+  .duel .controls > .row { gap: .2rem; }
+  .duel .controls > .row button { font-size: .69rem; gap: 0; }
+  .duel .aim label { font-size: .7rem; }
+  .duel .aim button { padding-inline: .44rem; font-size: .85rem; }
 }

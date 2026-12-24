@@ -29,11 +29,13 @@ function catalog(online: OnlineGame[], local: LocalGame[]) {
   }
   for (const game of local) {
     const entry = games.get(game.slug) ?? { ...game, launches: [] as Launch[] };
-    const byLink = game.slug === 'lagoon-launch';
+    const racing = game.slug === 'eko-circuit';
+    const byLink = game.slug === 'lagoon-launch' || racing;
     entry.launches.push({
-      mode: 'local', href: `/games/local/${game.slug}`, label: byLink ? 'Play a duel' : 'Pass & play',
+      mode: 'local', href: `/games/local/${game.slug}`, label: racing ? 'Start racing' : byLink ? 'Play a duel' : 'Pass & play',
       accessibleName: `Play ${game.name} on one device${byLink ? ' or by link' : ''}`, meta: game.meta,
     });
+    if (racing) entry.launches.push({ mode: 'solo', href: '/games/local/eko-circuit', label: 'Solo sprint', accessibleName: 'Race five rivals in Eko Circuit' });
     games.set(game.slug, { ...entry, local: game });
   }
   return [...games.values()];
@@ -41,7 +43,7 @@ function catalog(online: OnlineGame[], local: LocalGame[]) {
 
 function LibraryCard({ game, mode, showCategory }: { game: Entry; mode: GameMode; showCategory?: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const actions = game.launches.filter(action => mode === 'all' || action.mode === mode);
+  const actions = game.launches.filter(action => mode === 'all' ? !(game.slug === 'eko-circuit' && action.mode === 'solo') : action.mode === mode);
   const cover = gameCover(game.slug);
   const { name, description } = mode === 'local' && game.local ? game.local : game;
   const summary = description.match(/^.*?[.!?](?:\s|$)/u)?.[0].trim() || description;

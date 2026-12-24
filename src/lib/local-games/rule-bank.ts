@@ -68,7 +68,7 @@ export function ruleAccepts(rule: HiddenRule, val: string): boolean {
     case 'sum10':
       return Number.isFinite(n) && raw.replace(/\D/g, '').split('').reduce((s, d) => s + Number(d), 0) === 10;
     case 'even50': return Number.isInteger(n) && n > 50 && n % 2 === 0;
-    case 'pal2': return /^([1-9])\1$/.test(raw);
+    case 'pal2': return /^([1-9])\1$/.test(String(n));
     case 'tri': {
       if (!Number.isInteger(n) || n < 1) return false;
       return Number.isInteger((Math.sqrt(8 * n + 1) - 1) / 2);

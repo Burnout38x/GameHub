@@ -32,11 +32,7 @@
 .tool:disabled { opacity: .4; cursor: not-allowed; }
 .danger { border-color: rgb(248 113 113 / .6); }
 .status {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  left: 8px;
-  border-radius: 12px;
+  position: static;
   background: rgb(0 0 0 / .6);
   padding: 6px 10px;
   font-size: 12px;
@@ -101,3 +97,52 @@
 .row { display: flex; gap: 6px; }
 
 @media (prefers-reduced-motion: reduce) { .piece { transition: none; } }
+
+.allocation { height:.39rem; width:100%; background:var(--accent-cool); border-radius:1rem; overflow:hidden; }
+.allocation span { display:block; height:100%; background:#edac4c; border-right:2px solid var(--surface); }
+.buildActions { display:flex; flex-wrap:wrap; gap:.6rem; }
+.buildActions button:first-child { flex:1 1 12rem; }
+.buildActions button:not(:first-child) { flex:1 1 7rem; }
+@media (max-width: 800px) and (min-height: 500px) {
+  .builder { gap:.68rem; padding:.72rem; }
+  .builder .head { gap:.6rem; }
+  .builder .head h1 { font-size:1.2rem; }
+  .builder .stats dd { font-size:.83rem; }
+  .stats dt { color:rgb(var(--ink-rgb)/.82); }
+  .builder .plotWrap { border-radius:.8rem; }
+  .buildActions {
+    flex-wrap:nowrap; margin-inline:-.6rem;
+    background:var(--surface); padding:.25rem .6rem; border-radius:.85rem;
+    box-shadow:0 -.5rem 1.4rem -1rem #061524;
+  }
+  .builder .buildActions button { font-size:.88rem; padding:.55rem .4rem; }
+  .builder button, .builder .plotWrap { scroll-margin-bottom:6rem; }
+}
+
+.commitArea { display:grid; gap:.6rem; }
+.commitArea .buildActions { grid-row:1; }
+.badge, .stats dd { white-space:nowrap; }
+.builder .badge { display:inline-block; }
+@media(min-width:1024px) { .commitArea { grid-area:2 / 1 / 3 / -1; } }
+@media(max-width:540px) {
+  .builder .plot { height:clamp(245px,76vw,355px); min-height:0; }
+  .builder .tab { font-size:.75rem; min-height:44px; }
+  .builder .badge { margin:0 .1rem; }
+  .builder .head { gap:.5rem; }
+  .builder .head h1 { font-size:1.15rem; }
+  .stats dd { font-size:.82rem; }
+}
+
+/* On small screens, keep the available pieces next to their destination. */
+@media(max-width:1023px) {
+  .layout .plotWrap { scroll-margin-top:4.75rem; }
+  .layout .palette { grid-row:2; }
+  .layout .commitArea { grid-row:3; }
+}
+@media(max-width:639px) {
+  .layout { gap:.6rem; }
+  .layout .plotWrap { scroll-margin-top:.5rem; }
+  .layout .palette { gap:.4rem; }
+  .palette .material { padding:.35rem; }
+  .palette .piece { padding:.35rem; min-height:44px; }
+}

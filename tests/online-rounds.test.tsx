@@ -161,39 +161,81 @@ test('Emoji hint toggles and answer stays locked through the subsequent room ref
   assert.equal(pick.disabled, false);
 });
 
-test('Two-minute completion requires a start, locks on reset and remains available to report after expiry', () => {
+function challengeVote(id: string, value: string, actorId = 'a') {
+  return { ...answer(id, value, 0), answer: { value, actorId } };
+}
+
+test('Two-minute performer can only start or skip before the clock starts, then only the observer can judge', () => {
   const ctx = bundle('prompt', 'two-minute-challenge');
   ctx.game.config = { timerSeconds: 120, scoreChoice: 'Completed', choices: ['Completed', 'Failed'] };
   const view = render(<PromptPlay {...ctx} />);
+  const buttons = () => view.queryAllByRole('button').map(b => b.textContent);
   assert.ok(view.getByText('02:00'));
-  assert.ok(view.getByRole('button', { name: /Reset/ }).hasAttribute('disabled'));
-  const completed = view.getByRole('button', { name: 'Completed' }) as HTMLButtonElement;
-  assert.equal(completed.disabled, true);
-  assert.ok(completed.textContent?.includes('🔒'));
-  assert.ok(completed.classList.contains('opacity-50'));
-  assert.equal(view.getByRole('button', { name: 'Skip challenge' }).hasAttribute('disabled'), false);
+  assert.deepEqual(buttons(), ['▶ Start', 'Skip challenge']);
+  ctx.userId = 'b';
+  view.rerender(<PromptPlay {...ctx} />);
+  assert.deepEqual(buttons(), []);
   ctx.room.round_state.challengeDeadline = new Date(Date.now() + 120_000).toISOString();
   view.rerender(<PromptPlay {...ctx} />);
-  assert.equal(completed.disabled, false);
-  assert.equal(completed.textContent, 'Completed');
-  assert.equal(completed.classList.contains('opacity-50'), false);
-  assert.ok(view.getByRole('button', { name: 'Failed' }));
-  ctx.room.round_state.challengeDeadline = null;
+  assert.ok(view.getByRole('button', { name: 'Approve' }));
+  assert.ok(view.getByRole('button', { name: 'Deny' }));
+  ctx.userId = 'a';
   view.rerender(<PromptPlay {...ctx} />);
-  assert.equal(completed.disabled, true);
-  assert.ok(completed.textContent?.includes('🔒'));
-  assert.ok(completed.classList.contains('opacity-50'));
+  assert.deepEqual(buttons(), []);
   ctx.room.round_state.challengeDeadline = new Date(0).toISOString();
   view.rerender(<PromptPlay {...ctx} />);
-  assert.equal(completed.disabled, false);
-  assert.equal(completed.textContent, 'Completed');
-  assert.equal(completed.classList.contains('opacity-50'), false);
   assert.ok(view.getByText(/Time’s up/));
-  ctx.room.round_phase = 'revealed';
-  ctx.answers = [answer('a', 'Completed', 1)];
+  assert.deepEqual(buttons(), []);
+  ctx.userId = 'b';
   view.rerender(<PromptPlay {...ctx} />);
-  assert.equal(view.queryByText('02:00'), null);
-  assert.equal(view.queryByRole('button', { name: /Start/ }), null);
+  assert.ok(view.getByRole('button', { name: 'Approve' }));
+  assert.ok(view.getByRole('button', { name: 'Deny' }));
+  ctx.answers = [challengeVote('b', 'Approve')];
+  view.rerender(<PromptPlay {...ctx} />);
+  assert.deepEqual(buttons(), []);
+  ctx.room.round_phase = 'revealed';
+  ctx.room.round_state.challengeVerdict = { result: 'Approved', approvals: 1, denials: 0 };
+  view.rerender(<PromptPlay {...ctx} />);
+  assert.ok(view.getByText('Aisha · +1 point'));
+  assert.deepEqual(buttons(), ['Finish game 🏁']);
+});
+
+test('Two-minute challenges exclude the performer, departed voters and stale rounds from the decision', () => {
+  const ctx = bundle('prompt', 'two-minute-challenge');
+  const judge = challengeVote('b', 'Approve');
+  const skip = challengeVote('a', 'Skip');
+  assert.equal(scoreRound(ctx, [judge]), null);
+  assert.equal(scoreRound(ctx, [skip])?.verdict?.result, 'Skipped');
+  ctx.room.round_state.challengeDeadline = new Date(0).toISOString();
+  assert.equal(scoreRound(ctx, [skip, challengeVote('a', 'Approve'), challengeVote('a', 'Deny'),
+    challengeVote('b', 'Approve', 'c'), challengeVote('left', 'Approve')]), null);
+  assert.deepEqual(scoreRound(ctx, [judge])?.scores, [4, 2]);
+  assert.deepEqual(scoreRound(ctx, [challengeVote('b', 'Deny')])?.scores, [3, 2]);
+  ctx.players[0].score = 4;
+  assert.deepEqual(scoreRound(ctx, [judge])?.scores, [4, 2]);
+  ctx.answers = [judge];
+  const pending = sanitizeSnapshot(ctx, 'a');
+  assert.equal(pending.room.round_state.challengeReady, true);
+  assert.equal(pending.players[0].score, 3);
+  assert.deepEqual(pending.answers[0].answer, {});
+  ctx.room.round_phase = 'revealed';
+  assert.deepEqual(sanitizeSnapshot(ctx, 'a').answers[0].answer, {});
+  assert.equal(sanitizeSnapshot(ctx, 'b').answers[0].answer.value, 'Approve');
+});
+
+test('Two-minute challenges award only a majority of independent approvals, ties earn nothing', () => {
+  const ctx = bundle('prompt', 'two-minute-challenge');
+  ctx.players.push({ ...ctx.players[1], profile_id: 'c' });
+  ctx.room.round_state.challengeDeadline = new Date().toISOString();
+  const yes = challengeVote('b', 'Approve');
+  const no = challengeVote('c', 'Deny');
+  assert.equal(scoreRound(ctx, [yes, yes]), null);
+  assert.equal(scoreRound(ctx, [yes, no])?.verdict?.result, 'Tie');
+  assert.deepEqual(scoreRound(ctx, [yes, no])?.scores, [3, 2, 2]);
+  ctx.players.push({ ...ctx.players[1], profile_id: 'd' });
+  assert.equal(scoreRound(ctx, [yes, no]), null);
+  assert.equal(scoreRound(ctx, [no, challengeVote('d', 'Deny')])?.verdict?.result, 'Denied');
+  assert.deepEqual(scoreRound(ctx, [yes, challengeVote('d', 'Approve')])?.scores, [4, 2, 2, 2]);
 });
 
 test('Number Guess Battle narrows entry to the one remaining possible number', () => {
@@ -244,8 +286,8 @@ test('Rule Discoverer keeps eliminated answers visible and unavailable', () => {
   ctx.room.round_state = { ...state, ruledOut: [state.choices[0].id] };
   const view = render(<RulePlay {...ctx} />);
   assert.ok(view.getByRole('button', { name: /Ruled out/ }).hasAttribute('disabled'));
-  assert.ok(view.getByText('Accepted'));
-  assert.ok(view.getByText('Rejected'));
+  assert.ok(view.getByRole('heading', { name: /Accepted/ }));
+  assert.ok(view.getByRole('heading', { name: /Rejected/ }));
 });
 
 test('Games without a reveal screen display the last move with their final scores', () => {

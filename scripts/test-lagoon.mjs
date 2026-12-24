@@ -61,8 +61,18 @@ try {
   await button(phone, 'Skip replay').click();
   await button(phone, 'Play again').click();
   await phone.getByText('Fola to launch').waitFor();
+  await desktop.goto(url + '#v2-b-s-s39039');
+  await button(desktop, 'Take your shot').click();
+  await desktop.getByText('Tailwind → 1.0 m/s²').waitFor();
+  assert.equal(await desktop.getByLabel('Angle', { exact: true }).inputValue(), '39');
+  await button(desktop, /^Launch/).click();
+  const second = await desktop.getByLabel('Turn link').inputValue();
+  assert.equal(new URL(second).hash, '#v2-b-s-s39039-s39039');
+  await phone.goto(second);
+  await button(phone, 'Take your shot').click();
+  await phone.getByText('← Headwind 1.5 m/s²').waitFor();
   assert.deepEqual(errors, []);
-  console.log('Lagoon Launch passed two-browser and shared-device duels, replay, draw, rematch and invalid links.');
+  console.log('Lagoon Launch passed two-browser and shared-device duels, replay, draw, rematch, paired wind and invalid links.');
 } finally {
   await browser.close();
 }

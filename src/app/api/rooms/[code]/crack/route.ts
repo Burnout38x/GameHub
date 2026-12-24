@@ -1,5 +1,5 @@
 import { codePoints } from '@/lib/round-rules';
-import { isCurrentRound } from '@/lib/server/multiplayer-rules';
+import { isCurrentRound, nextPuzzleOpener } from '@/lib/server/multiplayer-rules';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextRequest, NextResponse } from 'next/server';
@@ -25,6 +25,8 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     length: number;
     guesses: { by: string; name: string; guess: string; exact: number; misplaced: number }[];
     guessRound: number;
+    openerId?: string;
+    puzzleScores?: Record<string, number>;
     turnCount: number;
     maxTurns: number;
   };
@@ -65,8 +67,10 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
 
   // Round over: cracked (earlier = more points) or everyone ran out of turns.
   const points = cracked ? codePoints(turnCount) : 0;
+  const score = (state.puzzleScores?.[userId] ?? me.score) + points;
   if (points > 0) {
-    await admin.from('room_players').update({ score: me.score + points }).eq('id', me.id);
+    const { error } = await admin.from('room_players').update({ score }).eq('id', me.id);
+    if (error) return jsonError('Could not save your points. Please retry.', 503);
   }
   const lastResult = {
     name: cracked ? me.display_name : null,
@@ -76,10 +80,11 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
 
   const nextRound = state.guessRound + 1;
   if (nextRound >= room.total_rounds) {
-    await admin
+    const { error: saveError } = await admin
       .from('rooms')
       .update({ round_state: { ...state, guesses, turnCount, lastResult } })
       .eq('id', room.id);
+    if (saveError) return jsonError('Could not save the last round. Please retry.', 503);
     const { data: fresh } = await admin
       .from('room_players')
       .select('*')
@@ -90,12 +95,17 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   }
 
   const newSecret = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, state.length);
-  await admin.from('room_secrets').update({ secret: { code: newSecret } }).eq('room_id', room.id);
+  const { error: secretError } = await admin.from('room_secrets').update({ secret: { code: newSecret } }).eq('room_id', room.id);
+  if (secretError) return jsonError('Could not prepare the next code. Please retry.', 503);
+  const openerId = nextPuzzleOpener(players, state.openerId, userId);
   const { error } = await admin
     .from('rooms')
     .update({
-      round_state: { ...state, guesses: [], guessRound: nextRound, turnCount: 0, lastResult },
-      turn_player_id: nextTurnPlayer(players, userId),
+      round_state: {
+        ...state, guesses: [], guessRound: nextRound, turnCount: 0, lastResult,
+        openerId, puzzleScores: { ...state.puzzleScores, [userId]: score },
+      },
+      turn_player_id: openerId,
       current_round: nextRound,
     })
     .eq('id', room.id);

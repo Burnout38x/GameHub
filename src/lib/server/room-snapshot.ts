@@ -1,3 +1,4 @@
+import { challengeBallots, challengeDecision, TWO_MINUTE } from '@/lib/two-minute';
 import type { Game, Prompt, Room, RoomPlayer, RoundAnswer } from '@/lib/types';
 import { activeAnswers } from './multiplayer-rules';
 import { hasPicked } from '@/lib/truth-or-dare';
@@ -15,6 +16,7 @@ export function sanitizeSnapshot(
   delete room.round_state.usedRuleIds;
   delete room.round_state.reserve;
   delete room.round_state.openingScores;
+  delete room.round_state.puzzleScores;
   delete room.round_state.nextTurn;
   if (room.status === 'finished' && room.round_state.closedReason) {
     // Closing a room does not count as consent to share unfinished private answers.
@@ -61,9 +63,20 @@ export function sanitizeSnapshot(
   // Truth or Dare cards stay face down until the turn player picks a kind.
   const facedown = game.config?.pickTruthOrDare && !hasPicked(input.room.round_state, room.current_round);
   const prompt = input.prompt && !facedown ? { ...input.prompt, content: { ...input.prompt.content } } : null;
-  if (prompt && !revealed) { delete prompt.content.answer; delete prompt.content.fact; }
-  const answers = activeAnswers(input.answers, players).map((answer) =>
-    revealed ? answer : {
+  if (prompt && !revealed) {
+    delete prompt.content.answer;
+    delete prompt.content.fact;
+    // The admin editor saves the answer first. Remove that signal before the client shuffles.
+    if (game.type === 'quiz' && Array.isArray(prompt.content.options)) {
+      prompt.content.options = [...prompt.content.options].sort();
+    }
+  }
+  const judging = game.slug === TWO_MINUTE;
+  const visibleAnswers = judging ? challengeBallots(room, players, input.answers) : activeAnswers(input.answers, players);
+  if (judging && !revealed) room.round_state.challengeReady = !!challengeDecision(room, players, visibleAnswers);
+  // Keep individual ballots private after the group result is published.
+  const answers = visibleAnswers.map((answer) =>
+    revealed && !judging ? answer : {
       ...answer, answer: answer.profile_id === userId ? answer.answer : {}, is_correct: null, points: 0,
     });
   // A poll can arrive between individual score writes and the shared reveal.
