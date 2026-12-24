@@ -17,3 +17,11 @@
 /* Keep the entry fixed to the board when the neighborhood report expands. */
 .board{position:relative}.board>.gate{left:-36px;top:37.5%;width:39px}
 @media(max-width:440px){.board>.gate{left:-29px;width:32px}}
+
+.toolbar button:disabled { opacity: .55; cursor: default; }
+.toolbar button:enabled:hover, .toolbar button[aria-pressed='true'] { background: #385746; }
+.toolbar button:focus-visible, .restart button:focus-visible { outline-color: var(--paper); }
+@media (max-width: 440px) {
+  .toolbar button { margin-left: 0; min-height: 44px; }
+  .toolbar button:first-of-type { margin-left: auto; }
+}

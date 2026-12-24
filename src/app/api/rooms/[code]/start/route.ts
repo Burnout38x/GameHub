@@ -2,7 +2,8 @@ import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextResponse } from 'next/server';
 import { loadRoomContext, jsonError } from '@/lib/server/room-actions';
-import { shuffle, spotlightRoundCount, roundDeadline, isTurnBased } from '@/lib/game-utils';
+import { openingScores } from '@/lib/server/round-scores';
+import { shuffle, spotlightRoundCount, roundDeadline, isTurnBased, minimumRoomPlayers } from '@/lib/game-utils';
 import { createMarketDay } from '@/lib/market-day';
 import { randomInt } from 'node:crypto';
 import { buildRuleRound } from '@/lib/server/rule-round';
@@ -22,7 +23,7 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   if (players.length < 1) return jsonError('No players');
   if (game.type === 'predict' && players.length !== 2)
     return jsonError('This game needs exactly 2 players', 409);
-  if ((game.type === 'rule' || game.type === 'chain') && players.length < 2)
+  if (players.length < minimumRoomPlayers(game.type, game.slug))
     return jsonError('This game needs at least 2 players', 409);
 
   if (game.type === 'solo') return jsonError('This is a solo game', 409);
@@ -70,11 +71,14 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   } else if (game.type === 'quiz' || game.type === 'prompt' || game.type === 'predict') {
     let q = admin.from('prompts').select('id').eq('game_id', game.id);
     if (room.difficulty !== 'mixed') q = q.eq('difficulty', room.difficulty);
-    const { data: prompts } = await q;
+    const { data: prompts, error: deckError } = await q;
+    if (deckError) return jsonError('Could not load the deck. Please try again.', 503);
     if (!prompts || prompts.length === 0)
       return jsonError(`No ${room.difficulty} prompts for this game yet — ask the admin to add some`, 409);
-    const target =
-      isTurnBased(game.slug, game.type, room.mode) && players.length > 1
+    const equalTurns = isTurnBased(game.slug, game.type, room.mode) && players.length > 1;
+    if (equalTurns && prompts.length < players.length)
+      return jsonError('This deck needs at least one card per player. Choose a larger deck or a smaller group.', 409);
+    const target = equalTurns
         ? spotlightRoundCount(room.total_rounds, players.length, prompts.length) // equal turns each
         : room.total_rounds;
     const deck = shuffle(prompts.map((p) => p.id));
@@ -82,14 +86,22 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     update.prompt_ids = ids;
     update.total_rounds = ids.length;
     // Truth or Dare keeps the rest of the deck so each pick can draw the chosen kind.
-    if (game.config?.pickTruthOrDare) update.round_state = { reserve: deck.slice(target, target + 200) };
-    else if (game.type === 'predict') update.round_state = { stage: game.config?.freeText ? 'collect' : 'subject' };
-    else if (room.answer_seconds) update.round_state = { deadline: roundDeadline(room.answer_seconds) };
+    update.round_state = game.type === 'predict'
+      ? { openingScores: openingScores(players), stage: game.config?.freeText ? 'collect' : 'subject' }
+      : {
+          openingScores: openingScores(players),
+          ...(game.config?.pickTruthOrDare ? { reserve: deck.slice(target, target + 200) } : {}),
+          ...(room.answer_seconds ? { deadline: roundDeadline(room.answer_seconds) } : {}),
+        };
   } else if (game.type === 'memory') {
     const themes: Record<string, [string, string][]> = game.config?.themes ?? {};
     const themeNames = Object.keys(themes);
     if (themeNames.length === 0) return jsonError('Memory game has no themes configured', 409);
-    const theme = themeNames[Math.floor(Math.random() * themeNames.length)];
+    const selected = room.round_state?.theme;
+    const fullSize = themeNames.filter(name => Array.isArray(themes[name]) && themes[name].length >= room.total_rounds);
+    const pool = fullSize.length ? fullSize : themeNames;
+    const theme = typeof selected === 'string' && themeNames.includes(selected)
+      ? selected : pool[Math.floor(Math.random() * pool.length)];
     if (!Array.isArray(themes[theme]) || themes[theme].length < 1) return jsonError('Memory theme needs at least one pair', 409);
     const pairCount = Math.min(Math.max(room.total_rounds, 4), 20, themes[theme].length);
     const chosen = shuffle(themes[theme]).slice(0, pairCount);

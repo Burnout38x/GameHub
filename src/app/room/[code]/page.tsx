@@ -9,5 +9,5 @@ export default async function RoomPage({ params }: { params: Promise<{ code: str
   } = await getPageUser();
   if (!user) redirect(`/login?next=/room/${code}`);
 
-  return <RoomClient code={code} userId={user.id} />;
+  return <RoomClient key={`${code}-${user.id}`} code={code} userId={user.id} />;
 }

@@ -1,12 +1,11 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { RoomBundle } from './RoomClient';
-import { callRoomApi } from '@/lib/room-api';
+import { useRoundAction, useRoundDeadline } from './useRoundAction';
 
 /** Word Association Chain — keep the chain alive; weak links go to a vote. */
 export default function ChainPlay({ room, players, userId, refresh }: RoomBundle) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, send, setError } = useRoundAction({ room, refresh });
   const [word, setWord] = useState('');
 
   const state = room.round_state ?? {};
@@ -18,36 +17,16 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
 
   // Countdown to the server deadline (timed rooms only, paused during votes).
   const deadline = room.answer_seconds && !challenge && !state.finalReview ? state.deadline : null;
-  const [now, setNow] = useState(() => Date.now());
-  const timedOutRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!deadline) return;
-    const id = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
-  }, [deadline]);
-  const secondsLeft = deadline ? Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)) : null;
-  useEffect(() => {
-    if (!deadline || secondsLeft !== 0 || timedOutRef.current === deadline) return;
-    timedOutRef.current = deadline;
-    callRoomApi(room.code, 'chain', { fromRound: room.current_round, timeout: true }).catch(() => { timedOutRef.current = null; setError("Connection interrupted. Retrying the turn timer…"); }).finally(refresh);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [secondsLeft, deadline, now]);
+  const { seconds: secondsLeft, retrying } = useRoundDeadline({ room, refresh }, deadline, 'chain');
+  const canSubmit = isMyTurn && secondsLeft !== 0 && !busy;
 
-  async function act(body: Record<string, any>) {
-    setBusy(true);
-    setError('');
-    try {
-      await callRoomApi(room.code, 'chain', { ...body, fromRound: room.current_round });
-      setWord('');
-      refresh();
-    } catch (e: any) {
-      setError(e.message);
-    }
-    setBusy(false);
+  async function act(body: Record<string, unknown>) {
+    if (await send('chain', body)) setWord('');
   }
 
   const canChallenge =
-    isMyTurn && !challenge && state.challengedTurn !== state.turnIndex && players.length >= 3 && chain.length >= 2 && lastWord?.by && lastWord.by !== userId;
+    isMyTurn && secondsLeft !== 0 && !state.skipped && !challenge && state.challengedTurn !== state.turnIndex &&
+    players.length >= 3 && chain.length >= 2 && lastWord?.by !== userId && players.some(p => p.profile_id === lastWord?.by);
 
   if (challenge) {
     const involved = userId === challenge.submitterId || userId === challenge.challengerId;
@@ -62,6 +41,9 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
           </h2>
           <p className="mt-2 text-sm text-white/60">
             {challenge.challengerName} challenged {challenge.submitterName}&apos;s word.
+          </p>
+          <p className="mt-2 text-sm font-bold" role="status">
+            {Object.keys(challenge.votes ?? {}).length} of {players.length - 2} votes in. A tie keeps the word.
           </p>
           {involved ? (
             <div className="glass-sm mt-5 p-4 text-sm text-white/70">
@@ -99,9 +81,7 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
         <div className="pill">
           {isMyTurn ? '🎯 Your turn!' : `${turnPlayer?.display_name ?? '…'}'s turn`}
         </div>
-        <div className="pill">
-          Turn {Math.min((state.turnIndex ?? 0) + 1, room.total_rounds)} of {room.total_rounds}
-        </div>
+        {state.finalReview && <div className="pill">Final review</div>}
         {secondsLeft !== null && (
           <div className={`pill ${secondsLeft <= 4 ? '!border-red-400/60 !text-red-300' : ''}`}>
             ⏱ {secondsLeft}s
@@ -109,22 +89,28 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
         )}
       </div>
 
+      {retrying && <p role="status" className="text-sm text-amber-200">Connection interrupted. Retrying the turn timer…</p>}
+      {state.skipped && <p role="status" className="text-sm text-white/70">The previous turn timed out. Continue from the last word.</p>}
       {state.lastChallenge && (
         <div className="glass-sm p-4 text-center text-sm font-bold text-white/85">
           {state.lastChallenge.succeeded
-            ? `Challenge succeeded — “${state.lastChallenge.word}” was removed. ${state.lastChallenge.challengerName} +1`
-            : `Challenge failed — “${state.lastChallenge.word}” stays. ${state.lastChallenge.challengerName} −1`}
+            ? `Challenge succeeded — “${state.lastChallenge.word}” was removed.`
+            : `Challenge failed — “${state.lastChallenge.word}” stays.`}
+          {state.lastChallenge.submitterName && <p className="mt-1 text-white/75">
+            {state.lastChallenge.succeeded ? state.lastChallenge.challengerName : state.lastChallenge.submitterName} +1
+            {state.lastChallenge.lostPoint && ` · ${state.lastChallenge.succeeded ? state.lastChallenge.submitterName : state.lastChallenge.challengerName} −1`}
+          </p>}
         </div>
       )}
 
       <div className="glass flex flex-col items-center gap-4 p-6 text-center">
-        <div className="pill">Previous word</div>
+        <div className="pill">{lastWord?.name ? `${lastWord.name}’s word` : 'Starting word'}</div>
         <div className="text-2xl font-black tracking-tight">{lastWord?.word}</div>
-        {state.finalReview ? <div className="w-full"><p className="text-sm text-white/70">Last word! {isMyTurn ? "Accept this link or challenge it before the results." : `Waiting for ${turnPlayer?.display_name ?? "the next player"} to review the final link.`}</p>{isMyTurn && <button className="btn mt-4" disabled={busy} onClick={() => act({ accept: true })}>Accept & see results</button>}</div> : <form
+        {state.finalReview ? <div className="w-full"><p className="text-sm text-white/70">Last word! {isMyTurn ? (canChallenge ? "Accept this link or challenge it before the results." : "Accept this link to see the results.") : `Waiting for ${turnPlayer?.display_name ?? "the next player"} to review the final link.`}</p>{isMyTurn && <button className="btn mt-4" disabled={busy} onClick={() => act({ accept: true })}>Accept & see results</button>}</div> : <form
           className="flex w-full max-w-sm flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (word.trim()) act({ word });
+            if (canSubmit && word.trim()) act({ word });
           }}
         >
           <input
@@ -134,13 +120,14 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
             autoComplete="off"
             placeholder="Type a connected word"
             value={word}
-            disabled={!isMyTurn || busy}
-            onChange={(e) => setWord(e.target.value)}
+            disabled={!canSubmit}
+            onChange={(e) => { setWord(e.target.value); setError(''); }}
           />
-          <button type="submit" className="btn !py-3" disabled={!isMyTurn || busy || !word.trim()}>
+          <button type="submit" className="btn !py-3" disabled={!canSubmit || !word.trim()}>
             Submit word (+1)
           </button>
         </form>}
+        {!state.finalReview && <p className="text-sm text-white/70">Use one new word.{room.answer_seconds ? ' A timeout costs 1 point.' : ''}{players.length < 3 ? ' Challenges need 3 players.' : ''}</p>}
         {canChallenge && (
           <button className="btn-danger !w-auto px-4 !py-2 text-sm" disabled={busy} onClick={() => act({ challenge: true })}>
             ⚖️ Challenge “{lastWord?.word}” instead

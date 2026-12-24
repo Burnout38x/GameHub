@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REPAIR_COST, SHOTS_PER_PLAYER, START_GOLD, TURN_INCOME } from '@/lib/fortress/content';
-import { DEFAULT_DESIGN, TEMPLATE_ORDER, designCost, designProblem, dropPiece, parseDesign, templateDesign } from '@/lib/fortress/design';
+import { DEFAULT_DESIGN, TEMPLATE_ORDER, buildContribution, designCost, designHp, designProblem, dropPiece, parseDesign, templateDesign } from '@/lib/fortress/design';
 import { AI_LEVELS, MISSIONS } from '@/lib/fortress/missions';
 import { createWorld, crater, groundAt, royalsOf } from '@/lib/fortress/world';
 import { simulateShot } from '@/lib/fortress/physics';
 import { planAiShot, solvePower } from '@/lib/fortress/ai';
-import { activePlayer, activePlayerIndex, applyAction, createMatch, forfeit, missionStars, shotAllowance, type MatchState } from '@/lib/fortress/match';
+import { activePlayer, activePlayerIndex, applyAction, createMatch, forfeit, repairProblem, missionStars, shotAllowance, type MatchState } from '@/lib/fortress/match';
 import { advanceSiege, createOnlineSiege, forfeitSiege, parseOnlineSiege, playerOrder, publicSiege, settleSiege, submitDesign } from '@/lib/fortress/online';
 import { verifyMissionRun } from '@/lib/fortress/campaign';
 
@@ -237,4 +237,39 @@ test('campaign reports must be self-consistent', () => {
   assert.ok('error' in verifyMissionRun({ mission: 13, stars: 1, shots: 4 }));
   assert.ok('error' in verifyMissionRun({ mission: 2, stars: 0, shots: 4 }));
   assert.ok('error' in verifyMissionRun({ mission: 2, stars: 1, shots: SHOTS_PER_PLAYER + 1 }));
+});
+
+test('co-op ammo budgets divide the exact build cost, including odd prices', () => {
+  const tower = templateDesign('spire', { frame: 'wood', floors: 'wood', walls: 'wood' });
+  const cost = designCost(tower);
+  assert.equal(cost % 2, 1);
+  const match = createMatch({ kind: 'coop', level: 2 }, 5, [tower, null], ['A', 'B']);
+  assert.equal(match.players[0].gold + match.players[2].gold, 2 * START_GOLD - cost);
+  assert.equal(match.players[0].gold, START_GOLD - buildContribution(cost, 0));
+  assert.equal(match.players[2].gold, START_GOLD - buildContribution(cost, 1));
+  assert.equal(buildContribution(cost), cost);
+});
+
+test('the workshop shows the same hit points as the individual blocks in the world', () => {
+  for (const template of TEMPLATE_ORDER) {
+    const design = templateDesign(template, { frame: 'stone', floors: 'wood', walls: 'steel' });
+    const world = createWorld(10, [design, null]);
+    assert.equal(designHp(design), world.bodies.reduce((hp, body) => hp + (body.kind === 'block' ? body.hp : 0), 0));
+  }
+});
+
+test('repairs cannot waste gold on an undamaged fortress and can put out a fire', () => {
+  const match = createMatch({ kind: 'mission', mission: 1 }, 11, [DEFAULT_DESIGN, null], ['A']);
+  const gold = match.players[0].gold;
+  assert.match(repairProblem(match)!, /No wounded/);
+  assert.ok('error' in applyAction(match, { type: 'repair' }));
+  assert.equal(match.players[0].gold, gold);
+  const block = match.world.bodies.find(body => body.side === 0 && body.kind === 'block');
+  assert.ok(block && block.kind === 'block');
+  block.burn = 2;
+  assert.equal(repairProblem(match), null);
+  const repaired = applyAction(match, { type: 'repair' });
+  assert.ok(!('error' in repaired));
+  assert.equal(repaired.state.players[0].gold, gold - REPAIR_COST);
+  assert.ok(repaired.state.world.bodies.every(body => body.kind !== 'block' || body.burn === 0));
 });

@@ -18,7 +18,7 @@ export default function GamePicker() {
   }
   const game = pick === null ? null : picks[pick];
   return <div className="glass game-picker draw-panel">
-    <div className="draw-art"><Image key={game?.slug ?? 'deck'} src={`/covers/${game?.slug ?? 'whot'}.webp`} alt="" fill sizes="(max-width: 500px) 88px, 140px" /></div>
+    <div className="draw-art"><Image key={game?.slug ?? 'deck'} src={`/covers/${game?.slug ?? 'whot'}.webp`} alt="" fill sizes="(max-width: 700px) 96vw, 336px" /></div>
     <div className="draw-panel-copy">
       <div className="draw-content" aria-live="polite" aria-atomic="true">
         {game ? <div className="suggestion-enter" key={game.slug}><p className="text-sm font-semibold text-[#9cddd2]">Your next game</p><h2 className="mt-2 text-2xl font-bold">{game.name}</h2><p className="mt-3 text-sm leading-relaxed text-white/65">{game.detail}</p></div> : <><h2 className="text-2xl font-bold">Draw a game</h2><p className="mt-3 text-sm leading-relaxed text-white/65">Get a random pass-and-play pick for your group.</p></>}

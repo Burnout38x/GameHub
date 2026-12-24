@@ -22,7 +22,13 @@ export function CountdownRing({ deadline, seconds, now, color = 'var(--accent)' 
 
 export interface BoardRow { id: string; name: string; points: number; gain?: number; note?: string }
 
-export function Standings({ rows, me, title = 'Standings' }: { rows: BoardRow[]; me: string; title?: string }) {
+type Unit = 'hands' | 'pts' | 'reads';
+function score(points: number, unit?: Unit) {
+  if (!unit) return points.toLocaleString();
+  return points.toLocaleString() + ' ' + (points === 1 ? unit.slice(0, -1) : unit);
+}
+
+export function Standings({ rows, me, title = 'Standings', unit }: { rows: BoardRow[]; me: string; title?: string; unit?: Unit }) {
   return (
     <section aria-label={title}>
       <h3 className="mb-2 text-xs font-black uppercase tracking-widest text-white/60">{title}</h3>
@@ -32,7 +38,7 @@ export function Standings({ rows, me, title = 'Standings' }: { rows: BoardRow[];
             <span className={s.rank}>{rows.findIndex(entry => entry.points === row.points) + 1}</span>
             <span className={s.name}>{row.name}{row.id === me ? ' (you)' : ''}{row.note ? <span className="ml-2 text-xs font-bold text-white/60">{row.note}</span> : null}</span>
             {row.gain ? <span className={s.gain}>+{row.gain}</span> : null}
-            <span className={s.pts}>{row.points.toLocaleString()}</span>
+            <span className={s.pts}>{score(row.points, unit)}</span>
           </li>
         ))}
       </ol>
@@ -40,29 +46,23 @@ export function Standings({ rows, me, title = 'Standings' }: { rows: BoardRow[];
   );
 }
 
-export function Podium({ rows, unit }: { rows: BoardRow[]; unit: string }) {
-  if (rows.length > 3 || new Set(rows.map(row => row.points)).size < rows.length) {
-    return <div className={s.card}><Standings rows={rows} me="" title="Final standings" /></div>;
+export function Podium({ rows, unit }: { rows: BoardRow[]; unit: Unit }) {
+  if (rows.length < 2 || rows.length > 3 || new Set(rows.map(row => row.points)).size < rows.length) {
+    return <div className={s.card}><Standings rows={rows} me="" title="Final standings" unit={unit} /></div>;
   }
-  const [first, second, third] = rows;
-  const step = (row: BoardRow | undefined, place: 1 | 2 | 3) => (
-    <div className={s.step}>
-      {row ? <>
-        <span className="text-2xl" aria-hidden="true">{place === 1 ? '👑' : place === 2 ? '🥈' : '🥉'}</span>
-        <span className="max-w-full truncate text-sm font-black">{row.name}</span>
-        <span className="text-xs font-bold text-white/65">{row.points.toLocaleString()} {unit}</span>
-      </> : null}
-      <div className={`${s.block} ${place === 1 ? s.p1 : place === 2 ? s.p2 : s.p3}`} aria-hidden="true">{row ? place : ''}</div>
-    </div>
-  );
   return (
-    <div className={`${s.card}`} style={{ ['--tint' as string]: '#f59e0b' }}>
+    <div className={s.card}>
       <h2 className="mb-4 text-center text-2xl font-black">Final standings</h2>
-      <div className={s.podium} role="list" aria-label="Podium">
-        <div role="listitem" aria-label={second ? `Second: ${second.name}, ${second.points} ${unit}` : 'Second place empty'}>{step(second, 2)}</div>
-        <div role="listitem" aria-label={first ? `Winner: ${first.name}, ${first.points} ${unit}` : 'No winner'}>{step(first, 1)}</div>
-        <div role="listitem" aria-label={third ? `Third: ${third.name}, ${third.points} ${unit}` : 'Third place empty'}>{step(third, 3)}</div>
-      </div>
+      <ol className={s.podium} aria-label="Podium">
+        {rows.map((row, index) => (
+          <li key={row.id} className={s.step}>
+            <span className="text-2xl" aria-hidden="true">{['👑', '🥈', '🥉'][index]}</span>
+            <span className="max-w-full text-sm font-black [overflow-wrap:anywhere]">{row.name}</span>
+            <span className="text-xs font-bold text-white/65">{score(row.points, unit)}</span>
+            <div className={`${s.block} ${[s.p1, s.p2, s.p3][index]}`} aria-hidden="true">{index + 1}</div>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

@@ -1,9 +1,9 @@
-import { isCurrentRound } from '@/lib/server/multiplayer-rules';
+import { revealRound } from '@/lib/server/round-scores';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextRequest, NextResponse } from 'next/server';
 import { loadRoomContext, jsonError } from '@/lib/server/room-actions';
-import { activeAnswers, allowedAnswers } from '@/lib/server/multiplayer-rules';
+import { allowedAnswers, isCurrentRound } from '@/lib/server/multiplayer-rules';
 import { isTurnBased, deadlinePassed } from '@/lib/game-utils';
 import { hasPicked, pickPoints } from '@/lib/truth-or-dare';
 
@@ -11,11 +11,11 @@ import { hasPicked, pickPoints } from '@/lib/truth-or-dare';
 async function handlePost(req: NextRequest, { params }: { params: { code: string } }) {
   const ctx = await loadRoomContext(params.code);
   if (ctx instanceof NextResponse) return ctx;
-  const { admin, userId, room, game, players, me } = ctx;
+  const { admin, userId, room, game, me } = ctx;
 
   if (!me) return jsonError('You are not in this room', 403);
   if (room.status !== 'playing') return jsonError('Game is not running', 409);
-  const body = await req.json().catch(() => ({}));
+  const body = (await req.json().catch(() => null)) ?? {};
   if (!isCurrentRound(body.fromRound, room.current_round)) return jsonError('The round has changed. Refresh the room before acting.', 409);
   const { answer } = body;
   if (room.round_phase !== 'answering') return jsonError('Round already revealed', 409);
@@ -28,15 +28,9 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
 
   // Timed rooms: late answers are rejected and the round reveals as-is.
   if (room.answer_seconds && deadlinePassed(room.round_state?.deadline)) {
-    await admin
-      .from('rooms')
-      .update({ round_phase: 'revealed' })
-      .eq('id', room.id)
-      .eq('current_round', room.current_round)
-      .eq('round_phase', 'answering');
+    await revealRound(ctx);
     return jsonError('Time is up — round is over', 409);
   }
-
 
   if (typeof answer !== 'string' || answer.length === 0 || answer.length > 200)
     return jsonError('Bad answer');
@@ -55,6 +49,9 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     points = isCorrect ? 1 : 0;
   } else {
     const cfg = game.config ?? {};
+    // The countdown is shared. Players may still report a completed task when time runs out.
+    if (Number(cfg.timerSeconds) > 0 && answer === cfg.scoreChoice && !room.round_state?.challengeDeadline)
+      return jsonError('Start the timer before marking the challenge complete.', 409);
     if (cfg.scoreChoice) points = answer === cfg.scoreChoice ? (picking ? pickPoints(room.round_state.pick.kind) : 1) : 0; // Truth-or-Dare / 2-Min Challenge
     else if (cfg.countLabel) points = answer === cfg.countLabel ? 1 : 0; // Never Have I Ever counts "I Have"
     // Would You Rather: match bonus handled below once everyone answered
@@ -72,34 +69,13 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     if (insErr.message.includes('duplicate')) return jsonError('Already answered', 409);
     return jsonError(insErr.message, 500);
   }
-  if (points > 0) {
-    await admin.from('room_players').update({ score: me.score + points }).eq('id', me.id);
+  // Keep in-progress rooms that predate deferred scoring compatible.
+  if (points > 0 && !room.round_state?.openingScores) {
+    const { error } = await admin.from('room_players').update({ score: me.score + points }).eq('id', me.id);
+    if (error) return jsonError('Could not save your score. Please retry.', 503);
   }
-
-  // Reveal when everyone required has answered.
-  const { data: storedAnswers } = await admin
-    .from('round_answers')
-    .select('profile_id, answer')
-    .eq('room_id', room.id)
-    .eq('round_index', room.current_round);
-  const allAnswers = activeAnswers(storedAnswers ?? [], players);
-  const done = turnBased ? true : (allAnswers?.length ?? 0) >= players.length;
-
-  if (done) {
-    // Would You Rather "great minds" bonus: everyone picked the same side (2+ players).
-    if (game.config?.optionsFromContent && !turnBased && players.length > 1 && allAnswers) {
-      const values = allAnswers.map((a) => a.answer?.value);
-      if (values.length === players.length && new Set(values).size === 1) {
-        // WYR awards no points on submit, so the loaded scores are still current.
-        for (const p of players) {
-          await admin.from('room_players').update({ score: p.score + 1 }).eq('id', p.id);
-        }
-      }
-    }
-    await admin.from('rooms').update({ round_phase: 'revealed' }).eq('id', room.id).eq('current_round', room.current_round).eq('round_phase', 'answering');
-  }
-
-  return NextResponse.json({ ok: true, isCorrect, points });
+  const revealed = await revealRound(ctx);
+  return NextResponse.json(revealed ? { ok: true, isCorrect, points } : { ok: true });
 }
 
 export async function POST(req: Request, context: { params: Promise<{ code: string }> }) {

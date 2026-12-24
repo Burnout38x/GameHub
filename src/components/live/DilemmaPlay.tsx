@@ -24,6 +24,7 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
   const needsGuess = room || !inSeat;
   const current = draft.round === view.index ? draft : { round: view.index, choice: null, guess: null };
   const locked = !!view.mine;
+  const expired = now >= view.deadline;
   const choosing = view.phase === 'choose' && !view.ended;
   const ready = (!needsChoice || current.choice !== null) && (!needsGuess || current.guess !== null);
   const reveal = view.phase === 'reveal' ? view.reveal : null;
@@ -40,7 +41,7 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
 
   const set = (patch: Partial<typeof current>) => { play('flip'); setDraft({ ...current, ...patch }); };
   const lock = async () => {
-    if (!ready || busy) return;
+    if (!ready || busy || expired) return;
     play('lock');
     await send({ type: 'pick', round: view.index, ...(needsChoice ? { choice: current.choice } : {}), ...(needsGuess ? { guess: current.guess } : {}) });
   };
@@ -54,7 +55,7 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
           const selected = current[field] === index;
           return (
             <button key={index} type="button" className={`${s.answer} ${selected ? s.picked : ''} ${current[field] !== null && !selected ? s.dim : ''}`}
-              style={{ ['--tile' as string]: TILE_COLORS[index] } as CSSProperties} aria-pressed={selected} disabled={locked || !choosing}
+              style={{ ['--tile' as string]: TILE_COLORS[index] } as CSSProperties} aria-pressed={selected} disabled={locked || !choosing || expired || busy}
               onClick={() => set({ [field]: index })}>
               <span className={s.letter} aria-hidden="true">{LETTERS[index]}</span>
               <span className={s.answerText}>{option}</span>
@@ -89,7 +90,7 @@ export default function DilemmaPlay({ code, initial, userId, onFinished }: Props
       {choosing && !locked && <>
         {needsChoice && optionButtons('choice', room ? '1. What would YOU do?' : 'Your honest answer')}
         {needsGuess && optionButtons('guess', room ? '2. What will most people pick?' : `Your guess for ${seatName}`)}
-        <button type="button" className="btn" disabled={!ready || busy} onClick={() => void lock()}>{busy ? 'Locking in…' : '🔒 Lock it in'}</button>
+        <button type="button" className="btn" disabled={!ready || busy || expired} onClick={() => void lock()}>{expired ? 'Time’s up' : busy ? 'Locking in…' : '🔒 Lock it in'}</button>
       </>}
 
       {choosing && locked && (

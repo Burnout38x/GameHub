@@ -12,7 +12,7 @@ export interface HiddenRule {
 export const RULES: HiddenRule[] = [
   { kind: 'number', name: 'Even numbers', desc: 'The number is divisible by 2.', examples: ['2', '18', '44'], rejects: ['3', '17', '41'], id: 'even' },
   { kind: 'number', name: 'Multiples of 3', desc: 'The number is divisible by 3.', examples: ['3', '21', '48'], rejects: ['10', '22', '50'], id: 'm3' },
-  { kind: 'number', name: 'Numbers ending in 5', desc: 'The final digit is 5.', examples: ['5', '35', '105'], rejects: ['15.2', '54', '100'], id: 'end5' },
+  { kind: 'number', name: 'Numbers ending in 5', desc: 'The final digit is 5.', examples: ['5', '35', '105'], rejects: ['12', '54', '100'], id: 'end5' },
   { kind: 'number', name: 'Numbers containing 7', desc: 'At least one digit is 7.', examples: ['7', '27', '704'], rejects: ['16', '28', '400'], id: 'has7' },
   { kind: 'number', name: 'Perfect squares', desc: 'The number is an integer multiplied by itself.', examples: ['4', '25', '144'], rejects: ['8', '20', '145'], id: 'square' },
   { kind: 'number', name: 'Prime numbers', desc: 'A whole number greater than 1 with exactly two divisors.', examples: ['2', '17', '43'], rejects: ['1', '21', '49'], id: 'prime' },
@@ -36,12 +36,24 @@ export const RULES: HiddenRule[] = [
   { kind: 'word', name: 'Words in alphabetical letter order', desc: 'Each letter is the same as or later than the previous letter alphabetically.', examples: ['almost', 'billowy', 'chintz'], rejects: ['zebra', 'river', 'table'], id: 'alpha' },
 ];
 
+export function validRuleExample(kind: string, value: string): boolean {
+  const raw = value.trim();
+  if (kind === 'word') return /^[a-z]+$/i.test(raw);
+  return kind === 'number' && /^-?\d+$/.test(raw) && Math.abs(Number(raw)) <= 1_000_000_000;
+}
+
+// Every wrong choice must contradict at least one visible starter clue.
+export function ruleDecoys(rule: HiddenRule): HiddenRule[] {
+  return RULES.filter(candidate => candidate.kind === rule.kind && candidate.id !== rule.id &&
+    (rule.examples.slice(0, 2).some(example => !ruleAccepts(candidate, example)) ||
+      rule.rejects.slice(0, 2).some(example => ruleAccepts(candidate, example))));
+}
+
 export function ruleAccepts(rule: HiddenRule, val: string): boolean {
   const raw = String(val).trim();
+  if (!validRuleExample(rule.kind, raw)) return false;
   const w = normalize(raw);
   const n = Number(raw);
-  if (rule.kind === 'number' && (!/^-?\d+$/.test(raw) || !Number.isSafeInteger(n) || Math.abs(n) > 1_000_000_000)) return false;
-  if (rule.kind === 'word' && !/^[a-z]+$/i.test(raw)) return false;
   switch (rule.id) {
     case 'even': return Number.isInteger(n) && n % 2 === 0;
     case 'm3': return Number.isInteger(n) && n % 3 === 0;

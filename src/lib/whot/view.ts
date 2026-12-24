@@ -6,6 +6,14 @@ export const TURN_SECONDS = 30;
 export const BETWEEN_MS = 7000;
 export const MAX_HANDS = 7;
 
+/** A shared tender can give more than one player a win. A simple majority
+ * does not settle a series while a rival can still catch the leader. */
+export function whotSeriesOver(wins: number[], handNo: number, hands: number): boolean {
+  if (handNo >= hands) return true;
+  const [leader, runnerUp] = [...wins].sort((a, b) => b - a);
+  return leader > runnerUp + (hands - handNo);
+}
+
 export interface WhotSeatView { id: string; name: string; count: number; cards: number[] | null }
 
 export interface WhotView {

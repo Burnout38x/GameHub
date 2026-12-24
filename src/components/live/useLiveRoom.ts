@@ -32,19 +32,20 @@ export function useLiveRoom<V extends LiveViewBase>(code: string, initial: V, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const offsetRef = useRef(0);
-  const versionRef = useRef(initial.version);
+  const lastServerTime = useRef(0);
   const viewRef = useRef(initial);
   const advancedRef = useRef('');
   const finishedRef = useRef(onFinished);
   useEffect(() => { finishedRef.current = onFinished; }, [onFinished]);
 
   const absorb = useCallback((data: Payload<V>) => {
-    if (typeof data.serverNow === 'number') offsetRef.current = data.serverNow - Date.now();
-    if (data.view && data.view.version >= versionRef.current) {
-      versionRef.current = data.view.version;
-      viewRef.current = data.view;
-      setView(data.view);
-    }
+    if (!data.view || data.view.version < viewRef.current.version) return;
+    // The question can go live without a version change. A slow pre-countdown poll must not hide it again.
+    if (data.view.version === viewRef.current.version && data.serverNow < lastServerTime.current) return;
+    lastServerTime.current = data.serverNow;
+    offsetRef.current = data.serverNow - Date.now();
+    viewRef.current = data.view;
+    setView(data.view);
     if (data.status === 'finished') finishedRef.current();
   }, []);
 
@@ -108,7 +109,10 @@ export function useLiveRoom<V extends LiveViewBase>(code: string, initial: V, on
         advancedRef.current = key;
         // A busy room (409/503) or a dropped connection: try again on a later tick.
         const retry = () => { setTimeout(() => { if (advancedRef.current === key) advancedRef.current = ''; }, RETRY_MS); };
-        void post({ action: 'advance' }).then(result => { if (!result.ok) retry(); }, retry);
+        void post({ action: 'advance' }).then(result => {
+          // A fast device may get HTTP 200 before the server deadline, without a state change.
+          if (!result.ok || viewRef.current.version === current.version) retry();
+        }, retry);
       }
       // Keep the deadline nudge working even when every player backgrounds the tab.
       // Only the foreground countdown needs intermediate ticks.

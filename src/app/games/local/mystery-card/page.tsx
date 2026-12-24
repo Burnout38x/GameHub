@@ -1,11 +1,13 @@
 'use client';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import Link from 'next/link';
+import { LocalResults, LocalScores } from '@/components/local/LocalScores';
+import LocalSetup from '@/components/local/LocalSetup';
+import LocalProgress from '@/components/local/LocalProgress';
 import { shuffle } from '@/lib/game-utils';
 import { MYSTERY_QUESTIONS, type MysteryQuestion } from '@/lib/local-games/mystery-questions';
 
 import PlayersEditor from '@/components/local/PlayersEditor';
-import { sampleQuestions, rankPlayers, validateNames } from '@/lib/local-games/logic';
+import { sampleQuestions, validateNames } from '@/lib/local-games/logic';
 
 type Phase = 'setup' | 'play' | 'result';
 type Mode = 'race' | 'turn';
@@ -16,7 +18,8 @@ export default function MysteryCardPage() {
   const [names, setNames] = useState<string[]>(['Player 1', 'Player 2']);
   const [difficulty, setDifficulty] = useState('mixed');
   const [category, setCategory] = useState('all');
-  const [rounds, setRounds] = useState('10');
+  const [counts, setCounts] = useState({ race: '10', turn: '3' });
+  const rounds = counts[mode];
   const [timerLen, setTimerLen] = useState('15');
   const [error, setError] = useState('');
 
@@ -37,26 +40,21 @@ export default function MysteryCardPage() {
 
   useEffect(() => () => clearTimeout(nextTimeout.current ?? undefined), []);
 
-  function switchMode(m: Mode) {
-    setMode(m);
-    setRounds(m === 'race' ? '10' : '3');
-  }
+  const questionTotal = Number(rounds) * (mode === 'turn' ? names.length : 1);
+  const pool = MYSTERY_QUESTIONS.filter(item =>
+    (difficulty === 'mixed' || item.difficulty === difficulty) &&
+    (category === 'all' || item.category === category)
+  );
 
   function start() {
     const trimmed = names.map((n) => n.trim());
     const validation = validateNames(trimmed);
     if (validation) return setError(validation);
     setError('');
-    let pool = MYSTERY_QUESTIONS.filter(
-      (item) =>
-        (difficulty === 'mixed' || item.difficulty === difficulty) &&
-        (category === 'all' || item.category === category)
-    );
-    if (!pool.length) pool = MYSTERY_QUESTIONS;
-    const count = Number(rounds) * (mode === 'turn' ? trimmed.length : 1);
+    if (!pool.length) return setError('Choose a different difficulty or card type.');
     setPlayers(trimmed);
     setScores(trimmed.map(() => 0));
-    setQuestions(sampleQuestions(pool, count).map((item) => ({ ...item, options: shuffle(item.options) })));
+    setQuestions(sampleQuestions(pool, questionTotal).map((item) => ({ ...item, options: shuffle(item.options) })));
     setCurrent(0);
     setTimeLeft(Number(timerLen));
     setLocked([]);
@@ -139,175 +137,99 @@ export default function MysteryCardPage() {
 
   if (phase === 'setup') {
     return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7">
-          <div className="pill">🕵️ Pass & Play · same device</div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight">Mystery Card</h1>
-          <p className="mt-1 text-sm text-white/60">
-            A hidden card is described — race to identify it before the timer runs out.
-          </p>
-
-          <span className="field-label">Game mode</span>
-          <div className="grid grid-cols-2 gap-2">
-            {(['race', 'turn'] as Mode[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                className={`option-btn text-center ${mode === m ? 'border-indigo-300/70 bg-indigo-400/[0.15]' : ''}`}
-                aria-pressed={mode === m}
-                onClick={() => switchMode(m)}
-              >
-                {m === 'race' ? '⚡ Everyone at once' : '🔄 Player by player'}
-              </button>
-            ))}
-          </div>
-
-          <span className="field-label">Players ({names.length}/6)</span>
-          <PlayersEditor names={names} onChange={setNames} />
-
-          <label className="field-label" htmlFor="difficulty">Difficulty</label>
-          <select id="difficulty" className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-            <option value="mixed">🎲 Mixed</option>
-            <option value="easy">😌 Easy</option>
-            <option value="medium">🙂 Medium</option>
-            <option value="hard">🔥 Hard</option>
-            <option value="expert">🧠 Expert</option>
-          </select>
-
-          <label className="field-label" htmlFor="category">Card type</label>
-          <select id="category" className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="all">Living and non-living</option>
-            <option value="living">Living only</option>
-            <option value="nonliving">Non-living only</option>
-          </select>
-
-          <label className="field-label" htmlFor="rounds">
-            {mode === 'race' ? 'Number of rounds' : 'Questions per player'}
-          </label>
-          <select id="rounds" className="input" value={rounds} onChange={(e) => setRounds(e.target.value)}>
-            {(mode === 'race' ? ['5', '10', '15', '20'] : ['2', '3', '5', '7']).map((r) => (
-              <option key={r} value={r}>{r}</option>
-            ))}
-          </select>
-
-          <label className="field-label" htmlFor="timer">Timer per question</label>
-          <select id="timer" className="input" value={timerLen} onChange={(e) => setTimerLen(e.target.value)}>
-            {['10', '15', '20', '30'].map((t) => (
-              <option key={t} value={t}>{t} seconds</option>
-            ))}
-          </select>
-
-          {mode === 'race' && (
-            <div className="glass-sm mt-4 p-4 text-sm leading-relaxed text-white/70">
-              <strong>Everyone at once:</strong> each answer shows a button for every player — tap your
-              name under the answer you choose. A wrong answer locks you out for the round; the first
-              correct answer wins.
-            </div>
-          )}
-
-          {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={start}>Start game</button>
-            <Link href="/games" className="btn-secondary text-center">Back to games</Link>
-          </div>
+      <LocalSetup slug="mystery-card" onStart={start} error={error}
+        rules="Identify a card from its clues. Earn 100 points plus 2 for every second left. Pick a race or give everyone the same number of turns."
+        summary={<>{names.length} players · {questionTotal} questions · {duration}s each</>}>
+        <span className="field-label">Game mode</span>
+        <div className="grid grid-cols-2 gap-2">
+          {(['race', 'turn'] as Mode[]).map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={`option-btn text-center ${mode === m ? 'border-[var(--accent-cool)] ring-1 ring-[var(--accent-cool)]' : ''}`}
+              aria-pressed={mode === m}
+              onClick={() => setMode(m)}
+            >
+              {m === 'race' ? '⚡ Everyone at once' : '🔄 Player by player'}
+            </button>
+          ))}
         </div>
-      </div>
+
+        <span className="field-label">Players ({names.length}/6)</span>
+        <PlayersEditor names={names} onChange={setNames} />
+
+        <label className="field-label" htmlFor="difficulty">Difficulty</label>
+        <select id="difficulty" className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+          <option value="mixed">🎲 Mixed</option>
+          <option value="easy">😌 Easy</option>
+          <option value="medium">🙂 Medium</option>
+          <option value="hard">🔥 Hard</option>
+          <option value="expert">🧠 Expert</option>
+        </select>
+
+        <label className="field-label" htmlFor="category">Card type</label>
+        <select id="category" className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="all">Living and non-living</option>
+          <option value="living">Living only</option>
+          <option value="nonliving">Non-living only</option>
+        </select>
+
+        <label className="field-label" htmlFor="rounds">
+          {mode === 'race' ? 'Number of rounds' : 'Questions per player'}
+        </label>
+        <select id="rounds" className="input" value={rounds} onChange={(e) => setCounts({ ...counts, [mode]: e.target.value })}>
+          {(mode === 'race' ? ['5', '10', '15', '20'] : ['2', '3', '5', '7']).map((r) => (
+            <option key={r} value={r}>{r}</option>
+          ))}
+        </select>
+
+        <label className="field-label" htmlFor="timer">Timer per question</label>
+        <select id="timer" className="input" value={timerLen} onChange={(e) => setTimerLen(e.target.value)}>
+          {['10', '15', '20', '30'].map((t) => (
+            <option key={t} value={t}>{t} seconds</option>
+          ))}
+        </select>
+
+        {mode === 'race' && <p className="mt-3 text-sm text-white/75">Tap your name under your answer. A miss costs up to 10 points and locks you out for the round.</p>}
+        {questionTotal > pool.length && <p className="mt-3 text-sm text-white/75">The {pool.length} matching clues will reshuffle during this game.</p>}
+      </LocalSetup>
     );
   }
 
   if (phase === 'result') {
-    const ranked = rankPlayers(players, scores);
-    return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7 text-center">
-          <div className="text-5xl">🎉</div>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">Game complete</h1>
-          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {ranked.map((r) => (
-              <div key={r.name} className="glass-sm px-4 py-4">
-                <div className="text-3xl">{r.rank === 1 ? '🏆' : `#${r.rank}`}
-                {r.rank === 1 && ranked.filter((p) => p.rank === 1).length > 1 && <div className="text-sm">Joint winner</div>}</div>
-                <div className="mt-1 font-black">{r.name}</div>
-                <div className="text-sm text-white/60">{r.score} points</div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={() => setPhase('setup')}>Play again</button>
-            <Link href="/games" className="btn-secondary text-center">All games</Link>
-          </div>
-        </div>
-      </div>
-    );
+    return <LocalResults players={players} scores={scores} title="Game complete" onReplay={() => setPhase('setup')} />;
   }
 
   return (
     <div className="mx-auto mt-4 flex w-full max-w-xl flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex-1">
-          <div className="flex justify-between text-[13px] font-bold text-white/55">
-            <span>
-              {mode === 'race'
-                ? `Round ${current + 1} of ${questions.length}`
-                : `Question ${current + 1} of ${questions.length}`}
-            </span>
-            <span>{mode === 'race' ? '⚡ Everyone at once' : '🔄 Player by player'}</span>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="progress-fill h-full w-full origin-left rounded-full"
-              style={{ transform: `scaleX(${(current / questions.length)})`, background: 'linear-gradient(90deg,var(--accent-cool),var(--accent))' }}
-            />
-          </div>
-        </div>
-        <div
-          className={`grid h-16 w-16 shrink-0 place-items-center rounded-full border-[3px] bg-black/[0.25] text-xl font-black ${
-            timeLeft <= 5 ? 'border-red-400/80 text-red-300' : 'border-indigo-300/70'
-          }`}
-        >
-          {Math.max(0, timeLeft)}
-        </div>
-      </div>
+      <LocalProgress step={current + 1} total={questions.length} title={mode === 'race' ? 'Round' : 'Question'} detail={mode === 'race' ? 'Everyone at once' : 'Player by player'} seconds={timeLeft} urgent={5} />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {players.map((p, i) => (
-          <div
-            key={p}
-            className={`glass-sm px-4 py-3 ${mode === 'turn' && i === turnPlayer ? 'outline outline-2 outline-pink-400/70' : ''}`}
-          >
-            <div className="truncate text-xs text-white/60">
-              {p}
-              {mode === 'turn' && i === turnPlayer ? ' 🎯' : ''}
-              {locked.includes(i) ? ' 🔒' : ''}
-            </div>
-            <div className="mt-1 text-2xl font-black">{scores[i]}</div>
-          </div>
-        ))}
-      </div>
+      <LocalScores players={players} scores={scores} active={mode === 'turn' ? turnPlayer : null} locked={locked} />
 
-      <div className="glass flex min-h-[140px] flex-col items-center justify-center gap-3 p-6 text-center">
+      <div className="glass flex flex-col items-center justify-center gap-2 p-3 text-center sm:p-6">
         <div className="pill">
           {q.category === 'living' ? '🌱 Living' : '🧱 Non-living'} · {q.difficulty}
         </div>
         {mode === 'turn' && <div className="pill">🎯 {players[turnPlayer]}&apos;s turn</div>}
-        <div className="text-xl font-black leading-snug tracking-tight sm:text-2xl">{q.clue}</div>
+        <div className="text-lg font-black leading-snug tracking-tight sm:text-2xl">{q.clue}</div>
       </div>
 
       {mode === 'race' ? (
-        <div className="grid gap-2.5">
+        <div className="grid grid-cols-2 gap-2">
           {q.options.map((option, oi) => (
             <div
               key={option}
-              className={`glass-sm p-4 ${roundOver && option === q.answer ? '!border-emerald-400/75 bg-emerald-400/[0.12]' : ''}`}
+              className={`glass-sm flex flex-col justify-between p-2 sm:p-3 ${roundOver && option === q.answer ? '!border-emerald-400/75 bg-emerald-400/[0.12]' : ''}`}
             >
-              <div className="font-bold">
+              <div className="font-bold" id={`option-${oi}`}>
                 {String.fromCharCode(65 + oi)}. {option}
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
                 {players.map((p, pi) => (
                   <button
                     key={p}
-                    className="rounded-xl border border-white/[0.14] bg-white/10 px-3 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-30"
+                    aria-describedby={`option-${oi}`}
+                    className="min-h-11 rounded-xl border border-white/20 bg-white/10 px-0.5 py-1.5 text-xs font-bold disabled:opacity-35 sm:text-sm"
                     disabled={roundOver || locked.includes(pi)}
                     onClick={() => submitRace(pi, option)}
                   >

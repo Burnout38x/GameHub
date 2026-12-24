@@ -2,13 +2,13 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { GAME_CATEGORIES, gameCategory, matchesGame, type GameMode, type LibraryFilters } from '@/lib/game-library';
+import { gameCover, GAME_CATEGORIES, gameCategory, matchesGame, type GameMode, type LibraryFilters } from '@/lib/game-library';
 import { minimumRoomPlayers, roomCapacity } from '@/lib/game-utils';
 
 type OnlineGame = { id: string; slug: string; name: string; description: string; emoji: string; type: string };
 type LocalGame = { slug: string; name: string; description: string; emoji: string; meta: string };
 type Launch = { mode: Exclude<GameMode, 'all'>; href: string; label: string; accessibleName?: string; meta?: string };
-type Entry = Pick<OnlineGame, 'slug' | 'name' | 'description' | 'emoji'> & { type?: string; launches: Launch[] };
+type Entry = { local?: LocalGame } & Pick<OnlineGame, 'slug' | 'name' | 'description' | 'emoji'> & { type?: string; launches: Launch[] };
 const defaults: LibraryFilters = { search: '', mode: 'all', category: 'all', audience: 'all' };
 const modes = [['all', 'All ways to play'], ['online', 'Online rooms'], ['local', 'Pass & play'], ['solo', 'Solo adventures']] as const;
 const shortModeLabels: Record<GameMode, string> = { all: 'All', online: 'Online', local: 'Pass & play', solo: 'Solo' };
@@ -21,7 +21,7 @@ function catalog(online: OnlineGame[], local: LocalGame[]) {
     const launches: Launch[] = [];
     if (game.type !== 'solo') {
       const max = roomCapacity(game.type);
-      const min = minimumRoomPlayers(game.type);
+      const min = minimumRoomPlayers(game.type, game.slug);
       launches.push({ mode: 'online', href: `/rooms/new?game=${game.slug}`, label: 'Create room', accessibleName: `Create ${game.name} room`, meta: `${min === max ? min : min + '–' + max} players` });
     }
     if (soloLabels[game.slug] || game.type === 'solo') launches.push({ mode: 'solo', href: `/play/${game.slug}`, label: soloLabels[game.slug] ?? 'Play solo' });
@@ -30,25 +30,17 @@ function catalog(online: OnlineGame[], local: LocalGame[]) {
   for (const game of local) {
     const entry = games.get(game.slug) ?? { ...game, launches: [] as Launch[] };
     entry.launches.push({ mode: 'local', href: `/games/local/${game.slug}`, label: 'Pass & play', accessibleName: `Play ${game.name} on one device`, meta: game.meta });
-    games.set(game.slug, entry);
+    games.set(game.slug, { ...entry, local: game });
   }
   return [...games.values()];
 }
 
-const coverSlugs = new Set([
-  'postcards-for-two', 'which-of-us', 'brain-bowl', 'code-crackers', 'doctor-dash', 'emoji-movie', 'fortress-feud',
-  'know-your-partner', 'market-day', 'memory-match', 'mental-math-duel',
-  'movie-trivia', 'mystery-card', 'never-have-i-ever', 'number-guess',
-  'pocket-paradise', 'reverse-definition', 'riddle-rush', 'rule-discoverer',
-  'truth-or-dare', 'two-minute-challenge', 'what-would-you-do', 'who-remembers',
-  'whot', 'word-chain', 'would-you-rather',
-]);
-
 function LibraryCard({ game, mode }: { game: Entry; mode: GameMode }) {
   const [expanded, setExpanded] = useState(false);
   const actions = game.launches.filter(action => mode === 'all' || action.mode === mode);
-  const cover = coverSlugs.has(game.slug) ? `/covers/${game.slug}.webp` : '/brand/game-night.webp';
-  const summary = game.description.match(/^.*?[.!?](?:\s|$)/u)?.[0].trim() || game.description;
+  const cover = gameCover(game.slug);
+  const { name, description } = mode === 'local' && game.local ? game.local : game;
+  const summary = description.match(/^.*?[.!?](?:\s|$)/u)?.[0].trim() || description;
   const detailsId = useId();
 
   return (
@@ -58,15 +50,15 @@ function LibraryCard({ game, mode }: { game: Entry; mode: GameMode }) {
         <button
           type="button"
           className="library-info"
-          aria-label={`${expanded ? 'Hide' : 'Show'} details for ${game.name}`}
+          aria-label={`${expanded ? 'Hide' : 'Show'} details for ${name}`}
           aria-controls={detailsId}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         ><span aria-hidden="true">{expanded ? '×' : 'i'}</span></button>
       </div>
       <div className="library-body">
-        <h3>{game.name}</h3>
-        <p className="library-summary">{expanded ? game.description : summary}</p>
+        <h3>{name}</h3>
+        <p className="library-summary">{expanded ? description : summary}</p>
         <div id={detailsId} hidden={!expanded} className="library-details">
           {expanded && actions.map(action => <p key={action.mode}><strong>{action.label.replace(/ →$/, '')}</strong> · {action.meta ?? '1 player'}</p>)}
         </div>
@@ -88,7 +80,7 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
   useEffect(() => {
     function readMode() {
       const mode = window.location.hash.slice(1);
-      if (mode === 'local' || mode === 'online' || mode === 'solo') setFilters(previous => ({ ...previous, mode }));
+      setFilters(previous => ({ ...previous, mode: mode === 'local' || mode === 'online' || mode === 'solo' ? mode : 'all' }));
     }
     readMode();
     window.addEventListener('hashchange', readMode);
@@ -106,19 +98,51 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
   const games = useMemo(() => catalog(online, local), [online, local]);
   const { search, audience, mode, category } = filters;
   const matching = useMemo(() => games.filter(game =>
-    game.launches.length > 0 && matchesGame(game, { search, audience, category: 'all', mode: 'all' }, game.launches[0].mode)
+    game.launches.length > 0 && [game, game.local].some(entry => entry && matchesGame(entry, { search, audience, category: 'all', mode: 'all' }, game.launches[0].mode))
   ), [games, search, audience]);
   const forMode = matching.filter(game => mode === 'all' || game.launches.some(action => action.mode === mode));
   const forCategory = matching.filter(game => category === 'all' || gameCategory(game) === category);
   const visible = forMode.filter(game => category === 'all' || gameCategory(game) === category);
-  const reset = () => setFilters(defaults);
-  return <div className="collection-layout">
+  function changeSearch(search: string) {
+    const url = new URL(window.location.href);
+    if (search.trim()) url.searchParams.set('q', search);
+    else url.searchParams.delete('q');
+    window.history.replaceState(window.history.state, '', url);
+    setFilters({ ...filters, search });
+  }
+  function changeMode(next: GameMode, resetAll = false) {
+    const url = new URL(window.location.href);
+    url.hash = next === 'all' ? '' : next;
+    if (resetAll) url.searchParams.delete('q');
+    window.history.replaceState(window.history.state, '', url);
+    setFilters(resetAll ? defaults : { ...filters, mode: next });
+  }
+  const reset = () => changeMode('all', true);
+  return <>
+    {mode === 'all' && category === 'all' && !search.trim() && online.some(game => game.slug === 'whot' && game.type !== 'solo') && (
+        <section className="whot-feature" aria-labelledby="whot-feature-title">
+          <Image src="/brand/whot-feature.webp" alt="" fill preload sizes="(min-width: 1200px) 1160px, 100vw" />
+          <div className="whot-copy">
+            <p>Featured card game</p>
+            <h2 id="whot-feature-title">Whot!</h2>
+            <div className="whot-rule">Match the shape or number. Be the first to empty your hand.</div>
+            <div className="whot-links">
+              <Link href="/play/whot">Play solo <span aria-hidden="true">→</span></Link>
+              <Link href="/rooms/new?game=whot">Start a room</Link>
+            </div>
+          </div>
+        </section>
+    )}
+    <div className="collection-layout">
     <aside className="collection-index">
       <details ref={categoryMenu} className="index-menu">
         <summary><span className="index-desktop-label">Categories</span><span className="index-mobile-label">Categories · {GAME_CATEGORIES.find(item => item.id === filters.category)?.label ?? 'All games'}</span></summary>
         <div role="group" aria-label="Game categories" className="index-list">
           {([{ id: 'all', label: 'All games' }, ...GAME_CATEGORIES] as const).map(item =>
-            <button key={item.id} aria-pressed={filters.category === item.id} onClick={() => setFilters({ ...filters, category: item.id })}>
+            <button key={item.id} aria-pressed={filters.category === item.id} onClick={() => {
+              setFilters({ ...filters, category: item.id });
+              if (categoryMenu.current && window.matchMedia?.('(max-width: 859px)').matches) categoryMenu.current.open = false;
+            }}>
               {item.label}<small>{forMode.filter(game => item.id === 'all' || gameCategory(game) === item.id).length}</small>
             </button>)}
         </div>
@@ -128,10 +152,10 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
     <div className="collection-controls">
       <div role="search">
         <label className="sr-only" htmlFor="game-search">Find a game</label>
-        <input id="game-search" className="input" type="search" placeholder="Search games" maxLength={100} value={filters.search} onChange={event => setFilters({ ...filters, search: event.target.value })} />
+        <input id="game-search" className="input" type="search" placeholder="Search games" maxLength={100} value={filters.search} onChange={event => changeSearch(event.target.value)} />
       </div>
       <div role="group" aria-label="Ways to play" className="mode-switch">{modes.map(([mode,label]) =>
-        <button key={mode} aria-pressed={filters.mode === mode} onClick={() => setFilters({ ...filters, mode })}><span className="mode-full">{label}</span><span aria-hidden="true" className="mode-short">{shortModeLabels[mode]}</span> <small>{forCategory.filter(game => mode === 'all' || game.launches.some(action => action.mode === mode)).length}</small></button>)}</div>
+        <button key={mode} aria-pressed={filters.mode === mode} onClick={() => changeMode(mode)}><span className="mode-full">{label}</span><span aria-hidden="true" className="mode-short">{shortModeLabels[mode]}</span> <small>{forCategory.filter(game => mode === 'all' || game.launches.some(action => action.mode === mode)).length}</small></button>)}</div>
     </div>
     <div className="flex items-center justify-between"><p role="status" className="text-sm text-white/65">{visible.length} {visible.length === 1 ? 'game' : 'games'}</p>
       {(filters.search || filters.category !== 'all' || filters.mode !== 'all') && <button className="nav-link" onClick={reset}>Reset filters</button>}</div>
@@ -147,5 +171,6 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
       </section>;
     })}
     </div>
-  </div>;
+    </div>
+  </>;
 }

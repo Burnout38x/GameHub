@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMarketDay, createMarketDay as createMarket, marketDestinations, marketScores, MARKET_BOARD, type MarketState } from '../src/lib/market-day';
+import { applyMarketDay, createMarketDay as createMarket, marketDestinations, marketScores, previewMarketTrade, MARKET_BOARD, type MarketState } from '../src/lib/market-day';
 // These regression fixtures preserve the original live-room rules. V2 has a separate suite.
 const createMarketDay = (ids: string[], seed = 1) => createMarket(ids, seed, 1);
 const command = (state: MarketState, type: string, extra: Record<string, unknown> = {}, actor = state.players[state.turnIndex].id) => applyMarketDay(state, actor, { expectedVersion: state.version, type, ...extra });
@@ -123,4 +123,39 @@ for (const count of [2,4]) test(`full ${count}-player games finish in exactly te
     assert.throws(()=>command(state,'end'));
     assert.deepEqual(JSON.parse(JSON.stringify(state)),state);
   }
+});
+
+test('Market trade previews include savings, sets, and closing income without moving assets', () => {
+  const state = createMarket(['a', 'b'], 1, 2);
+  state.phase = 'trade';
+  state.turnIndex = 1;
+  state.roundTurn = 1;
+  state.stalls[0] = { ownerId: 'a', level: 1 };
+  state.stalls[3] = { ownerId: 'b', level: 2 };
+  const before = structuredClone(state);
+  const draft = { toId: 'a', give: { cash: 0, supplies: 0, stall: 3 }, receive: coins(4) };
+  const preview = previewMarketTrade(state, draft);
+  assert.ok(preview.effects);
+  assert.equal(preview.closesRound, true);
+  assert.deepEqual(state, before);
+  const pending = command(state, 'offer', draft);
+  assert.deepEqual(previewMarketTrade(pending), preview);
+  const accepted = command(pending, 'accept', {}, 'a');
+  for (const effect of preview.effects) {
+    const player = accepted.players.find(p => p.id === effect.id)!;
+    assert.equal(player.cash, effect.coins);
+    assert.equal(player.supplies, effect.supplies);
+    assert.equal(marketScores(accepted)[effect.id] - marketScores(state)[effect.id], effect.change);
+    assert.equal(marketScores(accepted)[effect.id], effect.total);
+  }
+  assert.equal(preview.effects[1].districtBonus, 3);
+});
+
+test('Trade previews reject unavailable resources and overflowing bags before submission', () => {
+  const state = trade();
+  const draft = { toId: 'b', give: coins(1), receive: supplies(1) };
+  assert.ok(previewMarketTrade(state, draft).effects);
+  assert.ok(previewMarketTrade(state, { ...draft, give: coins(13) }).error);
+  state.players[0].supplies = 12;
+  assert.match(previewMarketTrade(state, draft).error!, /capacity/);
 });

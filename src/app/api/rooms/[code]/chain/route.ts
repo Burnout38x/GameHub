@@ -11,6 +11,7 @@ interface ChainState {
   chain: { word: string; by: string | null; name: string | null }[];
   turnIndex: number;
   challengedTurn?: number;
+  skipped?: boolean;
   finalReview?: boolean;
   challenge: {
     word: string;
@@ -41,7 +42,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   if (game.type !== 'chain') return jsonError('Wrong endpoint');
   if (room.status !== 'playing') return jsonError('Game is not running', 409);
 
-  const body = await req.json().catch(() => ({}));
+  const body = (await req.json().catch(() => null)) ?? {};
   if (!isCurrentRound(body.fromRound, room.current_round)) return jsonError('The round has changed. Refresh the room before acting.', 409);
   const state = room.round_state as unknown as ChainState;
 
@@ -52,7 +53,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     }
     if (turnIndex >= room.total_rounds && update.chain && players.length >= 3) {
       const { error } = await admin.from('rooms').update({
-        round_state: { ...state, ...update, turnIndex, challenge: null, finalReview: true, deadline: null },
+        round_state: { ...state, ...update, turnIndex, skipped: false, challenge: null, finalReview: true, deadline: null },
         turn_player_id: nextTurnPlayer(players, room.turn_player_id),
       }).eq('id', room.id).eq('current_round', room.current_round);
       if (error) return jsonError(error.message, 500);
@@ -61,7 +62,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     if (turnIndex >= room.total_rounds) {
       await admin
         .from('rooms')
-        .update({ round_state: { ...state, ...update, turnIndex, challenge: null } })
+        .update({ round_state: { ...state, ...update, turnIndex, skipped: !update.chain, challenge: null } })
         .eq('id', room.id);
       const { data: fresh } = await admin
         .from('room_players')
@@ -78,6 +79,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
           ...state,
           ...update,
           turnIndex,
+          skipped: !update.chain,
           challenge: null,
           ...(room.answer_seconds ? { deadline: roundDeadline(room.answer_seconds) } : {}),
         },
@@ -142,7 +144,11 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
           ...state,
           chain: succeeded ? state.chain.slice(0, -1) : state.chain,
           challenge: null,
-          lastChallenge: { word: ch.word, succeeded, challengerName: ch.challengerName },
+          lastChallenge: {
+            word: ch.word, succeeded,
+            challengerName: ch.challengerName, submitterName: ch.submitterName,
+            lostPoint: !!(succeeded ? submitter : challenger)?.score,
+          },
           ...(room.answer_seconds ? { deadline: roundDeadline(room.answer_seconds) } : {}),
         },
       })
@@ -159,10 +165,14 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   // ----- Start a challenge (turn player, before submitting their word) -----
   if (body.challenge === true) {
     if (room.turn_player_id !== userId) return jsonError('Not your turn', 403);
+    if (!state.finalReview && room.answer_seconds && deadlinePassed(state.deadline))
+      return jsonError('The challenge window has closed.', 409);
+    if (state.skipped) return jsonError('Only a newly added word can be challenged.', 409);
     if (!canChallengeTurn(state)) return jsonError('Only one challenge is allowed per turn', 409);
     if (players.length < 3) return jsonError('Challenges need at least 3 players', 409);
     if (state.chain.length < 2) return jsonError('Nothing to challenge yet', 409);
     const last = state.chain[state.chain.length - 1];
+    if (!players.some(player => player.profile_id === last.by)) return jsonError('That player has left.', 409);
     if (!last.by || last.by === userId) return jsonError("You can't challenge that word", 409);
     const { error } = await admin
       .from('rooms')
@@ -205,10 +215,11 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   if (state.challenge) return jsonError('Finish the challenge vote first', 409);
   if (room.answer_seconds && deadlinePassed(state.deadline))
     return jsonError('Time is up — your turn was skipped', 409);
-  const word = normalize(String(body.word ?? ''));
+  if (typeof body.word !== 'string') return jsonError('Enter a word.');
+  const word = normalize(body.word);
   if (word.length < 2) return jsonError('Enter a real word with at least two characters');
   if (word.length > 28) return jsonError('Too long');
-  if (!isAssociationWord(String(body.word ?? ''))) return jsonError('Enter one word using letters');
+  if (!isAssociationWord(body.word)) return jsonError('Enter one word using letters');
   if (state.chain.some((c) => normalize(c.word) === word))
     return jsonError('That word has already been used');
 

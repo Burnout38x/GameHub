@@ -4,7 +4,7 @@ export const maxDuration = 30;
 import { NextRequest, NextResponse } from 'next/server';
 import { loadRoomContext, jsonError, finishGame, nextTurnPlayer } from '@/lib/server/room-actions';
 import { buildRuleRound } from '@/lib/server/rule-round';
-import { RULES, ruleAccepts } from '@/lib/local-games/rule-bank';
+import { RULES, ruleAccepts, validRuleExample } from '@/lib/local-games/rule-bank';
 
 /**
  * POST /api/rooms/[code]/rule — Rule Discoverer. The hidden rule id lives in
@@ -21,13 +21,13 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   if (room.status !== 'playing') return jsonError('Game is not running', 409);
   if (room.turn_player_id !== userId) return jsonError('Not your turn', 403);
 
-  const body = await req.json().catch(() => ({}));
+  const body = (await req.json().catch(() => null)) ?? {};
   if (!isCurrentRound(body.fromRound, room.current_round)) return jsonError('The round has changed. Refresh the room before acting.', 409);
   const state = room.round_state as {
     kind: string;
     evidence: { value: string; accepted: boolean; system: boolean; by?: string }[];
     choices: { id: string; name: string; desc: string }[];
-    usedRuleIds: string[];
+    ruledOut?: string[];
     ruleRound: number;
   };
 
@@ -43,6 +43,8 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   if (typeof body.test === 'string') {
     const value = body.test.trim();
     if (!value || value.length > 30) return jsonError('Enter a short word or number to test');
+    if (!validRuleExample(rule.kind, value))
+      return jsonError(rule.kind === 'number' ? 'Use a whole number between −1 billion and 1 billion.' : 'Use one word with letters A–Z.');
     const accepted = ruleAccepts(rule, value);
     const { error } = await admin
       .from('rooms')
@@ -64,6 +66,8 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   const picked = state.choices.find((c) => c.id === body.guessId);
   if (!picked) return jsonError('Pick one of the listed rules');
 
+  if (state.ruledOut?.includes(picked.id)) return jsonError('That rule was already ruled out.', 409);
+
   if (picked.id !== rule.id) {
     await admin
       .from('room_players')
@@ -72,7 +76,11 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     const { error } = await admin
       .from('rooms')
       .update({
-        round_state: { ...state, lastGuess: { name: me.display_name, ruleName: picked.name } },
+        round_state: {
+          ...state,
+          ruledOut: [...(state.ruledOut ?? []), picked.id],
+          lastGuess: { name: me.display_name, ruleName: picked.name, lostPoint: me.score > 0 },
+        },
         turn_player_id: nextTurnPlayer(players, userId),
       })
       .eq('id', room.id);

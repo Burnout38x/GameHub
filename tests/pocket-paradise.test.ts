@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPocketRun, placePocketTile, pocketNeighbors, pocketOffers, replayPocketRun, scorePocketBoard, validatePocketSave, type PocketTile } from '../src/lib/pocket-paradise';
+import { createPocketRun, placePocketTile, pocketOpeningOffer, undoPracticeMove, pocketNeighbors, pocketOffers, replayPocketRun, scorePocketBoard, validatePocketSave, type PocketTile } from '../src/lib/pocket-paradise';
 
 test('Pocket replay deterministically reconstructs every placement and score', () => {
   let run = createPocketRun('2026-10-06', 'daily');
@@ -39,4 +39,33 @@ test('Pocket requests grant each bonus only once', () => {
   const score = scorePocketBoard(board, 'test');
   assert.equal(score.bonuses, 20); assert.equal(score.requests.filter(r => r.complete).length, 2);
   assert.equal(score.total, score.homes + score.stalls + score.parks + score.paths + 20);
+});
+
+test('Pocket suggests a path at the gate when offered and preserves classic choices', () => {
+  const offered = new Set<boolean>();
+  for (let n = 0; n < 10; n++) {
+    const run = createPocketRun(String(n), 'standard', 2);
+    const choices = pocketOffers(run.seed, 0, 2);
+    offered.add(choices.includes('path'));
+    assert.equal(choices[pocketOpeningOffer(run)], choices.includes('path') ? 'path' : choices[0]);
+  }
+  assert.equal(offered.size, 2);
+  assert.equal(pocketOpeningOffer(createPocketRun('classic', 'practice')), 0);
+});
+
+test('Practice undo restores the original offers and board, only before completion', () => {
+  for (const version of [1, 2] as const) {
+    const start = createPocketRun('practice', 'practice', version);
+    const first = placePocketTile(start, { cell: 5, offer: 2 });
+    const next = placePocketTile(first, { cell: 6, offer: 1 });
+    assert.deepEqual(undoPracticeMove(next), first);
+    assert.deepEqual(undoPracticeMove(first), start);
+    assert.equal(undoPracticeMove(start), start);
+    const finished = replayPocketRun(start.seed, start.mode, Array.from({ length: 20 }, (_, cell) => ({ cell, offer: 0 })), version);
+    assert.equal(undoPracticeMove(finished), finished);
+    for (const mode of ['daily', 'standard'] as const) {
+      const scored = { ...next, mode };
+      assert.equal(undoPracticeMove(scored), scored);
+    }
+  }
 });

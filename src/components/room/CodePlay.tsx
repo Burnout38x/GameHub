@@ -1,12 +1,12 @@
 'use client';
 import { useState } from 'react';
 import type { RoomBundle } from './RoomClient';
-import { callRoomApi } from '@/lib/room-api';
+import { codePoints } from '@/lib/round-rules';
+import { useRoundAction } from './useRoundAction';
 
 /** Code Crackers — the secret code is server-side; take turns, use the clues. */
 export default function CodePlay({ room, players, userId, refresh }: RoomBundle) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, send, setError } = useRoundAction({ room, refresh });
   const [digits, setDigits] = useState<number[]>([]);
 
   const state = room.round_state ?? {};
@@ -29,22 +29,12 @@ export default function CodePlay({ room, players, userId, refresh }: RoomBundle)
     setDigits([...digits, n]);
   }
 
+  const guess = digits.join('');
+  const repeated = guesses.some(entry => entry.guess === guess);
+  const canSubmit = isMyTurn && !busy && digits.length === length && !repeated;
   async function submit() {
-    if (!isMyTurn || busy) return;
-    if (digits.length !== length) {
-      setError(`Enter all ${length} digits.`);
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      await callRoomApi(room.code, 'crack', { fromRound: room.current_round, guess: digits.join('') });
-      setDigits([]);
-      refresh();
-    } catch (e: any) {
-      setError(e.message);
-    }
-    setBusy(false);
+    if (!canSubmit) return;
+    if (await send('crack', { guess })) setDigits([]);
   }
 
   return (
@@ -54,7 +44,7 @@ export default function CodePlay({ room, players, userId, refresh }: RoomBundle)
           {isMyTurn ? '🎯 Your turn — crack the code' : `${turnPlayer?.display_name ?? '…'}'s turn`}
         </div>
         <div className="pill">
-          Code {(state.guessRound ?? 0) + 1} of {room.total_rounds} · turn {Math.min(turnCount + 1, maxTurns)}/{maxTurns}
+          Turn {Math.min(turnCount + 1, maxTurns)}/{maxTurns} · +{codePoints(turnCount + 1)} if correct
         </div>
       </div>
 
@@ -68,11 +58,11 @@ export default function CodePlay({ room, players, userId, refresh }: RoomBundle)
 
       <div className="glass flex flex-col items-center gap-4 p-6 text-center">
         <p className="text-sm text-white/65">Enter {length} different digits. Zero can come first.</p>
-        <div role="group" aria-label={`Your code guess: ${digits.length ? digits.join(" ") : "empty"}`} className="flex flex-wrap justify-center gap-2">
+        <div role="group" aria-label={`Your code guess: ${digits.length ? digits.join(" ") : "empty"}`} className="flex w-full max-w-sm justify-center gap-1.5 sm:gap-2">
           {Array.from({ length }, (_, i) => (
             <div
               key={i}
-              className="grid h-14 w-12 place-items-center rounded-2xl border border-white/[0.14] bg-black/[0.25] text-xl font-black"
+              className="grid h-12 min-w-0 max-w-12 flex-1 place-items-center rounded-xl border border-white/20 bg-white/5 text-xl font-bold"
             >
               {digits[i] ?? '•'}
             </div>
@@ -82,8 +72,9 @@ export default function CodePlay({ room, players, userId, refresh }: RoomBundle)
           {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
             <button
               key={n}
-              className="rounded-xl border border-white/[0.14] bg-white/10 py-3 font-black hover:border-indigo-300/60 disabled:opacity-40"
-              disabled={!isMyTurn || busy}
+              className="rounded-xl border border-white/[0.14] bg-white/10 py-3 font-black hover:border-indigo-300/60 aria-pressed:opacity-50 disabled:opacity-40"
+              aria-pressed={digits.includes(n)}
+              disabled={!isMyTurn || busy || digits.length === length}
               aria-label={`Add digit ${n}`}
               onClick={() => press(n)}
             >
@@ -91,14 +82,18 @@ export default function CodePlay({ room, players, userId, refresh }: RoomBundle)
             </button>
           ))}
         </div>
-        <div className="flex w-full max-w-sm flex-col gap-2 min-[400px]:flex-row">
-          <button className="btn-secondary flex-1 !py-3" disabled={!isMyTurn || busy} onClick={() => setDigits([])}>
+        <div className="grid w-full max-w-sm grid-cols-2 gap-2">
+          <button className="btn-secondary !px-2 !py-3" disabled={!isMyTurn || busy || !digits.length} onClick={() => { setDigits([]); setError(''); }}>
             Clear
           </button>
-          <button className="btn flex-1 !py-3" disabled={!isMyTurn || busy} onClick={submit}>
+          <button className="btn-secondary !px-2 !py-3" disabled={!isMyTurn || busy || !digits.length} onClick={() => { setDigits(digits.slice(0, -1)); setError(''); }}>
+            Undo digit
+          </button>
+          <button className="btn col-span-2 !py-3" disabled={!canSubmit} onClick={submit}>
             Submit guess
           </button>
         </div>
+        {repeated && <p role="status" className="text-sm font-bold text-amber-300">That code was already tried. Change a digit.</p>}
         {error && <div role="alert" className="text-sm font-bold text-red-300">{error}</div>}
         <div className="text-xs text-white/65">
           Exact = right digit, right spot · Misplaced = right digit, wrong spot

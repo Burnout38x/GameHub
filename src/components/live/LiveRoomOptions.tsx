@@ -24,9 +24,17 @@ const SECONDS: Record<Exclude<LiveType, 'duet' | 'postcard'>, { label: string; o
 
 export const defaultLiveOptions = (): LiveOptions => ({ section: 'mixed', topic: 'mixed', mode: 'classic', rounds: '', seconds: '', difficulty: 'mixed' });
 
+// A single section has 22 cards at each restricted level. Offer full
+// matches only. Keep the server-only trivia bank out of client bundles.
+function roundOptions(type: LiveType, options: LiveOptions) {
+  const limited = type === 'bowl' && options.section !== 'mixed' && options.difficulty !== 'mixed';
+  return ROUNDS[type].options.filter(count => !limited || Number(count) <= 22);
+}
+
 /** What the create-room request sends for a live game. */
 export function liveRequest(type: LiveType, options: LiveOptions) {
-  const rounds = ROUNDS[type].options.includes(options.rounds) ? options.rounds : ROUNDS[type].fallback;
+  const choices = roundOptions(type, options);
+  const rounds = choices.includes(options.rounds) ? options.rounds : ROUNDS[type].fallback;
   if (type === 'postcard') return { totalRounds: Number(rounds), answerSeconds: null, mode: 'classic', difficulty: 'mixed', setup: {} };
   if (type === 'duet') return { totalRounds: Number(rounds), answerSeconds: null, mode: 'classic', difficulty: 'mixed', setup: { mode: options.duetMode ?? 'sync' } };
   const seconds = SECONDS[type].options.includes(options.seconds) ? options.seconds : SECONDS[type].fallback;
@@ -62,9 +70,9 @@ export default function LiveRoomOptions({ type, value, onChange }: { type: LiveT
         </select>
         <label className="field-label" htmlFor="difficulty">Level</label>
         <select id="difficulty" className="input" value={value.difficulty} onChange={event => set({ difficulty: event.target.value as LiveOptions['difficulty'] })}>
-          <option value="easy">🌱 Warm-up — fun for everyone</option>
+          <option value="easy">🌱 Warm-up to contender</option>
           <option value="mixed">🏅 Full ladder — warm-up to champion</option>
-          <option value="hard">🔥 Champions only — the hardest questions</option>
+          <option value="hard">🔥 Contender to champion</option>
         </select>
       </>}
       {type === 'dilemma' && <>
@@ -82,13 +90,13 @@ export default function LiveRoomOptions({ type, value, onChange }: { type: LiveT
       </>}
       <label className="field-label" htmlFor="rounds">{ROUNDS[type].label}</label>
       <select id="rounds" className="input" value={String(request.totalRounds)} onChange={event => set({ rounds: event.target.value })}>
-        {ROUNDS[type].options.map(option => <option key={option} value={option}>{type === 'whot' ? (option === '1' ? 'Single hand' : `Best of ${option} hands`) : option}</option>)}
+        {roundOptions(type, value).map(option => <option key={option} value={option}>{type === 'whot' ? (option === '1' ? 'Single hand' : `Best of ${option} hands`) : option}</option>)}
       </select>
       {!isUntimedPairGame(type) && <><label className="field-label" htmlFor="timer">{SECONDS[type].label}</label>
       <select id="timer" className="input" value={String(request.answerSeconds)} onChange={event => set({ seconds: event.target.value })}>
         {SECONDS[type].options.map(option => <option key={option} value={option}>⏱ {option} seconds</option>)}
       </select>
-      <p className="mt-2 text-xs text-white/50">{type === 'whot' ? 'Run out of time and you go to market automatically.' : 'The server keeps time for everyone.'}</p></>}
+      <p className="mt-2 text-xs text-white/70">{type === 'whot' ? 'Run out of time and you go to market automatically.' : 'The server keeps time for everyone.'}</p></>}
     </>
   );
 }

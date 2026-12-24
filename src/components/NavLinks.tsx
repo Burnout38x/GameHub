@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRef } from 'react';
+import { useRef, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import ThemeToggle from './ThemeToggle';
 import SignOutButton from './SignOutButton';
@@ -13,8 +13,15 @@ export default function NavLinks({ signedIn, username, isAdmin }: {
 }) {
   const pathname = usePathname();
   const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      if (menu.current?.open && !menu.current.contains(event.target as Node)) menu.current.open = false;
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, []);
   const locked = pathname?.startsWith('/room/');
-  const brand = <span className="flex items-center gap-2 text-lg font-black sm:text-xl tracking-tight"><Image src="/brand/gamehub-logo.png" alt="" width={40} height={40} sizes="40px" className="h-10 w-10 shrink-0 object-contain" priority /><span>Game<span className="text-[#9cddd2]">Hub</span></span></span>;
+  const brand = <span className="club-brand flex items-center gap-2 text-lg font-black sm:text-xl tracking-tight"><Image src="/brand/gamehub-logo.png" alt="" width={40} height={40} sizes="40px" className="h-10 w-10 shrink-0 object-contain" priority /><span>Game<span className="text-[#9cddd2]">Hub</span></span></span>;
   if (locked) return <>{brand}<div className="flex flex-wrap items-center gap-2">{signedIn && <SocialPresence />}<span className="pill">Game room</span><ThemeToggle /></div></>;
   const links = [['/games', 'Games'], ['/rooms', 'Rooms']];
   const more = [['/leaderboard', 'Leaderboard'], ['/themes', 'Themes'], ['/report', 'Report an issue']];

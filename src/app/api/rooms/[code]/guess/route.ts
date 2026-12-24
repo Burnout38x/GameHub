@@ -1,3 +1,4 @@
+import { guessRange, numberPoints } from '@/lib/round-rules';
 import { isCurrentRound } from '@/lib/server/multiplayer-rules';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
@@ -13,11 +14,10 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   if (!me) return jsonError('You are not in this room', 403);
   if (game.type !== 'guess') return jsonError('Wrong endpoint');
   if (room.status !== 'playing') return jsonError('Game is not running', 409);
-  const body = await req.json().catch(() => ({}));
+  const body = (await req.json().catch(() => null)) ?? {};
   if (!isCurrentRound(body.fromRound, room.current_round)) return jsonError('The round has changed. Refresh the room before acting.', 409);
   const { value } = body;
   if (room.turn_player_id !== userId) return jsonError('Not your turn', 403);
-
 
   const state = room.round_state as {
     min: number;
@@ -25,8 +25,10 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     guesses: { by: string; name: string; value: number; dir: string }[];
     guessRound: number;
   };
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < state.min || n > state.max) return jsonError('Guess out of range');
+  const { low, high } = guessRange(state);
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < low || value > high)
+    return jsonError(`Choose a whole number from ${low} to ${high}.`);
+  const n = value;
 
   const { data: secretRow } = await admin
     .from('room_secrets')
@@ -52,7 +54,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   }
 
   // Correct: fewer total guesses in the round = more points (min 1, max 10).
-  const points = Math.max(1, 11 - guesses.length);
+  const points = numberPoints(guesses.length);
   await admin.from('room_players').update({ score: me.score + points }).eq('id', me.id);
 
   const nextRound = state.guessRound + 1;

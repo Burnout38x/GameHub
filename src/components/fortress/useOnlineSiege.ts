@@ -56,12 +56,12 @@ export function useOnlineSiege(code: string, initial: PublicSiege, initialStatus
   const advanceRef = useRef(0);
 
   const absorb = useCallback((data: Payload) => {
+    const next = data.siege;
+    if (next.version < versionRef.current) return;
     offsetRef.current = data.serverNow - Date.now();
     setClockOffset(offsetRef.current);
     setServerNow(data.serverNow);
     setStatus(data.status);
-    const next = data.siege;
-    if (next.version < versionRef.current) return;
     versionRef.current = next.version;
     latestRef.current = next;
     setSiege(next);
@@ -139,7 +139,7 @@ export function useOnlineSiege(code: string, initial: PublicSiege, initialStatus
     }
   }, [post]);
 
-  const order = useCallback((action: MatchAction) => { void send({ action: 'order', order: action }); }, [send]);
+  const order = useCallback((action: MatchAction) => { void send({ action: 'order', order: action, expectedVersion: siege.version }); }, [send, siege.version]);
   const submitDesign = useCallback((design: FortressDesign) => { void send({ action: 'design', design }); }, [send]);
 
   const caughtUp = !playback && seen >= siege.replayTurn;

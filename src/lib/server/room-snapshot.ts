@@ -14,6 +14,21 @@ export function sanitizeSnapshot(
   // Legacy rooms may still have this field; redact it too.
   delete room.round_state.usedRuleIds;
   delete room.round_state.reserve;
+  delete room.round_state.openingScores;
+  delete room.round_state.nextTurn;
+  if (room.status === 'finished' && room.round_state.closedReason) {
+    // Closing a room does not count as consent to share unfinished private answers.
+    room.round_state = { closedReason: room.round_state.closedReason };
+    return { room, game, players, answers: [], prompt: null };
+  }
+  if (game.type === 'chain' && room.round_state.challenge) {
+    const challenge = room.round_state.challenge;
+    // Other voters can see participation, but cannot copy a vote.
+    room.round_state.challenge = {
+      ...challenge,
+      votes: Object.fromEntries(Object.keys(challenge.votes ?? {}).map(id => [id, true])),
+    };
+  }
   // Fortress Feud: replays are large (phones fetch them from the battle poll) and designs stay secret.
   if (game.type === 'battle') {
     const siege = parseOnlineSiege(room.round_state);
@@ -35,6 +50,7 @@ export function sanitizeSnapshot(
     const state = room.round_state;
     const deck = secret?.cards ?? state.cards;
     const visible = new Set<number>(state.flipped ?? []);
+    if (state.lastPair?.hideAt && state.lastPair.hideAt <= Date.now()) state.lastPair = null;
     if (state.lastPair) { visible.add(state.lastPair.a); visible.add(state.lastPair.b); }
     state.cards = state.cards.map((card: { matched: boolean }, index: number) =>
       card.matched || visible.has(index)
@@ -47,8 +63,13 @@ export function sanitizeSnapshot(
   const prompt = input.prompt && !facedown ? { ...input.prompt, content: { ...input.prompt.content } } : null;
   if (prompt && !revealed) { delete prompt.content.answer; delete prompt.content.fact; }
   const answers = activeAnswers(input.answers, players).map((answer) =>
-    revealed || answer.profile_id === userId
-      ? answer
-      : { ...answer, answer: {}, is_correct: null, points: 0 });
-  return { room, game, players, answers, prompt };
+    revealed ? answer : {
+      ...answer, answer: answer.profile_id === userId ? answer.answer : {}, is_correct: null, points: 0,
+    });
+  // A poll can arrive between individual score writes and the shared reveal.
+  const opening = input.room.round_state?.openingScores;
+  const visiblePlayers = !revealed && opening
+    ? players.map(player => ({ ...player, score: opening[player.profile_id] ?? player.score }))
+    : players;
+  return { room, game, players: visiblePlayers, answers, prompt };
 }

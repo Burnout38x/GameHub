@@ -142,3 +142,25 @@
   .callout { animation-duration: 1ms; animation-delay: 0ms; opacity: 0; }
   .handCard, .pod { transition: none; }
 }
+
+/* Allow long screen names and the turn clock to share a phone-sized table. */
+.sheet { min-width: 0; overflow-wrap: anywhere; }
+.overlay { grid-template-columns: minmax(0, 1fr); }
+.tallyRow > span:last-child { flex: none; }
+@media (max-width: 540px) {
+  /* Fit all five opening cards before the hand needs to scroll. */
+  .table { --hand-w: clamp(56px, calc(20vw - 8px), 74px); }
+  .podHead { flex-direction: column; gap: 3px; }
+  .podHead .avatar, .meBar .avatar { display: none; }
+  .podName { max-width: 100%; }
+  .fan > :not(:first-child) { margin-left: -29px; }
+  .pod > div:has(.count) { flex-wrap: wrap; justify-content: center; }
+  .meBar { flex-wrap: wrap; }
+  .meBar > div:first-child { flex: 1 1 150px; }
+  .meBar > div:last-child { margin-left: auto; }
+  .meBar .pips { max-width: 54px; flex-wrap: wrap; }
+  .shapes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sheet { padding: 14px; }
+  .mini { display: none; }
+  .sheet h2 { font-size: 21px; }
+}

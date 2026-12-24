@@ -58,12 +58,12 @@ async function save(ctx: RoomContext, before: OnlineSiege, after: OnlineSiege, s
   return NextResponse.json(payload(after, 'playing', since), { headers: NO_STORE });
 }
 
-/** POST { action: 'design' | 'order' | 'advance', design?, order?, since? }. */
+/** POST { action: 'design' | 'order' | 'advance', design?, order?, expectedVersion?, since? }. */
 export async function POST(req: Request, context: { params: Promise<{ code: string }> }) {
   if (!isSameOriginRequest(req)) return jsonError('Request origin not allowed', 403);
   const raw = await req.text();
   if (raw.length > MAX_ORDER_BYTES) return jsonError('Order is too large', 413);
-  let body: { action?: unknown; design?: unknown; order?: unknown; since?: unknown };
+  let body: { action?: unknown; design?: unknown; order?: unknown; expectedVersion?: unknown; since?: unknown };
   try { body = JSON.parse(raw); } catch { return jsonError('Invalid order'); }
   if (body?.action !== 'design' && body?.action !== 'order' && body?.action !== 'advance') return jsonError('Unknown battle action');
   const since = typeof body.since === 'number' && Number.isInteger(body.since) ? body.since : null;
@@ -74,6 +74,9 @@ export async function POST(req: Request, context: { params: Promise<{ code: stri
     const siege = loadSiege(ctx);
     if (siege instanceof NextResponse) return siege;
     if (ctx.room.status !== 'playing') return NextResponse.json(payload(siege, ctx.room.status, since), { headers: NO_STORE });
+    if (body.action === 'order' && body.expectedVersion !== siege.version) {
+      return NextResponse.json({ error: 'The battle changed. Check your turn and try again.', ...payload(siege, ctx.room.status, since) }, { status: 409, headers: NO_STORE });
+    }
     const now = Date.now();
     const update: SiegeUpdate = body.action === 'design'
       ? submitDesign(siege, ctx.userId, body.design, now)

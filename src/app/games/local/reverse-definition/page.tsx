@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import Link from 'next/link';
+import { LocalResults, LocalScores } from '@/components/local/LocalScores';
+import LocalSetup from '@/components/local/LocalSetup';
+import LocalProgress from '@/components/local/LocalProgress';
 import { shuffle } from '@/lib/game-utils';
 import { sampleQuestions, validateNames } from '@/lib/local-games/logic';
 import { REVERSE_CLUES, type ReverseClue } from '@/lib/local-games/reverse-definition-bank';
-import { rankPlayers } from '@/lib/local-games/logic';
 import PlayersEditor from '@/components/local/PlayersEditor';
 
 type Phase = 'setup' | 'play' | 'result';
@@ -32,6 +33,7 @@ export default function ReverseDefinitionPage() {
 
   const duration = Number(timerLen);
   const q = questions[index];
+  const pool = REVERSE_CLUES.filter(c => difficulty === 'mixed' || c.difficulty === difficulty);
 
   useEffect(() => () => clearTimeout(nextTimeout.current ?? undefined), []);
 
@@ -40,7 +42,6 @@ export default function ReverseDefinitionPage() {
     const err = validateNames(trimmed, 2);
     if (err) return setError(err);
     setError('');
-    const pool = REVERSE_CLUES.filter((c) => difficulty === 'mixed' || c.difficulty === difficulty);
     setPlayers(trimmed);
     setScores(trimmed.map(() => 0));
     setQuestions(sampleQuestions(pool, Number(questionCount)));
@@ -69,6 +70,7 @@ export default function ReverseDefinitionPage() {
 
   function buzz(i: number) {
     if (active !== null || locked.includes(i) || done) return;
+    setStatus('');
     setActive(i);
     setOpts(shuffle(q.options));
     setChosen(null);
@@ -128,112 +130,48 @@ export default function ReverseDefinitionPage() {
 
   if (phase === 'setup') {
     return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7">
-          <div className="pill">🧠 Pass & Play · same device</div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight">Reverse Definition</h1>
-          <p className="mt-1 text-sm text-white/60">
-            A familiar word described in an unfamiliar way. Buzz first, then pick the right answer
-            before your personal timer runs out.
-          </p>
+      <LocalSetup slug="reverse-definition" onStart={start} error={error}
+        rules="Buzz to identify a word from a cryptic clue. Score 100 points plus 5 per second left. A miss costs up to 10 points and locks you out until the next clue."
+        summary={<>{names.length} players · {questionCount} clues · {duration}s to answer</>}>
+        <span className="field-label">Players ({names.length}/6)</span>
+        <PlayersEditor names={names} onChange={setNames} />
 
-          <span className="field-label">Players ({names.length}/6)</span>
-          <PlayersEditor names={names} onChange={setNames} />
+        <label className="field-label" htmlFor="difficulty">Difficulty</label>
+        <select id="difficulty" className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+          <option value="mixed">🎲 Mixed</option>
+          <option value="easy">😌 Easy</option>
+          <option value="medium">🙂 Medium</option>
+          <option value="hard">🔥 Hard</option>
+          <option value="expert">🧠 Expert</option>
+        </select>
 
-          <label className="field-label" htmlFor="difficulty">Difficulty</label>
-          <select id="difficulty" className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-            <option value="mixed">🎲 Mixed</option>
-            <option value="easy">😌 Easy</option>
-            <option value="medium">🙂 Medium</option>
-            <option value="hard">🔥 Hard</option>
-            <option value="expert">🧠 Expert</option>
-          </select>
+        <label className="field-label" htmlFor="count">Questions</label>
+        <select id="count" className="input" value={questionCount} onChange={(e) => setQuestionCount(e.target.value)}>
+          {['10', '15', '20'].map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
 
-          <label className="field-label" htmlFor="count">Questions</label>
-          <p className="text-sm text-white/60">Longer games reshuffle the selected difficulty after all clues have been played.</p>
-          <select id="count" className="input" value={questionCount} onChange={(e) => setQuestionCount(e.target.value)}>
-            {['10', '15', '20'].map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-
-          <label className="field-label" htmlFor="timer">Answer timer after buzzing</label>
-          <select id="timer" className="input" value={timerLen} onChange={(e) => setTimerLen(e.target.value)}>
-            {['5', '8', '12'].map((t) => <option key={t} value={t}>{t} seconds</option>)}
-          </select>
-
-          {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={start}>Start game</button>
-            <Link href="/games" className="btn-secondary text-center">Back to games</Link>
-          </div>
-        </div>
-      </div>
+        <label className="field-label" htmlFor="timer">Answer timer after buzzing</label>
+        <select id="timer" className="input" value={timerLen} onChange={(e) => setTimerLen(e.target.value)}>
+          {['5', '8', '12'].map((t) => <option key={t} value={t}>{t} seconds</option>)}
+        </select>
+        {Number(questionCount) > pool.length && <p className="mt-3 text-sm text-white/75">The {pool.length} matching clues will reshuffle during this game.</p>}
+      </LocalSetup>
     );
   }
 
   if (phase === 'result') {
-    const ranked = rankPlayers(players, scores);
-    return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7 text-center">
-          <div className="text-5xl">🧠</div>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">Definitions decoded</h1>
-          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {ranked.map((r) => (
-              <div key={r.name} className="glass-sm px-4 py-4">
-                <div className="text-3xl">{r.rank === 1 ? '🏆' : `#${r.rank}`}
-                {r.rank === 1 && ranked.filter((p) => p.rank === 1).length > 1 && <div className="text-sm">Joint winner</div>}</div>
-                <div className="mt-1 font-black">{r.name}</div>
-                <div className="text-sm text-white/60">{r.score} points</div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={() => setPhase('setup')}>Play again</button>
-            <Link href="/games" className="btn-secondary text-center">All games</Link>
-          </div>
-        </div>
-      </div>
-    );
+    return <LocalResults players={players} scores={scores} title="Definitions decoded" onReplay={() => setPhase('setup')} />;
   }
 
   return (
     <div className="mx-auto mt-4 flex w-full max-w-xl flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex-1">
-          <div className="flex justify-between text-[13px] font-bold text-white/55">
-            <span>Question {index + 1} of {questions.length}</span>
-            <span>{active === null ? '🔔 Buzz now' : `${players[active]} is answering`}</span>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="progress-fill h-full w-full origin-left rounded-full"
-              style={{ transform: `scaleX(${(index / questions.length)})`, background: 'linear-gradient(90deg,var(--accent-cool),var(--accent))' }}
-            />
-          </div>
-        </div>
-        <div
-          className={`grid h-16 w-16 shrink-0 place-items-center rounded-full border-[3px] bg-black/[0.25] text-xl font-black ${
-            active !== null && timeLeft <= 3 ? 'border-red-400/80 text-red-300' : 'border-indigo-300/70'
-          }`}
-        >
-          {active === null ? '∞' : Math.max(0, timeLeft)}
-        </div>
-      </div>
+      <LocalProgress step={index + 1} total={questions.length} title="Question" detail={done ? 'Answer revealed' : active === null ? 'Buzz now' : `${players[active]} is answering`} seconds={active === null || done ? undefined : timeLeft} urgent={3} />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {players.map((p, i) => (
-          <div key={p} className={`glass-sm px-4 py-3 ${active === i ? 'outline outline-2 outline-pink-400/70' : ''}`}>
-            <div className="truncate text-xs text-white/60">
-              {p}{active === i ? ' 🎤' : ''}{locked.includes(i) ? ' 🔒' : ''}
-            </div>
-            <div className="mt-1 text-2xl font-black">{scores[i]}</div>
-          </div>
-        ))}
-      </div>
+      <LocalScores players={players} scores={scores} active={active} locked={locked} />
 
-      <div className="glass flex min-h-[140px] flex-col items-center justify-center gap-3 p-6 text-center">
+      <div className="glass flex flex-col items-center justify-center gap-2 p-3 text-center sm:p-6">
         <div className="pill capitalize">{q.difficulty}</div>
-        <div className="text-xl font-black leading-snug tracking-tight sm:text-2xl">{q.clue}</div>
+        <div className="text-lg font-black leading-snug tracking-tight sm:text-2xl">{q.clue}</div>
       </div>
 
       {active === null && !done && (

@@ -1,5 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
+import Link from 'next/link';
+import AccountSpread from '@/components/AccountSpread';
 import { useRouter } from 'next/navigation';
 
 export default function JoinRoomPage() {
@@ -32,10 +34,10 @@ export default function JoinRoomPage() {
   }
 
   return (
-    <div className="mx-auto mt-6 w-full max-w-md">
-      <form onSubmit={submit} className="glass p-5 sm:p-7" aria-busy={busy}>
-        <h1 className="mt-3 text-3xl font-black tracking-tight">Join a Room</h1>
-        <p className="mt-1 text-sm text-white/60">Enter the 6-character code your host shared.</p>
+    <AccountSpread label="Room invitation">
+      <form onSubmit={submit} className="account-form" aria-busy={busy}>
+        <h1>Join a room<span aria-hidden="true">.</span></h1>
+        <p className="mt-1 text-sm text-white/60">Enter the six characters from your host or paste an invite link.</p>
         <label htmlFor="room-code" className="field-label">Room code</label>
         <input
           id="room-code"
@@ -48,16 +50,21 @@ export default function JoinRoomPage() {
           spellCheck={false}
           className="input text-center font-mono text-2xl sm:text-3xl font-black uppercase tracking-[0.35em]"
           value={code}
-          onChange={(e) => { setCode(e.target.value.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 6)); setError(''); }}
+          onChange={(e) => {
+            const value = e.target.value.trim();
+            const invite = value.match(/\/room\/([A-Z0-9]{6})(?:[/?#]|$)/i);
+            setCode((invite?.[1] ?? value).replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 6));
+            setError('');
+          }}
           placeholder="ABC123"
-          autoFocus
           autoComplete="off"
         />
         {error && <p id="join-error" role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
         <button className="btn mt-6" disabled={busy}>
           {busy ? 'Joining…' : 'Join room →'}
         </button>
+        <p className="mt-5 text-center text-sm">No code? <Link href="/rooms">Browse open rooms</Link></p>
       </form>
-    </div>
+    </AccountSpread>
   );
 }

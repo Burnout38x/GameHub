@@ -13,11 +13,10 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   if (!me) return jsonError('You are not in this room', 403);
   if (game.type !== 'memory') return jsonError('Wrong endpoint');
   if (room.status !== 'playing') return jsonError('Game is not running', 409);
-  const body = await req.json().catch(() => ({}));
+  const body = (await req.json().catch(() => null)) ?? {};
   if (!isCurrentRound(body.fromRound, room.current_round)) return jsonError('The round has changed. Refresh the room before acting.', 409);
   const { index } = body;
   if (room.turn_player_id !== userId) return jsonError('Not your turn', 403);
-
 
   const state = room.round_state as {
     theme: string;
@@ -35,6 +34,8 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     index >= state.cards.length
   )
     return jsonError('Bad card index');
+  if (body.fromFlip !== undefined && body.fromFlip !== state.moves * 2 + state.flipped.length)
+    return jsonError('The board has changed. Choose a card again.', 409);
   if (state.cards[index].matched || state.flipped.includes(index)) return jsonError('Card not flippable', 409);
   if (state.flipped.length >= 2) return jsonError('Two cards already flipped', 409);
 
@@ -63,7 +64,8 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
         ...state,
         cards,
         flipped: [],
-        lastPair: { a, b, matched: isMatch },
+        // Allow a full poll interval plus the brief client-side peek.
+        lastPair: { a, b, matched: isMatch, ...(!isMatch ? { hideAt: Date.now() + 2800 } : {}) },
         moves: state.moves + 1,
         matched,
       },

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isAssociationWord, memoryMatch, normalize, rankPlayers, resolveWordChallenge, sampleQuestions, validateNames } from '../src/lib/local-games/logic';
-import { RULES, ruleAccepts } from '../src/lib/local-games/rule-bank';
+import { RULES, ruleAccepts, ruleDecoys, validRuleExample } from '../src/lib/local-games/rule-bank';
 import { REVERSE_CLUES } from '../src/lib/local-games/reverse-definition-bank';
 import { MYSTERY_QUESTIONS } from '../src/lib/local-games/mystery-questions';
 import { makeProblem } from '../src/lib/local-games/math-gen';
@@ -52,6 +52,8 @@ test('memory matching preserves non-Latin answers and suggests rather than force
   assert.equal(memoryMatch('cinema', 'cinemma'), 'similar');
   assert.equal(memoryMatch('Pizza Hut', 'pizza hut'), 'exact');
   assert.equal(memoryMatch('!!!', '???'), 'different');
+  assert.notEqual(memoryMatch('1/12', '11/2'), 'exact');
+  assert.notEqual(memoryMatch('team ⚽', 'team 🏀'), 'exact');
 });
 
 test('rule discoverer rejects invalid domain and unsafe values', () => {
@@ -116,4 +118,17 @@ test('mental math generated puzzles have the correct distinct answer options', (
 test('word challenges reverse the entire award and require a strict majority', () => {
   assert.deepEqual(resolveWordChallenge([32, 0, 7], 0, 1, 22, ['weak']), { succeeded: true, scores: [10, 10, 7] });
   assert.deepEqual(resolveWordChallenge([32, 0, 7], 0, 1, 22, ['weak', 'strong']), { succeeded: false, scores: [37, 0, 7] });
+});
+
+test('every rule offers at least three distinguishable distractors and valid starter clues', () => {
+  for (const rule of RULES) {
+    const decoys = ruleDecoys(rule);
+    assert.ok(decoys.length >= 3, rule.id);
+    const clues = [...rule.examples.slice(0, 2), ...rule.rejects.slice(0, 2)];
+    assert.ok(clues.every(value => validRuleExample(rule.kind, value)));
+    for (const other of decoys) {
+      assert.equal(other.kind, rule.kind);
+      assert.ok(clues.some(value => ruleAccepts(rule, value) !== ruleAccepts(other, value)));
+    }
+  }
 });

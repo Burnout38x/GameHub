@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import LocalSetup from '@/components/local/LocalSetup';
+import LocalProgress from '@/components/local/LocalProgress';
 import { shuffle } from '@/lib/game-utils';
 import {
   PARTNER_CATEGORIES,
@@ -39,6 +41,9 @@ export default function KnowYourPartnerPage() {
   const perRound = Number(count);
   const roundQuestions = questions.slice((round - 1) * perRound, round * perRound);
   const q = roundQuestions[index];
+  const pool = PARTNER_QUESTIONS.filter(item => cats.includes(item.category));
+  const categoryError = !cats.length ? 'Choose at least one category.'
+    : pool.length < perRound * 2 ? 'Choose more categories or fewer questions per partner.' : '';
 
   function toggleCat(id: PartnerCategory) {
     setCats((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
@@ -49,17 +54,10 @@ export default function KnowYourPartnerPage() {
     const b = p2.trim();
     if (!a || !b) return setError('Enter both partner names.');
     if (a.toLowerCase() === b.toLowerCase()) return setError('Use two different names.');
-    if (!cats.length) return setError('Choose at least one category.');
-    const pool = PARTNER_QUESTIONS.filter((item) => cats.includes(item.category));
-    const n = Number(count);
-    if (pool.length < n * 2) {
-      return setError(
-        `The selected categories contain ${pool.length} questions. Choose more categories or reduce the question count.`
-      );
-    }
+    if (categoryError) return setError(categoryError);
     setError('');
     setPlayers([a, b]);
-    setQuestions(shuffle(pool).slice(0, n * 2).map((item) => ({ ...item, options: shuffle(item.options) })));
+    setQuestions(shuffle(pool).slice(0, perRound * 2).map((item) => ({ ...item, options: shuffle(item.options) })));
     setRound(1);
     setAnswerer(0);
     setQPhase('answer');
@@ -76,11 +74,8 @@ export default function KnowYourPartnerPage() {
   function nextGuess() {
     setPickedGuess(null);
     setFeedback('');
-    setIndex((i) => {
-      if (i + 1 < perRound) return i + 1;
-      setPhase('round');
-      return i;
-    });
+    if (index + 1 < perRound) setIndex(index + 1);
+    else setPhase('round');
   }
 
   function choose(answer: string) {
@@ -140,65 +135,48 @@ export default function KnowYourPartnerPage() {
 
   if (phase === 'setup') {
     return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7">
-          <div className="pill">💞 Pass & Play · exactly 2 players</div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight">Know Your Partner</h1>
-          <p className="mt-1 text-sm text-white/60">
-            One partner answers privately, then the other guesses those answers — roles switch
-            automatically afterwards.
-          </p>
-
-          <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
-            <div>
-              <label className="field-label" htmlFor="p1">Partner 1</label>
-              <input id="p1" className="input" maxLength={18} value={p1} onChange={(e) => setP1(e.target.value)} />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="p2">Partner 2</label>
-              <input id="p2" className="input" maxLength={18} value={p2} onChange={(e) => setP2(e.target.value)} />
-            </div>
+      <LocalSetup slug="know-your-partner" onStart={start} error={categoryError || error} disabled={!!categoryError}
+        rules="Answer privately, then pass the device so your partner can guess. Switch roles with a new set of questions. Each correct guess scores a point."
+        summary={<>2 players · {perRound * 2} questions · {pool.length} available</>}>
+        <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+          <div>
+            <label className="field-label" htmlFor="p1">Partner 1</label>
+            <input id="p1" className="input" maxLength={18} value={p1} onChange={(e) => setP1(e.target.value)} />
           </div>
-
-          <label className="field-label" htmlFor="count">Questions per partner</label>
-          <select id="count" className="input" value={count} onChange={(e) => setCount(e.target.value)}>
-            {['5', '10', '15', '20', '30'].map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-
-          <label className="field-label" htmlFor="reveal">Reveal answers</label>
-          <select id="reveal" className="input" value={reveal} onChange={(e) => setReveal(e.target.value as 'end' | 'instant')}>
-            <option value="end">At the end of each partner&apos;s round</option>
-            <option value="instant">After every guess</option>
-          </select>
-
-          <span className="field-label">Question categories</span>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {PARTNER_CATEGORIES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`option-btn !p-3 text-center text-sm ${cats.includes(c.id) ? 'border-indigo-300/70 bg-indigo-400/[0.15]' : 'opacity-70'}`}
-                aria-pressed={cats.includes(c.id)}
-                onClick={() => toggleCat(c.id)}
-              >
-                {cats.includes(c.id) ? '✓ ' : ''}{c.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="glass-sm mt-4 p-4 text-sm leading-relaxed text-white/70">
-            The screen hides private answers before the device is handed to the guessing partner.
-          </div>
-
-          {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={start}>Start game</button>
-            <Link href="/games" className="btn-secondary text-center">Back to games</Link>
+          <div>
+            <label className="field-label" htmlFor="p2">Partner 2</label>
+            <input id="p2" className="input" maxLength={18} value={p2} onChange={(e) => setP2(e.target.value)} />
           </div>
         </div>
-      </div>
+
+        <label className="field-label" htmlFor="count">Questions per partner</label>
+        <select id="count" className="input" value={count} onChange={(e) => setCount(e.target.value)}>
+          {['5', '10', '15', '20', '30'].map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+
+        <label className="field-label" htmlFor="reveal">Reveal answers</label>
+        <select id="reveal" className="input" value={reveal} onChange={(e) => setReveal(e.target.value as 'end' | 'instant')}>
+          <option value="end">After each round</option>
+          <option value="instant">After every guess</option>
+        </select>
+
+        <span className="field-label">Question categories</span>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {PARTNER_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`option-btn !p-3 text-center text-sm ${cats.includes(c.id) ? 'border-indigo-300/70 bg-indigo-400/[0.15]' : 'opacity-70'}`}
+              aria-pressed={cats.includes(c.id)}
+              onClick={() => toggleCat(c.id)}
+            >
+              {cats.includes(c.id) ? '✓ ' : ''}{c.label}
+            </button>
+          ))}
+        </div>
+      </LocalSetup>
     );
   }
 
@@ -315,24 +293,7 @@ export default function KnowYourPartnerPage() {
   const actor = qPhase === 'answer' ? players[answerer] : players[guesser];
   return (
     <div className="mx-auto mt-4 flex w-full max-w-xl flex-col gap-4">
-      <div>
-        <div className="flex justify-between text-[13px] font-bold text-white/55">
-          <span>
-            {qPhase === 'answer'
-              ? `${actor} answers privately`
-              : `${actor} guesses ${players[answerer]}'s answer`}
-          </span>
-          <span>
-            {index + 1} of {perRound}
-          </span>
-        </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-          <div
-            className="progress-fill h-full w-full origin-left rounded-full"
-            style={{ transform: `scaleX(${(index / perRound)})`, background: 'linear-gradient(90deg,var(--accent-cool),var(--accent))' }}
-          />
-        </div>
-      </div>
+      <LocalProgress step={index + 1} total={perRound} title="Question" detail={qPhase === 'answer' ? `${actor} answers privately` : `${actor} guesses ${players[answerer]}'s answer`} />
 
       <div className="glass flex min-h-[140px] flex-col items-center justify-center gap-3 p-6 text-center">
         <div className="pill capitalize">{q.category}</div>
@@ -362,7 +323,7 @@ export default function KnowYourPartnerPage() {
         })}
       </div>
 
-      {feedback && <div className="glass-sm p-4 text-center text-sm font-bold text-white/80">{feedback}</div>}
+      {feedback && <div role="status" className="glass-sm p-4 text-center text-sm font-bold text-white/80">{feedback}</div>}
 
       <button className="btn-danger" onClick={quit}>End game</button>
     </div>

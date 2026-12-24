@@ -1,5 +1,5 @@
 import { AMMO, DAMAGE_GOLD_PERCENT, MAX_ELIXIR, REPAIR_COST, ROYAL_BOUNTY, ROYALS, SHOTS_PER_PLAYER, START_GOLD, TURN_INCOME, type AmmoId } from './content';
-import { DEFAULT_DESIGN, designCost, type FortressDesign } from './design';
+import { buildContribution, DEFAULT_DESIGN, designCost, type FortressDesign } from './design';
 import { AI_LEVELS, MISSIONS, type Mission } from './missions';
 import { seededRandom } from './ai';
 import { simulateShot, type Replay, type ShotInput } from './physics';
@@ -70,11 +70,11 @@ export function createMatch(setup: MatchSetup, seed: number, designs: [FortressD
     ];
     order = [0, 1];
   } else if (setup.kind === 'coop') {
-    const share = Math.round(designCost(designs[0]) / 2);
+    const cost = designCost(designs[0]);
     players = [
-      { name: names[0] ?? 'Player 1', side: 0, ai: false, gold: Math.max(0, rules.gold - share), elixir: 0, shots: 0, fired: 0, repaired: false },
+      { name: names[0] ?? 'Player 1', side: 0, ai: false, gold: Math.max(0, rules.gold - buildContribution(cost, 0)), elixir: 0, shots: 0, fired: 0, repaired: false },
       { name: 'The Machine', side: 1, ai: true, gold: rules.gold, elixir: 0, shots: 0, fired: 0, repaired: false },
-      { name: names[1] ?? 'Player 2', side: 0, ai: false, gold: Math.max(0, rules.gold - share), elixir: 0, shots: 0, fired: 0, repaired: false },
+      { name: names[1] ?? 'Player 2', side: 0, ai: false, gold: Math.max(0, rules.gold - buildContribution(cost, 1)), elixir: 0, shots: 0, fired: 0, repaired: false },
     ];
     order = [0, 1, 2, 1];
   } else {
@@ -142,14 +142,25 @@ function settle(state: MatchState): MatchState {
 
 export type ActionResult = { state: MatchState; replay: Replay | null } | { error: string };
 
+/** Both the controls and the engine refuse repairs that would waste gold. */
+export function repairProblem(state: MatchState): string | null {
+  const player = activePlayer(state);
+  if (player.repaired) return 'Already patched up this turn.';
+  const damaged = state.world.bodies.some(body => body.side === player.side &&
+    (body.kind === 'royal' ? body.hp < body.maxHp : body.burn > 0));
+  if (!damaged) return 'No wounded royals or fires.';
+  if (player.gold < REPAIR_COST) return `Patching up costs ${REPAIR_COST} gold.`;
+  return null;
+}
+
 /** Applies one action for the active player. Physics runs here, so online this only runs on the server. */
 export function applyAction(state: MatchState, action: MatchAction, options: { record?: boolean } = {}): ActionResult {
   if (state.result) return { error: 'This battle is over.' };
   const index = activePlayerIndex(state);
   const player = state.players[index];
   if (action.type === 'repair') {
-    if (player.repaired) return { error: 'You already patched up this turn.' };
-    if (player.gold < REPAIR_COST) return { error: `Patching up costs ${REPAIR_COST} gold.` };
+    const problem = repairProblem(state);
+    if (problem) return { error: problem };
     const world = structuredClone(state.world);
     for (const body of world.bodies) {
       if (body.side !== player.side) continue;

@@ -78,7 +78,9 @@ export function memoryMatch(a: string, b: string): 'exact' | 'similar' | 'differ
   const x = normalize(a);
   const y = normalize(b);
   if (!x || !y) return a.trim() === b.trim() && !!a.trim() ? 'exact' : 'different';
-  if (x === y) return 'exact';
+  // Stripping punctuation can merge distinct memories such as 1/12 and 11/2.
+  const comparable = (answer: string) => answer.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
+  if (comparable(a) === comparable(b)) return 'exact';
   return 1 - levenshtein(x, y) / Math.max(x.length, y.length) >= 0.84 ? 'similar' : 'different';
 }
 

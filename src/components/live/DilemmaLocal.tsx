@@ -3,7 +3,8 @@ import { useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { DILEMMAS } from '@/lib/dilemma/bank';
 import { MIXED_TOPIC, TOPICS, topicById, type Dilemma, type TopicChoice } from '@/lib/dilemma/types';
-import { sampleQuestions } from '@/lib/local-games/logic';
+import { sampleQuestions, validateNames } from '@/lib/local-games/logic';
+import LocalSetup from '@/components/local/LocalSetup';
 import PlayersEditor from '@/components/local/PlayersEditor';
 import { useSfx } from './sfx';
 import { LETTERS, MuteButton, Podium, TILE_COLORS } from './parts';
@@ -14,11 +15,6 @@ import s from './Live.module.css';
 type Phase = 'card' | 'secret' | 'guess' | 'reveal';
 interface Game { players: string[]; cards: Dilemma[]; index: number; phase: Phase; pick: number | null; right: number[]; scores: number[] }
 
-function deal(topic: TopicChoice, count: number): Dilemma[] {
-  const pool = topic === 'mixed' ? DILEMMAS : DILEMMAS.filter(card => card.topic === topic);
-  return sampleQuestions(pool, count);
-}
-
 export default function DilemmaLocal() {
   const [names, setNames] = useState(['Player 1', 'Player 2', 'Player 3']);
   const [topic, setTopic] = useState<TopicChoice>('mixed');
@@ -27,40 +23,37 @@ export default function DilemmaLocal() {
   const [error, setError] = useState('');
   const { play, muted, toggle } = useSfx();
 
+  const pool = topic === 'mixed' ? DILEMMAS : DILEMMAS.filter(card => card.topic === topic);
+  const total = names.length * Number(turns);
   const start = () => {
-    const players = names.map((name, index) => name.trim() || `Player ${index + 1}`);
-    if (new Set(players.map(name => name.toLowerCase())).size !== players.length) { setError('Give everyone a different name.'); return; }
-    const cards = deal(topic, Math.min(players.length * Number(turns), 40));
-
+    const players = names.map(name => name.trim());
+    const validation = validateNames(players);
+    if (validation) { setError(validation); return; }
+    const cards = sampleQuestions(pool, total);
+    window.scrollTo(0, 0);
     setError('');
     setGame({ players, cards, index: 0, phase: 'card', pick: null, right: [], scores: players.map(() => 0) });
   };
 
   if (!game) {
     return (
-      <section className="mx-auto flex w-full max-w-xl flex-col gap-4" aria-labelledby="wwyd-title">
-        <div className="glass p-6">
-          <p className="eyebrow">Same device · 2–8 players</p>
-          <h1 id="wwyd-title" className="mt-2 text-3xl font-black">🤔 What Would You Do?</h1>
-          <p className="mt-2 text-sm text-white/70">Each round one player takes the hot seat and secretly picks what they would really do. Everyone else calls out a guess. Read them right and score.</p>
-        </div>
-        <div className="glass grid gap-3 p-6">
-          <p className="field-label !mt-0">Players</p>
-          <PlayersEditor names={names} onChange={setNames} max={8} />
-          <label className="field-label" htmlFor="wwyd-topic">Topic</label>
-          <select id="wwyd-topic" className="input" value={topic} onChange={event => setTopic(event.target.value as TopicChoice)}>
-            <option value="mixed">{MIXED_TOPIC.emoji} {MIXED_TOPIC.name}</option>
-            {TOPICS.map(entry => <option key={entry.id} value={entry.id}>{entry.emoji} {entry.name}</option>)}
-          </select>
-          <label className="field-label" htmlFor="wwyd-turns">Turns in the hot seat each</label>
-          <select id="wwyd-turns" className="input" value={turns} onChange={event => setTurns(event.target.value)}>
-            {['1', '2', '3', '4'].map(option => <option key={option} value={option}>{option}</option>)}
-          </select>
-          {error && <p role="alert" className="text-sm font-bold text-red-300">{error}</p>}
-          <button type="button" className="btn mt-2" onClick={start}>🔥 Start the hot seat</button>
-          <Link href="/rooms/new?game=what-would-you-do" className="btn-secondary">🌍 Play online, everyone on their own phone</Link>
-        </div>
-      </section>
+      <LocalSetup slug="what-would-you-do" error={error} onStart={start} action="🔥 Start the hot seat"
+        rules="Take turns in the hot seat. Pick what you would really do in private. Everyone else guesses out loud and earns a point for a correct guess."
+        summary={<>{names.length} players · {total} situations · {turns} {turns === '1' ? 'turn' : 'turns'} each</>}
+        extra={<Link href="/rooms/new?game=what-would-you-do" className="btn-secondary mt-2">Play online on separate phones</Link>}>
+        <p className="field-label">Players ({names.length}/8)</p>
+        <PlayersEditor names={names} onChange={setNames} max={8} />
+        <label className="field-label" htmlFor="wwyd-topic">Topic</label>
+        <select id="wwyd-topic" className="input" value={topic} onChange={event => setTopic(event.target.value as TopicChoice)}>
+          <option value="mixed">{MIXED_TOPIC.emoji} {MIXED_TOPIC.name}</option>
+          {TOPICS.map(entry => <option key={entry.id} value={entry.id}>{entry.emoji} {entry.name}</option>)}
+        </select>
+        <label className="field-label" htmlFor="wwyd-turns">Turns in the hot seat each</label>
+        <select id="wwyd-turns" className="input" value={turns} onChange={event => setTurns(event.target.value)}>
+          {['1', '2', '3', '4'].map(option => <option key={option} value={option}>{option}</option>)}
+        </select>
+        {total > pool.length && <p className="mt-3 text-sm">The {pool.length} situations in this topic will reshuffle. Choose Mixed Bag for more variety.</p>}
+      </LocalSetup>
     );
   }
 
@@ -140,9 +133,12 @@ export default function DilemmaLocal() {
         <button type="button" className="btn" onClick={() => {
           play(game.right.length ? 'right' : 'pick');
           setGame({ ...game, scores: game.scores.map((score, index) => score + (game.right.includes(index) ? 1 : 0)), index: game.index + 1, phase: 'card', pick: null, right: [] });
-        }}>Score it &amp; next →</button>
+        }}>{game.index + 1 === game.cards.length ? 'Score & see results' : 'Score it & next →'}</button>
         <p className="text-center text-xs text-white/60">{game.players.map((name, index) => `${name} ${game.scores[index]}`).join(' · ')}</p>
       </>}
+      <button className="btn-danger" onClick={() => {
+        if (confirm('End this game and return to settings?')) setGame(null);
+      }}>End game</button>
     </section>
   );
 }

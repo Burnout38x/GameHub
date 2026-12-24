@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { BUILD_MATERIALS, FORT_OFFSET, MATERIALS, PLATEAU_Y, ROYALS, type MaterialId, type RoyalRole } from '@/lib/fortress/content';
 import {
-  BUILD_HEIGHT, GRID, MAX_PIECES, PIECES, PIECE_ORDER, ROYAL_SET, TEMPLATES, TEMPLATE_ORDER, allowedMaterials, clampX, designCost, designHp, designProblem,
+  BUILD_HEIGHT, GRID, MAX_PIECES, PIECES, PIECE_ORDER, ROYAL_SET, TEMPLATES, TEMPLATE_ORDER, allowedMaterials, buildContribution, clampX, designCost, designHp, designProblem,
   dropPiece, layoutProblem, dropRoyal, pieceBox, pieceCost, royalBox, templateDesign, type FortressDesign, type PieceKind, type TemplateId,
 } from '@/lib/fortress/design';
 import { simulateShot } from '@/lib/fortress/physics';
@@ -28,12 +28,14 @@ const STABLE_DRIFT = 0.35;
 interface Props {
   title: string;
   budget: number;
+  coopSeat?: 0 | 1;
   initial: FortressDesign;
   confirmLabel: string;
   onConfirm: (design: FortressDesign) => void;
   onBack?: () => void;
   backLabel?: string;
   busy?: boolean;
+  buildControls?: ReactNode;
   note?: ReactNode;
 }
 
@@ -56,7 +58,7 @@ function PieceIcon({ kind, material }: { kind: PieceKind; material: MaterialId }
 }
 
 /** Build a fortress piece by piece on your plot. Gold not spent here buys ammunition. */
-export default function BuildScreen({ title, budget, initial, confirmLabel, onConfirm, onBack, backLabel = 'Back', busy = false, note }: Props) {
+export default function BuildScreen({ title, budget, coopSeat, initial, confirmLabel, onConfirm, onBack, backLabel = 'Back', busy = false, buildControls, note }: Props) {
   const [design, setDesign] = useState<FortressDesign>(initial);
   const [history, setHistory] = useState<FortressDesign[]>([]);
   const [tool, setTool] = useState<Tool>(null);
@@ -71,6 +73,7 @@ export default function BuildScreen({ title, budget, initial, confirmLabel, onCo
   const dragRef = useRef<{ id: number; moved: boolean } | null>(null);
 
   const cost = designCost(design);
+  const ammoMoney = budget - buildContribution(cost, coopSeat);
   const problem = designProblem(design, budget);
   const royalsPlaced = (role: RoyalRole) => design.royals.filter(royal => royal.role === role).length;
 
@@ -270,11 +273,12 @@ export default function BuildScreen({ title, budget, initial, confirmLabel, onCo
         </div>
         <dl className={s.stats}>
           <div><dt>Build cost</dt><dd className={cost > budget ? 'text-red-300' : 'text-[#fde68a]'}>🪙 {cost}</dd></div>
-          <div><dt>Ammo money</dt><dd className={budget - cost < 0 ? 'text-red-300' : 'text-[#fde68a]'}>🪙 {budget - cost}</dd></div>
+          <div><dt>{coopSeat === undefined ? 'Ammo money' : 'Your ammo'}</dt><dd className={cost > budget ? 'text-red-300' : 'text-[#fde68a]'}>🪙 {ammoMoney}</dd></div>
           <div><dt>Toughness</dt><dd>{designHp(design).toLocaleString()} HP</dd></div>
           <div><dt>Pieces</dt><dd>{design.pieces.length}/{MAX_PIECES}</dd></div>
         </dl>
       </header>
+      {buildControls}
 
       <div className={s.layout}>
         <div className={s.plotWrap} tabIndex={0} onKeyDown={onKeyDown} aria-label="Building plot. Left and right arrows move the piece, Enter places it, Delete removes the selected piece, Z undoes.">

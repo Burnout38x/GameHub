@@ -18,7 +18,7 @@ export default function BowlPlay({ code, initial, userId, onFinished }: Props) {
   const [pending, setPending] = useState<{ index: number; choice: number } | null>(null);
   const section = view.question ? sectionById(view.question.section) : view.section === 'mixed' ? MIXED : sectionById(view.section);
   const tint = section?.color ?? '#fde68a';
-  const live = !!view.question && view.phase === 'question';
+  const live = !!view.question && view.phase === 'question' && !view.ended && now < view.deadline;
   const revealed = view.phase === 'reveal' && view.reveal;
   const mine = view.mine?.choice ?? (pending?.index === view.index ? pending.choice : null);
   const myResult = view.reveal?.results.find(result => result.id === userId);
@@ -118,7 +118,7 @@ export default function BowlPlay({ code, initial, userId, onFinished }: Props) {
             ✂️ 50/50 {view.lifeline ? '' : '(used)'}
           </button>
           <span aria-live="polite">{mine !== null ? '🔒 Locked in. Waiting for the others…' : 'Fastest right answers score most.'}</span>
-          <div className={s.dots} aria-label={`${view.answered.length} of ${view.standings.length} answered`}>
+          <div className={s.dots} role="img" aria-label={`${view.answered.length} of ${view.standings.length} answered`}>
             {view.standings.map(standing => (
               <span key={standing.id} className={`${s.dot} ${view.answered.includes(standing.id) ? s.dotDone : ''}`} title={standing.name} aria-hidden="true">{standing.name.slice(0, 1).toUpperCase()}</span>
             ))}

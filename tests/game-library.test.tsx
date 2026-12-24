@@ -117,3 +117,35 @@ test('new strategy games retain distinct solo and online launch flows', () => {
   assert.ok(view.getByRole('link', { name: 'Create Market Day room' }));
   cleanup();
 });
+
+test('a catalog outage preserves all three solo routes without offering offline rooms', async t => {
+  const { SOLO_FALLBACK } = await import('../src/lib/game-library');
+  const view = render(<GameLibrary online={SOLO_FALLBACK} local={LOCAL_GAMES} />);
+  t.after(cleanup);
+  assert.equal(view.queryByRole('link', { name: /Create .* room/ }), null);
+  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 3' }));
+  assert.equal(window.location.hash, '#solo');
+  for (const { slug } of SOLO_FALLBACK) assert.ok(view.container.querySelector(`a[href="/play/${slug}"]`));
+  fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
+  assert.equal(window.location.hash, '');
+  assert.ok(view.getByRole('button', { name: 'All ways to play 14' }));
+});
+
+test('the feature leaves space for a mode, search or category selection', t => {
+  window.history.replaceState(null, '', '/games');
+  const whot = { id: 'w', slug: 'whot', name: 'Whot!', description: 'Match cards.', emoji: '🃏', type: 'whot' };
+  const view = render(<GameLibrary online={[whot]} local={LOCAL_GAMES} />);
+  t.after(cleanup);
+  const feature = () => view.queryByText('Featured card game');
+  assert.ok(feature());
+  fireEvent.click(view.getByRole('button', { name: /Pass & play/ }));
+  assert.equal(feature(), null);
+  assert.equal(window.location.hash, '#local');
+  fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
+  assert.ok(feature());
+  fireEvent.change(view.getByRole('searchbox'), { target: { value: 'whot' } });
+  assert.equal(feature(), null);
+  assert.equal(window.location.search, '?q=whot');
+  fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
+  assert.equal(window.location.search, '');
+});

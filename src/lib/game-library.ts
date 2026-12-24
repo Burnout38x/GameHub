@@ -63,3 +63,24 @@ export function matchesGame(game: LibraryGame, filters: LibraryFilters, mode: Ex
   const text = `${game.name} ${game.description} ${gameCategoryLabel(game)}`.toLocaleLowerCase();
   return terms.every(term => text.includes(term));
 }
+
+const coverSlugs = new Set([
+  'postcards-for-two', 'which-of-us', 'brain-bowl', 'code-crackers', 'doctor-dash', 'emoji-movie', 'fortress-feud',
+  'know-your-partner', 'market-day', 'memory-match', 'mental-math-duel',
+  'movie-trivia', 'mystery-card', 'never-have-i-ever', 'number-guess',
+  'pocket-paradise', 'reverse-definition', 'riddle-rush', 'rule-discoverer',
+  'truth-or-dare', 'two-minute-challenge', 'what-would-you-do', 'who-remembers',
+  'whot', 'word-chain', 'would-you-rather',
+]);
+
+export function gameCover(slug: string) {
+  return coverSlugs.has(slug) ? `/covers/${slug}.webp` : '/brand/game-night.webp';
+}
+
+// These three routes are bundled with the app. A failed catalog query shouldn't
+// hide them. A successful query still respects the administrator's active list.
+export const SOLO_FALLBACK = [
+  { slug: 'whot', name: 'Whot!', emoji: '🃏', description: 'Match shapes and numbers against the Machine. Empty your hand first.' },
+  { slug: 'fortress-feud', name: 'Fortress Feud', emoji: '🏰', description: 'Build a fortress and aim your shots in a quick battle or campaign.' },
+  { slug: 'pocket-paradise', name: 'Pocket Paradise', emoji: '🏡', description: 'Build a neighborhood and fulfill resident wishes in twenty moves.' },
+].map(game => ({ ...game, id: game.slug, type: 'solo' }));

@@ -3,7 +3,7 @@ import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextResponse } from 'next/server';
 import { loadRoomContext, jsonError, nextTurnPlayer } from '@/lib/server/room-actions';
-import { activeAnswers } from '@/lib/server/multiplayer-rules';
+import { revealRound } from '@/lib/server/round-scores';
 import { isTurnBased, roundDeadline } from '@/lib/game-utils';
 import { forfeitSiege, parseOnlineSiege } from '@/lib/fortress/online';
 import { engineFor } from '@/lib/live/registry';
@@ -112,25 +112,31 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
       ...(room.answer_seconds ? { deadline: roundDeadline(room.answer_seconds) } : {}),
     };
   }
-  if (room.turn_player_id === userId) {
+  const cards = game.type === 'quiz' || game.type === 'prompt';
+  const turnBased = isTurnBased(game.slug, game.type, room.mode);
+  if (cards && turnBased && room.round_phase === 'revealed') {
+    // The old turn is over. Advancing again must not skip the incoming player.
+    if ((room.round_state?.nextTurn ?? room.turn_player_id) === userId)
+      updates.round_state = { ...room.round_state, nextTurn: nextTurnPlayer(players, userId) };
+  } else if (room.turn_player_id === userId) {
     updates.turn_player_id = nextTurnPlayer(players, userId);
-  }
-  if (
-    room.round_phase === 'answering' &&
-    (game.type === 'quiz' || game.type === 'prompt') &&
-    !isTurnBased(game.slug, game.type, room.mode)
-  ) {
-    const { data: answers } = await admin
-      .from('round_answers')
-      .select('profile_id')
-      .eq('room_id', room.id)
-      .eq('round_index', room.current_round);
-    if (activeAnswers(answers ?? [], remaining).length >= remaining.length) updates.round_phase = 'revealed';
+    if (cards && turnBased) {
+      updates.round_state = {
+        ...room.round_state,
+        ...(room.answer_seconds ? { deadline: roundDeadline(room.answer_seconds) } : {}),
+        ...(game.config?.timerSeconds ? { challengeDeadline: null } : {}),
+        ...(game.config?.pickTruthOrDare ? { pick: null } : {}),
+      };
+    }
+    if (game.type === 'memory') updates.round_state = { ...room.round_state, flipped: [], lastPair: null };
   }
   if (Object.keys(updates).length > 0) {
     // current_round guard: a concurrent advance already set a fresh turn — let it win.
-    await admin.from('rooms').update(updates).eq('id', room.id).eq('current_round', room.current_round);
+    const { error } = await admin.from('rooms').update(updates).eq('id', room.id).eq('current_round', room.current_round);
+    if (error) return jsonError('Could not update this room.', 503);
   }
+  if (cards && !turnBased && room.round_phase === 'answering')
+    await revealRound({ ...ctx, players: remaining });
   return NextResponse.json({ ok: true });
 }
 

@@ -34,7 +34,7 @@ export function LiveResults({ view, players }: { view: AnyView | undefined; play
   if (view.kind === 'duet') return <DuetResults view={view} />;
   if (view.kind === 'whot') {
     const rows = view.seats.map(seat => ({ id: seat.id, name: seat.name, points: view.wins[seat.id] ?? 0 })).sort((a, b) => b.points - a.points);
-    return <Podium rows={rows} unit={view.hands > 1 ? 'hands' : 'hand'} />;
+    return <Podium rows={rows} unit="hands" />;
   }
   const present = new Set(players.map(player => player.profile_id));
   const rows = view.standings.filter(standing => present.has(standing.id)).map(standing => ({ id: standing.id, name: standing.name, points: standing.points }));

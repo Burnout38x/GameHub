@@ -1,7 +1,7 @@
 import { isRecord, topScorers, type LiveBase, type LiveEngine, type LiveUpdate } from '@/lib/live/types';
 import { DECK, SHAPES, type Shape } from './cards';
 import { applyMove, deal, type WhotHand, type WhotMove } from './game';
-import { BETWEEN_MS, MAX_HANDS, TURN_SECONDS, type WhotView } from './view';
+import { whotSeriesOver, BETWEEN_MS, MAX_HANDS, TURN_SECONDS, type WhotView } from './view';
 
 /** Online Whot! on the server: every hand is dealt here and players only ever see their own cards. */
 
@@ -20,9 +20,6 @@ export interface WhotState extends LiveBase {
 
 const bump = (state: WhotState): WhotState => ({ ...state, version: state.version + 1 });
 const seatIndex = (state: WhotState, userId: string) => state.deal.seats.findIndex(seat => seat.id === userId);
-
-/** Best of N: stop early once someone has won more than half the hands. */
-const decided = (state: WhotState) => Object.values(state.wins).some(wins => wins > state.hands / 2) || state.handNo >= state.hands;
 
 function afterMove(state: WhotState, dealt: WhotHand, now: number): WhotState {
   if (!dealt.winners) return { ...state, deal: dealt, deadline: now + state.turnSeconds * 1000 };
@@ -100,7 +97,7 @@ export const whotEngine: LiveEngine<WhotState, Record<string, never>> = {
     if (state.ended || now < state.deadline) return { state, changed: false };
     // Too slow: the player goes to market.
     if (state.phase === 'play') return move(state, state.deal.turn, { type: 'draw' }, now);
-    if (decided(state)) return { state: bump({ ...state, ended: true }), changed: true };
+    if (whotSeriesOver(Object.values(state.wins), state.handNo, state.hands)) return { state: bump({ ...state, ended: true }), changed: true };
     const first = (state.first + 1) % state.players.length;
     return {
       state: bump({

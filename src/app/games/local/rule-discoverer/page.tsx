@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { LocalResults, LocalScores } from '@/components/local/LocalScores';
+import LocalSetup from '@/components/local/LocalSetup';
+import LocalProgress from '@/components/local/LocalProgress';
 import { shuffle } from '@/lib/game-utils';
 import { validateNames } from '@/lib/local-games/logic';
-import { RULES, ruleAccepts, type HiddenRule } from '@/lib/local-games/rule-bank';
-import { rankPlayers } from '@/lib/local-games/logic';
+import { RULES, ruleAccepts, ruleDecoys, validRuleExample, type HiddenRule } from '@/lib/local-games/rule-bank';
 import PlayersEditor from '@/components/local/PlayersEditor';
 
 type Phase = 'setup' | 'play' | 'guess' | 'result';
@@ -54,6 +55,7 @@ export default function RuleDiscovererPage() {
   function beginRound() {
     const r = pickRule();
     setRule(r);
+    setChoices(shuffle([r, ...shuffle(ruleDecoys(r)).slice(0, 3)]));
     setEvidence([
       ...r.examples.slice(0, 2).map((value) => ({ value, accepted: true, system: true })),
       ...r.rejects.slice(0, 2).map((value) => ({ value, accepted: false, system: true })),
@@ -82,8 +84,11 @@ export default function RuleDiscovererPage() {
     if (busy || !rule) return;
     const value = input.trim();
     if (!value) return setStatus('Enter an example first.');
+    if (!validRuleExample(rule.kind, value)) {
+      return setStatus(rule.kind === 'number' ? 'Enter a whole number between −1 billion and 1 billion.' : 'Use only letters A–Z for a word rule.');
+    }
     const accepted = ruleAccepts(rule, value);
-    setEvidence((ev) => [...ev, { value, accepted, system: false }]);
+    setEvidence((ev) => [{ value, accepted, system: false }, ...ev]);
     setStatus(`${value} is ${accepted ? 'accepted ✅' : 'rejected ❌'}.`);
     setBusy(true);
     nextTimeout.current = setTimeout(() => {
@@ -96,8 +101,7 @@ export default function RuleDiscovererPage() {
 
   function openGuess() {
     if (busy || !rule) return;
-    const same = RULES.filter((r) => r.kind === rule.kind && r.id !== rule.id);
-    setChoices(shuffle([rule, ...shuffle(same).slice(0, 3)]));
+    setStatus('');
     setGuessStatus('');
     setPhase('guess');
   }
@@ -119,9 +123,10 @@ export default function RuleDiscovererPage() {
       }, 1400);
     } else {
       setScores((s) => s.map((v, i) => (i === current ? Math.max(0, v - 10) : v)));
-      setGuessStatus('Wrong rule — you lose 10 points.');
+      setGuessStatus(scores[current] ? `Wrong rule. You lose ${Math.min(scores[current], 10)} points.` : 'Wrong rule. Pass to the next player.');
       nextTimeout.current = setTimeout(() => {
         setCurrent((current + 1) % players.length);
+        setInput('');
         setStatus('');
         setPhase('play');
       }, 1200);
@@ -136,42 +141,24 @@ export default function RuleDiscovererPage() {
 
   if (phase === 'setup') {
     return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7">
-          <div className="pill">🧩 Pass & Play · same device</div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight">Rule Discoverer</h1>
-          <p className="mt-1 text-sm text-white/60">
-            The system secretly picks a word or number rule. Test examples, study the evidence,
-            then identify the rule before anyone else.
-          </p>
+      <LocalSetup slug="rule-discoverer" onStart={start} error={error}
+        rules="Test one example or guess the hidden rule. A correct guess earns 100 points. A wrong guess costs up to 10 points and passes the turn."
+        summary={<>{names.length} players · {rounds} rounds · 4 choices per rule</>}>
+        <span className="field-label">Players ({names.length}/6)</span>
+        <PlayersEditor names={names} onChange={setNames} />
 
-          <span className="field-label">Players ({names.length}/6)</span>
-          <PlayersEditor names={names} onChange={setNames} />
+        <label className="field-label" htmlFor="type">Rule type</label>
+        <select id="type" className="input" value={ruleType} onChange={(e) => setRuleType(e.target.value)}>
+          <option value="mixed">🎲 Mixed</option>
+          <option value="number">🔢 Numbers</option>
+          <option value="word">🔤 Words</option>
+        </select>
 
-          <label className="field-label" htmlFor="type">Rule type</label>
-          <select id="type" className="input" value={ruleType} onChange={(e) => setRuleType(e.target.value)}>
-            <option value="mixed">🎲 Mixed</option>
-            <option value="number">🔢 Numbers</option>
-            <option value="word">🔤 Words</option>
-          </select>
-
-          <label className="field-label" htmlFor="rounds">Rounds</label>
-          <select id="rounds" className="input" value={roundCount} onChange={(e) => setRoundCount(e.target.value)}>
-            {['3', '5', '7'].map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-
-          <div className="glass-sm mt-4 p-4 text-sm leading-relaxed text-white/70">
-            On your turn, either test one example or guess the hidden rule. Number examples must be whole numbers from −1 billion to 1 billion; word examples use letters A–Z. A wrong rule guess
-            costs 10 points and passes the turn.
-          </div>
-
-          {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={start}>Start game</button>
-            <Link href="/games" className="btn-secondary text-center">Back to games</Link>
-          </div>
-        </div>
-      </div>
+        <label className="field-label" htmlFor="rounds">Rounds</label>
+        <select id="rounds" className="input" value={roundCount} onChange={(e) => setRoundCount(e.target.value)}>
+          {['3', '5', '7'].map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+      </LocalSetup>
     );
   }
 
@@ -197,61 +184,22 @@ export default function RuleDiscovererPage() {
               </button>
             ))}
           </div>
-          {guessStatus && <div className="mt-4 text-sm font-bold text-white/85">{guessStatus}</div>}
+          {!guessStatus && <button className="btn-secondary mt-4" onClick={() => setPhase('play')}>Review evidence</button>}
+          {guessStatus && <div role="status" className="mt-4 text-sm font-bold text-white/85">{guessStatus}</div>}
         </div>
       </div>
     );
   }
 
   if (phase === 'result') {
-    const ranked = rankPlayers(players, scores);
-    return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7 text-center">
-          <div className="text-5xl">🧩</div>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">Rules discovered</h1>
-          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {ranked.map((r) => (
-              <div key={r.name} className="glass-sm px-4 py-4">
-                <div className="text-3xl">{r.rank === 1 ? '🏆' : `#${r.rank}`}
-                {r.rank === 1 && ranked.filter((p) => p.rank === 1).length > 1 && <div className="text-sm">Joint winner</div>}</div>
-                <div className="mt-1 font-black">{r.name}</div>
-                <div className="text-sm text-white/60">{r.score} points</div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={() => setPhase('setup')}>Play again</button>
-            <Link href="/games" className="btn-secondary text-center">All games</Link>
-          </div>
-        </div>
-      </div>
-    );
+    return <LocalResults players={players} scores={scores} title="Rules discovered" onReplay={() => setPhase('setup')} />;
   }
 
   return (
     <div className="mx-auto mt-4 flex w-full max-w-xl flex-col gap-4">
-      <div>
-        <div className="flex justify-between text-[13px] font-bold text-white/55">
-          <span>Round {round} of {rounds}</span>
-          <span>🎯 {players[current]}&apos;s turn</span>
-        </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-          <div
-            className="progress-fill h-full w-full origin-left rounded-full"
-            style={{ transform: `scaleX(${((round - 1) / rounds)})`, background: 'linear-gradient(90deg,var(--accent-cool),var(--accent))' }}
-          />
-        </div>
-      </div>
+      <LocalProgress step={round} total={rounds} title="Round" detail={`${players[current]}'s turn`} />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {players.map((p, i) => (
-          <div key={p} className={`glass-sm px-4 py-3 ${i === current ? 'outline outline-2 outline-pink-400/70' : ''}`}>
-            <div className="truncate text-xs text-white/60">{p}{i === current ? ' 🎯' : ''}</div>
-            <div className="mt-1 text-2xl font-black">{scores[i]}</div>
-          </div>
-        ))}
-      </div>
+      <LocalScores players={players} scores={scores} active={current} />
 
       <div className="glass flex flex-col items-center gap-4 p-6 text-center">
         <div className="pill capitalize">{rule?.kind} rule</div>
@@ -261,7 +209,8 @@ export default function RuleDiscovererPage() {
             className="input"
             autoComplete="off"
             aria-label="Example to test against the rule"
-            placeholder="Enter a word or number to test"
+            maxLength={30}
+            placeholder={rule?.kind === 'number' ? 'Enter a whole number' : 'Enter a word using A–Z'}
             value={input}
             disabled={busy}
             onChange={(e) => setInput(e.target.value)}

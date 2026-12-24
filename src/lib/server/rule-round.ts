@@ -1,5 +1,5 @@
 import { shuffle } from '@/lib/game-utils';
-import { RULES } from '@/lib/local-games/rule-bank';
+import { RULES, ruleDecoys } from '@/lib/local-games/rule-bank';
 
 /** Picks a fresh hidden rule plus its starter evidence and the 4-option guess list. */
 export function buildRuleRound(usedIds: string[]) {
@@ -9,7 +9,7 @@ export function buildRuleRound(usedIds: string[]) {
     pool = RULES;
   }
   const rule = pool[Math.floor(Math.random() * pool.length)];
-  const decoys = shuffle(RULES.filter((r) => r.kind === rule.kind && r.id !== rule.id)).slice(0, 3);
+  const decoys = shuffle(ruleDecoys(rule)).slice(0, 3);
   const choices = shuffle([rule, ...decoys]).map(({ id, name, desc }) => ({ id, name, desc }));
   const evidence = [
     ...rule.examples.slice(0, 2).map((value) => ({ value, accepted: true, system: true })),

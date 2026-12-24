@@ -15,7 +15,7 @@ export async function POST(req: Request, context: { params: Promise<{ code: stri
     if (room.turn_player_id !== userId) return jsonError('Only the current player can control the timer', 403);
     const duration = Number(game.config?.timerSeconds);
     if (game.type !== 'prompt' || !Number.isFinite(duration) || duration <= 0 || duration > 600) return jsonError('This game does not have a challenge timer');
-    const body = await req.json().catch(() => ({}));
+    const body = (await req.json().catch(() => null)) ?? {};
     if (!['start', 'reset'].includes(body.action)) return jsonError('Choose start or reset');
     if (typeof body.fromRound !== 'number' || body.fromRound !== room.current_round) return jsonError('The round has changed. Please refresh.', 409);
     if (body.action === 'start' && room.round_state?.challengeDeadline) return jsonError('Reset the timer before starting it again', 409);

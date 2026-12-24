@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import Link from 'next/link';
+import LocalSetup from '@/components/local/LocalSetup';
+import LocalProgress from '@/components/local/LocalProgress';
 import { makeProblem, type MathProblem } from '@/lib/local-games/math-gen';
 
 type Phase = 'setup' | 'play' | 'result';
@@ -127,51 +129,38 @@ export default function MentalMathDuelPage() {
 
   if (phase === 'setup') {
     return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7">
-          <div className="pill">⚡ Pass & Play · exactly 2 players</div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight">Mental Math Duel</h1>
-          <p className="mt-1 text-sm text-white/60">
-            Both players see the same puzzle — first correct tap scores. A wrong answer locks you
-            out for three seconds.
-          </p>
-
-          <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
-            <div>
-              <label className="field-label" htmlFor="p1">Player 1</label>
-              <input id="p1" className="input" maxLength={18} value={p1} onChange={(e) => setP1(e.target.value)} />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="p2">Player 2</label>
-              <input id="p2" className="input" maxLength={18} value={p2} onChange={(e) => setP2(e.target.value)} />
-            </div>
+      <LocalSetup slug="mental-math-duel" onStart={start} error={error} action="Start duel"
+        rules="Race to solve the same puzzle. First correct tap earns 100 points plus 5 per second left. A wrong tap costs up to 10 points and locks your side for 3 seconds."
+        summary={<>2 players · {rounds} puzzles · {duration}s per puzzle</>}>
+        <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+          <div>
+            <label className="field-label" htmlFor="p1">Player 1</label>
+            <input id="p1" className="input" maxLength={18} value={p1} onChange={(e) => setP1(e.target.value)} />
           </div>
-
-          <label className="field-label" htmlFor="difficulty">Difficulty</label>
-          <select id="difficulty" className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-            <option value="mixed">🎲 Mixed</option>
-            <option value="easy">😌 Easy</option>
-            <option value="medium">🙂 Medium</option>
-            <option value="hard">🔥 Hard</option>
-          </select>
-
-          <label className="field-label" htmlFor="rounds">Rounds</label>
-          <select id="rounds" className="input" value={roundCount} onChange={(e) => setRoundCount(e.target.value)}>
-            {['10', '15', '25'].map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-
-          <label className="field-label" htmlFor="timer">Seconds per puzzle</label>
-          <select id="timer" className="input" value={timerLen} onChange={(e) => setTimerLen(e.target.value)}>
-            {['10', '15', '20'].map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-
-          {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={start}>Start duel</button>
-            <Link href="/games" className="btn-secondary text-center">Back to games</Link>
+          <div>
+            <label className="field-label" htmlFor="p2">Player 2</label>
+            <input id="p2" className="input" maxLength={18} value={p2} onChange={(e) => setP2(e.target.value)} />
           </div>
         </div>
-      </div>
+
+        <label className="field-label" htmlFor="difficulty">Difficulty</label>
+        <select id="difficulty" className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+          <option value="mixed">🎲 Mixed</option>
+          <option value="easy">😌 Easy</option>
+          <option value="medium">🙂 Medium</option>
+          <option value="hard">🔥 Hard</option>
+        </select>
+
+        <label className="field-label" htmlFor="rounds">Rounds</label>
+        <select id="rounds" className="input" value={roundCount} onChange={(e) => setRoundCount(e.target.value)}>
+          {['10', '15', '25'].map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+
+        <label className="field-label" htmlFor="timer">Seconds per puzzle</label>
+        <select id="timer" className="input" value={timerLen} onChange={(e) => setTimerLen(e.target.value)}>
+          {['10', '15', '20'].map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+      </LocalSetup>
     );
   }
 
@@ -202,50 +191,29 @@ export default function MentalMathDuelPage() {
 
   return (
     <div className="mx-auto mt-4 flex w-full max-w-2xl flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex-1">
-          <div className="flex justify-between text-[13px] font-bold text-white/55">
-            <span>Round {round + 1} of {rounds}</span>
-            <span>
-              {players[0]} {scores[0]} — {scores[1]} {players[1]}
-            </span>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="progress-fill h-full w-full origin-left rounded-full"
-              style={{ transform: `scaleX(${(round / rounds)})`, background: 'linear-gradient(90deg,var(--accent-cool),var(--accent))' }}
-            />
-          </div>
-        </div>
-        <div
-          className={`grid h-16 w-16 shrink-0 place-items-center rounded-full border-[3px] bg-black/[0.25] text-xl font-black ${
-            timeLeft <= 4 ? 'border-red-400/80 text-red-300' : 'border-indigo-300/70'
-          }`}
-        >
-          {Math.max(0, timeLeft)}
-        </div>
-      </div>
+      <LocalProgress step={round + 1} total={rounds} title="Round" detail="First correct answer wins" seconds={timeLeft} />
 
       <div className="glass flex min-h-[110px] flex-col items-center justify-center gap-2 p-6 text-center">
         <div className="pill">{problem?.type}</div>
         <div className="text-2xl font-black tracking-tight sm:text-3xl">{problem?.text}</div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
         {[0, 1].map((pi) => (
           <div
             key={pi}
-            className={`glass-sm flex flex-col gap-3 p-4 ${locked[pi] && !done ? 'opacity-50' : ''}`}
+            className={`glass-sm flex flex-col gap-2 p-2 sm:p-4 ${locked[pi] && !done ? 'opacity-50' : ''}`}
           >
-            <div className="text-center font-black">{players[pi]}</div>
+            <div id={`player-${pi}`} className="text-center font-black">{players[pi]} <span className="block text-xl text-[var(--accent-cool)]">{scores[pi]}</span></div>
             <div className="grid grid-cols-2 gap-2">
               {problem?.options.map((o) => {
                 const mine = picked[pi] === o;
-                const cls = mine ? (o === problem.answer ? 'option-correct' : 'option-wrong') : '';
+                const cls = done && o === problem.answer ? 'option-correct' : mine ? 'option-wrong' : '';
                 return (
                   <button
                     key={o}
-                    className={`option-btn !p-3 text-center ${cls}`}
+                    aria-describedby={`player-${pi}`}
+                    className={`option-btn !min-h-14 !px-0 !py-2 text-center tabular-nums ${cls}`}
                     disabled={done || locked[pi]}
                     onClick={() => answer(pi, o)}
                   >

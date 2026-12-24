@@ -16,6 +16,17 @@ export function pocketOffers(seed: string, turn: number, rulesVersion: 1 | 2 = 1
   const omitted = hash % 4;
   return POCKET_TILES.filter((_, i) => i !== omitted);
 }
+/** Suggest the gate path on the opening turn, leaving every offer selectable. */
+export function pocketOpeningOffer(run: PocketRun): number {
+  if (run.rulesVersion !== 2 || run.moves.length !== 0) return 0;
+  return Math.max(0, pocketOffers(run.seed, 0, 2).indexOf('path'));
+}
+
+export function undoPracticeMove(run: PocketRun): PocketRun {
+  if (run.mode !== 'practice' || !run.moves.length || run.moves.length === 20) return run;
+  return replayPocketRun(run.seed, run.mode, run.moves.slice(0, -1), run.rulesVersion ?? 1);
+}
+
 export function pocketNeighbors(cell: number): number[] { const row = Math.floor(cell / 5), col = cell % 5; return [row > 0 ? cell - 5 : -1, row < 3 ? cell + 5 : -1, col > 0 ? cell - 1 : -1, col < 4 ? cell + 1 : -1].filter(n => n >= 0); }
 export function pocketRequests(seed: string) { const tile = POCKET_TILES[pocketHash(`${seed}:request`) % 4]; return [{ text: `Build at least 5 ${POCKET_LABELS[tile].toLowerCase()} plots`, tile, target: 5, bonus: 8 }, { text: 'Build at least 3 of every kind', tile: null, target: 3, bonus: 12 }]; }
 function scoreLegacyPocketBoard(board: (PocketTile | null)[], seed: string) {

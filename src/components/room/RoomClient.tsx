@@ -42,6 +42,7 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
   const router = useRouter();
   const [bundle, setBundle] = useState<Omit<RoomBundle, 'userId' | 'refresh'> | null>(null);
   const [error, setError] = useState('');
+  const [unavailable, setUnavailable] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
   const lastSnapshot = useRef<{ code: string; userId: string; tag: string } | null>(null);
   const generationRef = useRef(0);
@@ -49,6 +50,7 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
   const battleLiveRef = useRef(false);
 
   const load = useCallback(async () => {
+    if (unavailable) return;
     const generation = ++generationRef.current;
     requestRef.current?.abort();
     const controller = new AbortController();
@@ -61,9 +63,17 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
       });
       if (generation !== generationRef.current) return;
       if (response.status === 304) { setError(''); return; }
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not load this room.');
+      const data = await response.json().catch(() => null);
       if (generation !== generationRef.current) return;
+      if ([401, 403, 404].includes(response.status)) {
+        lastSnapshot.current = null;
+        setBundle(null);
+        setUnavailable(true);
+        if (response.status === 401) router.replace('/login?next=' + encodeURIComponent('/room/' + code));
+        setError(response.status === 401 ? 'Log in to return to this room.' : data?.error || 'This room is no longer available.');
+        return;
+      }
+      if (!response.ok || !data?.room) throw new Error(data?.error || 'Could not load this room. Please retry.');
       const tag = response.headers.get('etag');
       lastSnapshot.current = tag ? { code, userId, tag } : null;
       setBundle(data);
@@ -72,9 +82,10 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
       if (controller.signal.aborted || generation !== generationRef.current) return;
       setError(cause instanceof Error ? cause.message : 'Connection interrupted. Please retry.');
     }
-  }, [code, userId]);
+  }, [code, userId, router, unavailable]);
 
   useEffect(() => {
+    if (unavailable) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
@@ -91,7 +102,7 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
       requestRef.current?.abort();
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [load]);
+  }, [load, unavailable]);
 
   // Kick players back to /games when the room closes under them (host left / too few players).
   useEffect(() => {
@@ -112,7 +123,7 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
   }, [bundle, router, userId]);
 
   if (error && !bundle)
-    return <div className="glass mx-auto mt-16 max-w-md p-8 text-center"><h1 className="text-xl font-bold">Let’s reconnect</h1><p role="alert" className="mt-3 text-red-200">{error}</p><button className="btn mt-5" onClick={() => void load()}>Retry connection</button><Link href="/games" className="btn-secondary mt-3">Back to games</Link></div>;
+    return <div className="glass mx-auto mt-16 max-w-md p-8 text-center"><h1 className="text-xl font-bold">{unavailable ? 'Room unavailable' : 'Let’s reconnect'}</h1><p role="alert" className="mt-3 text-red-200">{error}</p>{!unavailable && <button className="btn mt-5" onClick={() => void load()}>Retry connection</button>}<Link href="/games" className="btn-secondary mt-3">Back to games</Link></div>;
   if (!bundle)
     return (
       <div className="mt-24 text-center text-white/60">
@@ -127,10 +138,10 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
 
   const connectionNotice = error ? <div role="alert" className="glass-sm mx-auto mb-4 max-w-xl p-4 text-sm text-red-200">{error}<button className="btn-secondary mt-3 !py-2" onClick={() => void load()}>Retry connection</button></div> : null;
   return <div className="room-stage">
-    <div className="room-context" aria-label="Room information">
+    {room.status !== 'lobby' && <div className="room-context" aria-label="Room information">
       <span>{game.name}</span><span>Room {code}</span>
       <strong>{room.status === 'finished' ? 'Results' : room.status === 'playing' ? 'In play' : 'Lobby'}</strong>
-    </div>
+    </div>}
     <RoomStage full={full} code={code} inRoom={inRoom} connectionNotice={connectionNotice} />
   </div>;
 }
@@ -144,7 +155,15 @@ function RoomStage({ full, code, inRoom, connectionNotice }: {
   // Battles stay mounted when they finish so the last shot can land before the results.
   if (game.type === 'battle' && (room.status === 'playing' || room.status === 'finished') && inRoom) return <>{connectionNotice}<BattlePlay {...full} /></>;
   const live = isLiveType(game.type);
-  if (live && room.status === 'finished') return <div className="mx-auto flex w-full max-w-xl flex-col gap-4">{connectionNotice}<LiveResults view={room.round_state?.view} players={players} /><EndScreen {...full} controlsOnly={isUntimedPairGame(game.type)} /></div>;
+  if (live && room.status === 'finished') {
+    const results = room.round_state?.view && <LiveResults view={room.round_state.view} players={players} />;
+    return <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+      {connectionNotice}
+      {isUntimedPairGame(game.type) && results
+        ? <>{results}<EndScreen {...full} controlsOnly /></>
+        : <EndScreen {...full} podium={results} />}
+    </div>;
+  }
   if (live && room.status === 'playing' && inRoom) return (
     <div className={`mx-auto flex w-full ${game.type === 'whot' ? 'max-w-4xl' : 'max-w-2xl'} flex-col gap-4`}>
       {connectionNotice}
@@ -178,7 +197,7 @@ function RoomStage({ full, code, inRoom, connectionNotice }: {
       {game.type === 'code' && <CodePlay key={`${room.id}-${room.current_round}`} {...full} />}
       {game.type === 'rule' && <RulePlay key={`${room.id}-${room.current_round}`} {...full} />}
       {game.type === 'market' && <MarketPlay {...full} />}
-      {game.type === 'chain' && <ChainPlay {...full} />}
+      {game.type === 'chain' && <ChainPlay key={`${room.id}-${room.current_round}`} {...full} />}
       <LeaveButton code={code} status={room.status} isHost={room.host_id === userId} endsMatch={game.type === 'market'} />
     </div>
   );

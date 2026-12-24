@@ -4,11 +4,12 @@ import Link from 'next/link';
 import AccountSpread from '@/components/AccountSpread';
 import { useRouter, useSearchParams } from 'next/navigation';
 import PasswordInput from '@/components/PasswordInput';
+import { returnPath } from '@/lib/return-path';
 import { registrationAvailable } from '@/lib/config';
 
 function LoginForm() {
   const router = useRouter();
-  const params = useSearchParams();
+  const next = returnPath(useSearchParams().get('next'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -26,8 +27,7 @@ function LoginForm() {
         setBusy(false);
         return;
       }
-      const next = params.get('next');
-      router.push(next?.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/games');
+      router.push(next);
       router.refresh();
     } catch {
       setError('Connection interrupted. Please try again.');
@@ -39,7 +39,7 @@ function LoginForm() {
     <AccountSpread>
       <form onSubmit={submit} className="account-form">
         <h1 className="text-3xl font-black tracking-tight">Welcome back<span aria-hidden="true">.</span></h1>
-        <p className="mt-1 text-sm text-white/60">{params.get('next')?.split('?')[0] === '/leaderboard' ? 'Log in to see the leaderboard and compare your scores.' : 'Log in to start a game night.'}</p>
+        <p className="mt-1 text-sm text-white/60">{next.split('?')[0] === '/leaderboard' ? 'Log in to see the leaderboard and compare your scores.' : 'Log in to start a game night.'}</p>
         <label className="field-label" htmlFor="email">Email</label>
         <input id="email" type="email" autoComplete="email" required className="input" value={email}
           onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
@@ -56,7 +56,7 @@ function LoginForm() {
         {registrationAvailable && (
           <p className="mt-4 text-center text-sm text-white/60">
             New here?{' '}
-            <Link href="/register" className="font-bold text-indigo-300">Create an account</Link>
+            <Link href={next === '/games' ? '/register' : '/register?next=' + encodeURIComponent(next)} className="font-bold text-indigo-300">Create an account</Link>
           </p>
         )}
       </form>

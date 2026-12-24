@@ -2,41 +2,48 @@
 import type { RoomBundle } from './RoomClient';
 import { isTurnBased } from '@/lib/game-utils';
 
-export default function Scoreboard({ room, game, players, userId }: RoomBundle) {
+export default function Scoreboard({ room, game, players, userId, answers }: RoomBundle) {
+  const state = room.round_state;
+  const revealed = room.round_phase === 'revealed';
   const turnBased = isTurnBased(game.slug, game.type, room.mode);
-  const progress = game.type === 'memory'
-    ? ((room.round_state?.matched ?? 0) / room.total_rounds) * 100
-    : (room.current_round / room.total_rounds) * 100;
+  const waitingForBoth = game.type === 'predict' && state?.stage === 'collect';
+  const challenge = game.type === 'chain' ? state?.challenge : null;
+  const activeId = game.type === 'predict' && state?.stage === 'guess'
+    ? players.find(p => p.profile_id !== room.turn_player_id)?.profile_id
+    : room.turn_player_id;
+  const completed = game.type === 'memory' ? state?.matched ?? 0
+    : game.type === 'chain' ? state?.turnIndex ?? 0
+      : room.current_round + Number(revealed);
+  const progress = Math.min(100, Math.round(100 * completed / room.total_rounds));
+  const unit = game.type === 'chain' ? 'Turn' : game.type === 'code' ? 'Code' : game.type === 'rule' ? 'Rule' : 'Round';
   return (
-    <section className="glass mt-2 p-4 sm:p-5" aria-label="Game scores and progress">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white/10 text-2xl">{game.emoji}</span>
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wider text-white/65">Live scores</p>
-            <h2 className="mt-0.5 font-black [overflow-wrap:anywhere]">{game.name}</h2>
-          </div>
-        </div>
-        <span className="pill !py-1.5">{game.type === 'memory'
-          ? `${room.round_state?.matched ?? 0} / ${room.total_rounds} pairs`
-          : `Round ${Math.min(room.current_round + 1, room.total_rounds)} of ${room.total_rounds}`}</span>
+    <section className="glass p-3 sm:p-4" aria-label="Game scores and progress">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="min-w-0 font-bold"><span aria-hidden="true">{game.emoji}</span> Scores</h2>
+        <span className="text-sm font-semibold text-white/70">{game.type === 'memory'
+          ? `${completed} / ${room.total_rounds} pairs`
+          : `${unit} ${Math.min(room.current_round + 1, room.total_rounds)} of ${room.total_rounds}`}</span>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
-        {players.map((p) => {
-          const isTurn = turnBased && room.turn_player_id === p.profile_id;
-          return <div key={p.id} className="glass-sm min-w-0 !rounded-2xl px-3 py-3 sm:px-4"
-            style={isTurn ? { borderColor: 'var(--accent-cool)', boxShadow: 'inset 0 0 0 1px var(--accent-cool)' } : undefined}>
-            <div className="text-sm font-bold text-white/80 [overflow-wrap:anywhere]">{p.display_name}{p.profile_id === userId ? ' (you)' : ''}</div>
-            <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
-              <strong key={p.score} className="score-change text-3xl font-black tabular-nums">{p.score}</strong>
-              <span className="text-xs font-semibold text-white/65">pts</span>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2">
+        {players.map(p => {
+          const mine = p.profile_id === userId;
+          const answered = answers.some(a => a.profile_id === p.profile_id);
+          const isTurn = !revealed && turnBased && !waitingForBoth && !challenge && activeId === p.profile_id;
+          const status = isTurn ? (mine ? 'Your turn' : 'Current turn')
+            : !revealed && (waitingForBoth || !turnBased) && answered ? 'Locked in'
+              : challenge?.votes?.[p.profile_id] ? 'Voted' : null;
+          return (
+            <div key={p.id} className="glass-sm flex min-w-0 flex-wrap items-center gap-x-2 px-3 py-2"
+              style={isTurn ? { borderColor: 'var(--accent-cool)' } : undefined}>
+              <span className="min-w-0 flex-1 text-sm font-semibold">{p.display_name}{mine ? ' (you)' : ''}</span>
+              <strong key={p.score} className="score-change text-xl tabular-nums">{p.score}<span className="sr-only"> points</span></strong>
+              {status && <p className="w-full text-xs font-semibold" style={{ color: 'var(--accent-cool)' }}>{status}</p>}
             </div>
-            {isTurn && <p className="mt-2 text-xs font-bold" style={{ color: 'var(--accent-cool)' }}>{p.profile_id === userId ? 'Your turn' : 'Current turn'}</p>}
-          </div>;
+          );
         })}
       </div>
-      <div role="progressbar" aria-label="Game progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
-        <div className="progress-fill h-full w-full origin-left rounded-full" style={{ transform: `scaleX(${Math.max(0, Math.min(1, progress / 100))})`, background: 'linear-gradient(90deg,var(--accent-cool),var(--accent))' }} />
+      <div role="progressbar" aria-label="Game progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
+        <div className="progress-fill h-full w-full origin-left rounded-full" style={{ transform: `scaleX(${progress / 100})`, background: 'var(--accent-cool)' }} />
       </div>
     </section>
   );

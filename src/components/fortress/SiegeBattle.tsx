@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AMMO, MAX_ANGLE, MIN_ANGLE, REPAIR_COST, type AmmoId } from '@/lib/fortress/content';
-import { activePlayer, activePlayerIndex, canAfford, type MatchAction, type MatchState } from '@/lib/fortress/match';
+import { activePlayer, activePlayerIndex, canAfford, repairProblem, type MatchAction, type MatchState } from '@/lib/fortress/match';
 import type { Replay } from '@/lib/fortress/physics';
 import type { Side } from '@/lib/fortress/world';
 import { Stage, type CameraMode, type SoundCue, type SoundMaterial } from './scene/stage';
@@ -68,7 +68,9 @@ function SiegeScreen({ match, playback, onPlaybackDone, mine, viewSide, sideName
   const turnIndex = activePlayerIndex(match);
   const shooter = activePlayer(match);
   const myTurn = !match.result && !playback && mine.includes(turnIndex);
-  const canAct = myTurn && !busy;
+  const expired = deadline != null && now + clockOffset >= deadline;
+  const canAct = myTurn && !busy && !expired;
+  const repairIssue = repairProblem(match);
   const pick = canAfford(shooter, ammo) ? ammo : 'stone';
 
   useEffect(() => {
@@ -221,7 +223,7 @@ function SiegeScreen({ match, playback, onPlaybackDone, mine, viewSide, sideName
     const ammoKey = Number(event.key);
     if (Number.isInteger(ammoKey) && ammoKey >= 1 && ammoKey <= 8) {
       const id = (Object.keys(AMMO) as AmmoId[])[ammoKey - 1];
-      if (canAfford(shooter, id)) setAmmo(id);
+      if (canAct && canAfford(shooter, id)) setAmmo(id);
       event.preventDefault();
       return;
     }
@@ -241,7 +243,8 @@ function SiegeScreen({ match, playback, onPlaybackDone, mine, viewSide, sideName
   const secondsLeft = deadline ? Math.max(0, Math.ceil((deadline - (now + clockOffset)) / 1000)) : null;
   const status = playback ? (playback.side === viewSide ? 'Shot away…' : 'Incoming!')
     : match.result ? 'Battle over'
-      : myTurn ? (busy ? 'Launching…' : pulling ? 'Let go to launch · drag back to cancel' : 'Your turn — drag back on the field to aim')
+      : expired ? 'Time’s up. Waiting for the next turn…'
+      : myTurn ? (busy ? 'Sending order…' : pulling ? 'Let go to launch · drag back to cancel' : 'Your turn — drag back on the field to aim')
         : waiting ?? `${shooter.name} is aiming…`;
   const turnLabel = match.result ? 'Final' : mine.includes(turnIndex) ? (mine.length > 1 ? `${shooter.name}’s turn` : 'Your turn') : `${shooter.name}`;
   const last = !playback && match.last ? describeShot(match, match.last) : null;
@@ -312,10 +315,10 @@ function SiegeScreen({ match, playback, onPlaybackDone, mine, viewSide, sideName
             <button
               type="button"
               className={s.repair}
-              disabled={!canAct || shooter.repaired || shooter.gold < REPAIR_COST}
+              disabled={!canAct || !!repairIssue}
               onClick={() => onAction({ type: 'repair' })}
-              title="Heal every royal by 30 and put out fires"
-            >🩹 Patch up · 🪙{REPAIR_COST}</button>
+              title={repairIssue ?? 'Heal every royal by 30 and put out fires'}
+            >{myTurn && repairIssue ? repairIssue : `🩹 Patch up · 🪙${REPAIR_COST}`}</button>
           </div>
           <p className={s.small}>Drag back anywhere on the field and let go to launch. Wind bends long shots. Gold pays for ammo; elixir builds up by one each turn for Barrage and Titan.</p>
         </div>

@@ -1,12 +1,11 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { RoomBundle } from './RoomClient';
-import { callRoomApi } from '@/lib/room-api';
+import { useRoundAction, useRoundDeadline } from './useRoundAction';
 import { shuffle, isTurnBased } from '@/lib/game-utils';
 
 export default function QuizPlay({ room, game, players, answers, prompt, userId, refresh }: RoomBundle) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, send } = useRoundAction({ room, refresh });
   const [showHint, setShowHint] = useState(false);
 
   const content = prompt?.content ?? {};
@@ -26,88 +25,53 @@ export default function QuizPlay({ room, game, players, answers, prompt, userId,
   const turnPlayer = players.find((p) => p.profile_id === room.turn_player_id);
   const turnAnswer = answers.find((a) => a.profile_id === room.turn_player_id);
 
-  // Timed rooms: count down to the server deadline; when it passes, ask the
-  // server to reveal the round (any client may do it — the server race-guards).
-  const deadline = room.answer_seconds ? room.round_state?.deadline : null;
-  const [now, setNow] = useState(() => Date.now());
-  const timedOutRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!deadline || revealed) return;
-    const id = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
-  }, [deadline, revealed]);
-  const secondsLeft = deadline ? Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)) : null;
-  const expired = secondsLeft === 0;
-  useEffect(() => {
-    if (!deadline || revealed || !expired || timedOutRef.current === deadline) return;
-    timedOutRef.current = deadline;
-    callRoomApi(room.code, 'advance', { fromRound: room.current_round, revealOnly: true })
-      .catch(() => { timedOutRef.current = null; setError("Connection interrupted. Retrying the round timer…"); })
-      .finally(refresh);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expired, deadline, revealed, now]);
+  const { seconds: secondsLeft, retrying } = useRoundDeadline(
+    { room, refresh }, revealed ? null : room.round_state?.deadline, 'advance',
+  );
+  const canAnswer = !revealed && !myAnswer && (!turnBased || isMyTurn) && secondsLeft !== 0;
+  const awaitingReveal = !revealed && (turnBased ? !!turnAnswer : waitingFor === 0);
 
-  const canAnswer = !revealed && !myAnswer && (!turnBased || isMyTurn) && !expired;
-
-  async function submit(option: string) {
-    if (!canAnswer || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      await callRoomApi(room.code, 'answer', { fromRound: room.current_round, answer: option });
-      refresh();
-    } catch (e: any) {
-      setError(e.message);
-    }
-    setBusy(false);
-  }
-
-  async function next() {
-    setBusy(true);
-    setError('');
-    try {
-      await callRoomApi(room.code, 'advance', { fromRound: room.current_round });
-      refresh();
-    } catch (e: any) {
-      setError(e.message);
-    }
-    setBusy(false);
-    setShowHint(false);
-  }
-
+  const selected = turnBased ? turnAnswer : myAnswer;
+  const actor = turnBased && !isMyTurn ? turnPlayer?.display_name ?? 'They' : 'You';
   if (!prompt) return <div role="status" className="glass p-6 text-white/60">Loading question…</div>;
 
   return (
     <div className="flex flex-col gap-3">
-      {(turnBased || secondsLeft !== null) && (
-        <div className="flex items-center gap-2">
+      {!revealed && (turnBased || secondsLeft !== null) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {turnBased && (
             <div className="pill">
               {isMyTurn ? '🎯 Your turn!' : `${turnPlayer?.display_name ?? '…'}'s turn`}
             </div>
           )}
-          {secondsLeft !== null && !revealed && (
+          {!turnBased && <span className="text-sm text-white/70">{answers.length} of {players.length} answered</span>}
+          {secondsLeft !== null && (
             <div className={`pill ${secondsLeft <= 5 ? '!border-red-400/60 !text-red-300' : ''}`}>
               ⏱ {secondsLeft}s
             </div>
           )}
         </div>
       )}
-      <div className="glass flex min-h-[180px] flex-col items-center justify-center gap-3 p-6 text-center">
-        {content.emoji && <div className="text-6xl leading-tight drop-shadow-lg">{content.emoji}</div>}
-        <div className="text-xl font-black leading-snug tracking-tight sm:text-2xl">
+      <div className="glass flex min-h-32 flex-col items-center justify-center gap-3 p-5 text-center sm:min-h-44">
+        {game.slug === 'mystery-card' && <span className="eyebrow">What am I?</span>}
+        {game.slug === 'reverse-definition' && <span className="eyebrow">Find the word</span>}
+        {content.emoji && <div className="max-w-full text-4xl leading-tight sm:text-6xl">{content.emoji}</div>}
+        <div className={game.slug === 'mental-math-duel' ? 'text-3xl font-bold tabular-nums' : 'text-xl font-bold leading-snug tracking-tight sm:text-2xl'}>
           {content.question}
         </div>
         {game.config?.showHint && content.hint && !revealed && (
-          <button className="text-sm font-black text-amber-200" aria-expanded={showHint} onClick={() => setShowHint(!showHint)}>
-            {showHint ? content.hint : 'Show hint 💡'}
-          </button>
+          <>
+            <button className="min-h-11 text-sm font-bold text-amber-200" aria-expanded={showHint} onClick={() => setShowHint(!showHint)}>
+              {showHint ? 'Hide hint' : 'Show hint 💡'}
+            </button>
+            {showHint && <p className="text-sm text-white/75">{content.hint}</p>}
+          </>
         )}
       </div>
 
-      <div className="grid gap-2.5">
+      <div className={game.slug === 'mental-math-duel' ? 'grid grid-cols-2 gap-2.5' : 'grid gap-2.5'}>
         {options.map((option) => {
-          const picked = (turnBased ? turnAnswer : myAnswer)?.answer?.value === option;
+          const picked = selected?.answer?.value === option;
           const cls = revealed
             ? option === content.answer
               ? 'option-correct'
@@ -120,41 +84,48 @@ export default function QuizPlay({ room, game, players, answers, prompt, userId,
           return (
             <button
               key={option}
-              className={`option-btn ${cls}`}
+              className={`option-btn ${game.slug === 'mental-math-duel' ? '!text-center tabular-nums' : ''} ${cls}`}
               disabled={!canAnswer || busy}
-              onClick={() => submit(option)}
+              aria-pressed={picked}
+              onClick={() => send('answer', { answer: option })}
             >
               {option}
+              {revealed && option === content.answer && <span className="float-right text-emerald-300">✓ Correct</span>}
+              {revealed && picked && option !== content.answer && <span className="float-right text-red-300">✕ Picked</span>}
             </button>
           );
         })}
       </div>
 
+      {retrying && <p role="status" className="text-sm text-amber-200">Connection interrupted. Retrying the round timer…</p>}
       {error && <p role="alert" className="text-sm font-bold text-red-300">{error}</p>}
 
-      {!revealed && !turnBased && myAnswer && (
+      {awaitingReveal && (
+        <button className="btn-secondary" disabled={busy} onClick={() => send('advance', { retryReveal: true })}>
+          Reveal answers
+        </button>
+      )}
+      {!revealed && !awaitingReveal && !turnBased && myAnswer && (
         <div className="glass-sm p-4 text-sm text-white/70">
           Answer locked in ✔ Waiting for {waitingFor} more player{waitingFor === 1 ? '' : 's'}…
         </div>
       )}
 
-      {!revealed && turnBased && !isMyTurn && (
+      {!revealed && !awaitingReveal && turnBased && !isMyTurn && (
         <div className="glass-sm p-4 text-sm text-white/70">
           Waiting for {turnPlayer?.display_name ?? '…'} to answer…
         </div>
       )}
 
       {revealed && (
-        <div className="glass-sm p-4 text-sm leading-relaxed text-white/85">
-          {turnBased ? (
-            <strong>
-              {turnAnswer?.is_correct
-                ? `${isMyTurn ? 'You' : turnPlayer?.display_name ?? 'They'} got it right! 🎉`
-                : `${isMyTurn ? 'You' : turnPlayer?.display_name ?? 'They'} picked "${turnAnswer?.answer?.value ?? '…'}" — the answer was: ${content.answer}`}
-            </strong>
-          ) : (
-            <strong>{myAnswer?.is_correct ? 'Correct! 🎉' : `The answer was: ${content.answer}`}</strong>
-          )}
+        <div role="status" className="glass-sm p-4 text-sm leading-relaxed text-white/85">
+          <strong>
+            {!selected
+              ? `${room.answer_seconds ? 'Time’s up.' : 'No answer recorded.'} The answer was ${content.answer}.`
+              : selected.is_correct
+                ? `${actor} got it right! +1 point`
+                : `${actor} picked “${selected.answer.value}”. The answer was ${content.answer}.`}
+          </strong>
           {game.config?.showFact && content.fact && (
             <p className="mt-1 text-white/70">💡 {content.fact}</p>
           )}
@@ -167,7 +138,7 @@ export default function QuizPlay({ room, game, players, answers, prompt, userId,
       )}
 
       {revealed && (
-        <button className="btn" disabled={busy} onClick={next}>
+        <button className="btn" disabled={busy} onClick={() => send('advance')}>
           {room.current_round + 1 >= room.total_rounds ? 'Finish game 🏁' : 'Next question →'}
         </button>
       )}

@@ -1,11 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { RoomBundle } from './RoomClient';
-import { callRoomApi } from '@/lib/room-api';
+import { useRoundAction } from './useRoundAction';
 
 export default function MemoryPlay({ room, players, userId, refresh }: RoomBundle) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, send } = useRoundAction({ room, refresh });
   const [settledPair, setSettledPair] = useState<string | null>(null);
 
   const state = room.round_state as {
@@ -31,40 +30,29 @@ export default function MemoryPlay({ room, players, userId, refresh }: RoomBundl
 
   if (!state?.cards) return <div className="glass p-6 text-white/60">Setting up the board…</div>;
 
-  const cols = state.cards.length <= 12 ? 'grid-cols-3' : state.cards.length <= 24 ? 'grid-cols-4' : 'grid-cols-5';
+  const cols = state.cards.length <= 24 ? 'grid-cols-4' : 'grid-cols-5';
 
-  async function flip(index: number) {
-    if (!isMyTurn || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      await callRoomApi(room.code, 'memory', { fromRound: room.current_round, index });
-      refresh();
-    } catch (e: any) {
-      setError(e.message);
-    }
-    setBusy(false);
-  }
+  const fromFlip = state.moves * 2 + state.flipped.length;
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="pill">
-          {isMyTurn ? '🎯 Your turn — flip two cards' : `${turnPlayer?.display_name ?? '…'}'s turn`}
+          {isMyTurn ? (state.flipped.length ? 'Find its match' : 'Choose a card') : `${turnPlayer?.display_name ?? '…'}'s turn`}
         </div>
-        <div className="pill">🃏 {state.theme} · {state.moves} moves</div>
+        <div className="pill">🃏 {state.theme} · {state.moves} {state.moves === 1 ? 'move' : 'moves'}</div>
       </div>
 
-      <div className={`grid gap-2 ${cols}`}>
+      <div className={`mx-auto grid w-full max-w-md gap-1.5 sm:gap-2 ${cols}`}>
         {state.cards.map((card, i) => {
           const faceUp = card.matched || state.flipped.includes(i) || peek?.a === i || peek?.b === i;
           return (
             <button
               key={i}
-              onClick={() => flip(i)}
+              onClick={() => send('memory', { index: i, fromFlip })}
               aria-label={faceUp ? `${card.name ?? card.emoji}${card.matched ? ", matched" : ""}` : `Face-down card ${i + 1}`}
               disabled={!isMyTurn || faceUp || busy || !!peek || state.flipped.length >= 2}
-              className={`aspect-square rounded-2xl border text-3xl transition-colors sm:text-4xl ${
+              className={`aspect-square min-w-0 rounded-xl border text-2xl transition-colors sm:text-4xl ${
                 card.matched
                   ? 'border-emerald-400/60 bg-emerald-400/[0.15]'
                   : faceUp
@@ -81,7 +69,7 @@ export default function MemoryPlay({ room, players, userId, refresh }: RoomBundl
       {error && <p role="alert" className="text-sm font-bold text-red-300">{error}</p>}
       {state.lastPair && (
         <div className="glass-sm p-3 text-center text-sm text-white/70">
-          {state.lastPair.matched ? 'Match found! Turn continues 🎉' : 'No match — turn passes.'}
+          {state.lastPair.matched ? 'Match found! +1 point and another turn.' : players.length === 1 ? 'No match. Try another pair.' : 'No match. Turn passes.'}
         </div>
       )}
     </div>

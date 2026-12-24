@@ -1,12 +1,18 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import AccountSpread from '@/components/AccountSpread';
-import { useRouter } from 'next/navigation';
+import { returnPath } from '@/lib/return-path';
+import { useRouter, useSearchParams } from 'next/navigation';
 import PasswordInput from '@/components/PasswordInput';
 import { registrationAvailable } from '@/lib/config';
 
 export default function RegisterPage() {
+  return <Suspense><Registration /></Suspense>;
+}
+
+function Registration() {
+  const next = returnPath(useSearchParams().get('next'));
   if (!registrationAvailable) {
     return (
       <AccountSpread>
@@ -15,17 +21,17 @@ export default function RegisterPage() {
           <p className="mt-3 text-sm text-white/60">
             New accounts aren&apos;t open right now. If you already have one, log in below.
           </p>
-          <Link href="/login" className="btn mt-6 inline-block">
+          <Link href={next === '/games' ? '/login' : '/login?next=' + encodeURIComponent(next)} className="btn mt-6 inline-block">
             Log in
           </Link>
         </div>
       </AccountSpread>
     );
   }
-  return <RegisterForm />;
+  return <RegisterForm next={next} />;
 }
 
-function RegisterForm() {
+function RegisterForm({ next }: { next: string }) {
   const router = useRouter();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -74,7 +80,7 @@ function RegisterForm() {
         setBusy(false);
         return;
       }
-      router.push('/games');
+      router.push(next);
       router.refresh();
     } catch {
       setError('Connection interrupted. Please try again.');
@@ -98,13 +104,13 @@ function RegisterForm() {
         <label className="field-label" htmlFor="password">Password</label>
         <PasswordInput id="password" required minLength={6} value={password}
           onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" />
-        {error && <p className="mt-3 text-sm font-bold text-amber-300">{error}</p>}
+        {error && <p role="alert" className="mt-3 text-sm font-bold text-amber-300">{error}</p>}
         <button className="btn mt-6" disabled={busy}>
           {busy ? 'Creating…' : 'Sign up'}
         </button>
         <p className="mt-4 text-center text-sm text-white/60">
           Already have an account?{' '}
-          <Link href="/login" className="font-bold text-indigo-300">Log in</Link>
+          <Link href={next === '/games' ? '/login' : '/login?next=' + encodeURIComponent(next)} className="font-bold text-indigo-300">Log in</Link>
         </p>
       </form>
     </AccountSpread>

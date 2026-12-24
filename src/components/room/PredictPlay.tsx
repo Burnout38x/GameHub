@@ -1,12 +1,11 @@
 'use client';
 import { useState } from 'react';
 import type { RoomBundle } from './RoomClient';
-import { callRoomApi } from '@/lib/room-api';
+import { useRoundAction } from './useRoundAction';
 
 /** Know Your Partner (multiple choice) and Who Remembers It Better (free text). */
 export default function PredictPlay({ room, game, players, answers, prompt, userId, refresh }: RoomBundle) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, send } = useRoundAction({ room, refresh });
   const [text, setText] = useState('');
 
   const freeText = !!game.config?.freeText;
@@ -20,35 +19,14 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
   const turnPlayer = players.find((p) => p.profile_id === room.turn_player_id);
   const myAnswer = answers.find((a) => a.profile_id === userId);
 
-  async function act(body: Record<string, any>) {
-    setBusy(true);
-    setError('');
-    try {
-      await callRoomApi(room.code, 'predict', { ...body, fromRound: room.current_round });
-      setText('');
-      refresh();
-    } catch (e: any) {
-      setError(e.message);
-    }
-    setBusy(false);
-  }
-
-  async function next() {
-    setBusy(true);
-    setError('');
-    try {
-      await callRoomApi(room.code, 'advance', { fromRound: room.current_round });
-      refresh();
-    } catch (e: any) {
-      setError(e.message);
-    }
-    setBusy(false);
+  async function act(body: Record<string, unknown>) {
+    if (await send('predict', body)) setText('');
   }
 
   if (!prompt) return <div className="glass p-6 text-white/60">Loading question…</div>;
 
   const advanceButton = revealed && (
-    <button className="btn" disabled={busy} onClick={next}>
+    <button className="btn" disabled={busy} onClick={() => send('advance')}>
       {room.current_round + 1 >= room.total_rounds ? 'Finish game 🏁' : 'Next question →'}
     </button>
   );
@@ -58,14 +36,19 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
     return (
       <div className="flex flex-col gap-3">
         <div className="glass flex min-h-[140px] flex-col items-center justify-center gap-3 p-6 text-center">
-          <div className="pill">📸 Answer from memory — matches score for both of you</div>
+          <div className="pill">📸 {content.category || 'Shared memory'}</div>
+          {!revealed && stage === 'collect' && <p className="text-sm text-white/70">Answer privately. A match earns 1 point each.</p>}
           <div className="text-xl font-black leading-snug tracking-tight sm:text-2xl">
             {content.question}
           </div>
         </div>
 
         {!revealed && stage === 'collect' && (
-          myAnswer ? (
+          myAnswer && answers.length === players.length ? (
+            <button className="btn-secondary" disabled={busy} onClick={() => act({ answer: myAnswer.answer.value })}>
+              Compare saved answers
+            </button>
+          ) : myAnswer ? (
             <div className="glass-sm p-4 text-sm text-white/70">
               Answer locked in ✔ Waiting for {partner?.display_name ?? 'your partner'} to answer…
             </div>
@@ -93,7 +76,7 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
             {result.answers.map((a: { name: string; value: string }) => (
               <div key={a.name} className="glass-sm px-4 py-3 text-left">
                 <div className="text-xs font-bold text-white/60">{a.name}</div>
-                <div className="mt-1 font-bold">{a.value}</div>
+                <div className="mt-1 whitespace-pre-wrap font-bold">{a.value}</div>
               </div>
             ))}
           </div>
@@ -130,7 +113,7 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
         )}
 
         {revealed && (
-          <div className="glass-sm p-4 text-center text-sm font-bold text-white/85">
+          <div role="status" className="glass-sm p-4 text-center text-sm font-bold text-white/85">
             {result?.match
               ? result?.auto
                 ? 'Automatic match — you both earn a point! ✅'
@@ -187,6 +170,8 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
                 onClick={() => act({ answer: option })}
               >
                 {option}
+                {revealed && option === result?.subjectAnswer && <span className="float-right text-emerald-300">✓ Answer</span>}
+                {revealed && !result?.correct && option === result?.guess && <span className="float-right text-red-300">Guess</span>}
               </button>
             );
           })}
@@ -200,7 +185,7 @@ export default function PredictPlay({ room, game, players, answers, prompt, user
       )}
 
       {revealed && result && (
-        <div className="glass-sm p-4 text-center text-sm font-bold text-white/85">
+        <div role="status" className="glass-sm p-4 text-center text-sm font-bold text-white/85">
           {result.correct
             ? `${result.guesserName} read ${result.subjectName}'s mind — +1 point! 🎉`
             : `${result.guesserName} guessed “${result.guess}”, but ${result.subjectName} said “${result.subjectAnswer}”.`}

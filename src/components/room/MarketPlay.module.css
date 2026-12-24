@@ -11,3 +11,8 @@
 .phases .phaseActive{background:#176860;color:#fff}.tile.crowded{padding-bottom:58px}
 
 .controls,.contractSection{scroll-margin-top:1rem}
+
+.tradeImpact { margin-block: 12px; overflow-wrap: anywhere; }
+.tradeImpact > strong { display: block; font-size: 13px; }
+.tradeImpact > div { display: grid; gap: 3px; margin-top: 6px; border: 1px solid #b7c7b6; border-radius: 10px; background: #e9f1e6; color: #20463d; padding: 10px; }
+.tradeImpact span { font-size: 13px; }

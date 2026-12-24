@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { createPocketRun, placePocketTile, pocketOffers, pocketNeighbors, POCKET_GATE, POCKET_MEDALS, POCKET_LABELS, scorePocketBoard, validatePocketSave, type PocketMode, type PocketRun, type PocketTile } from '@/lib/pocket-paradise';
+import { createPocketRun, placePocketTile, pocketOpeningOffer, undoPracticeMove, pocketOffers, pocketNeighbors, POCKET_GATE, POCKET_MEDALS, POCKET_LABELS, scorePocketBoard, validatePocketSave, type PocketMode, type PocketRun, type PocketTile } from '@/lib/pocket-paradise';
 import styles from './PocketParadise.module.css';
 import PocketLife from './PocketLife';
 
@@ -68,6 +68,7 @@ export default function PocketParadise() {
   const [storageWarning, setStorageWarning] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const attempted = useRef('');
   const saveAttempt = useRef(0);
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -77,7 +78,7 @@ export default function PocketParadise() {
       if (raw) {
         let restored: PocketRun | null = null;
         try { restored = validatePocketSave(JSON.parse(raw)); } catch { /* Invalid JSON is not a storage failure. */ }
-        if (restored) { setRun(restored); setMessage('Your neighborhood is ready to continue.'); }
+        if (restored) { setRun(restored); setOffer(pocketOpeningOffer(restored)); setMessage('Your neighborhood is ready to continue.'); }
         else setStorageWarning('The old save could not be restored. Start a fresh neighborhood.');
       }
       setFlat(localStorage.getItem('gamehub:pocket-flat') === 'true');
@@ -97,11 +98,13 @@ export default function PocketParadise() {
       const response = await fetch('/api/pocket-paradise', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seed: completed.seed, mode: completed.mode, moves: completed.moves, rulesVersion: completed.rulesVersion ?? 1 }) });
       if (attempt !== saveAttempt.current) return;
       if (response.status === 401) { setSaveStatus('Sign in to save this game to your progress, then return here and retry.'); return; }
+      if (response.status === 429) { setSaveStatus('Save limit reached. Retry in an hour.'); return; }
       if (!response.ok) throw new Error('Save failed');
       const data = await response.json();
       if (attempt !== saveAttempt.current) return;
+      setSaved(true);
       setSaveStatus(data.recorded ? 'Completion saved to your player progress.' : 'This challenge already has a saved completion. Replays do not replace it.');
-    } catch { if (attempt !== saveAttempt.current) return; setSaveStatus('Your town is safe on this device. Account progress could not be saved yet. You can retry.'); }
+    } catch { if (attempt !== saveAttempt.current) return; setSaveStatus('Account progress could not be saved. Keep your postcard or try again.'); }
     finally { if (attempt === saveAttempt.current) setSaving(false); }
   }
   useEffect(() => {
@@ -112,8 +115,19 @@ export default function PocketParadise() {
     if (run && run.moves.length > 0 && run.moves.length < 20 && !window.confirm('Replace your unfinished neighborhood? This will erase its saved board.')) return;
     saveAttempt.current++; setSaving(false);
     const seed = sameChallenge && run ? run.seed : mode === 'daily' ? new Date().toISOString().slice(0, 10) : crypto.randomUUID();
-    setRun(createPocketRun(seed, mode, sameChallenge && run ? run.rulesVersion ?? 1 : 2));
-    setCell(null); setOffer(0); setMessage('Begin with a path at the west gate, or leave that plot free for later.'); setSaveStatus(''); attempted.current = '';
+    const next = createPocketRun(seed, mode, sameChallenge && run ? run.rulesVersion ?? 1 : 2);
+    setRun(next);
+    setCell(null); setOffer(pocketOpeningOffer(next));
+    setMessage(next.rulesVersion === 2 ? 'Begin with a path at the west gate, or leave that plot free for later.' : 'Choose a piece to start your classic town.');
+    setSaved(false); setSaveStatus(''); attempted.current = '';
+  }
+  function undo() {
+    if (!run) return;
+    const previous = undoPracticeMove(run);
+    setRun(previous);
+    setCell(null);
+    setOffer(run.moves.at(-1)?.offer ?? 0);
+    setMessage('Last placement undone. Choose another plot or piece.');
   }
   function toggleFlat() { const next = !flat; setFlat(next); try { localStorage.setItem('gamehub:pocket-flat', String(next)); } catch { /* Visual preference still works. */ } }
   const version = run?.rulesVersion ?? 1;
@@ -171,13 +185,15 @@ export default function PocketParadise() {
     <header className={styles.header}><div><span className={styles.eyebrow}>A LITTLE TOWN. A CLEVER PLAN.</span><h1>Pocket Paradise</h1><p>Bring a sleepy meadow to life, one little building at a time.</p></div><span className={styles.edition}>20 plots<br />No timer</span></header>
     {storageWarning && <p role="status" className={styles.notice}>{storageWarning}</p>}
     {!ready ? <p role="status">Opening your neighborhood…</p> : !run ? <div className={styles.intro}>
-      {boardScene}<section className={styles.welcome}><span className={styles.eyebrow}>YOUR OPENING-DAY CHARTER</span><h2>Make room<br />for everyone.</h2><p>Connect paths to the gate. Give homes a park and access. Open stalls beside happy homes and connected paths.</p><div className={styles.goalSummary}><strong>4 happy homes</strong><strong>2 open stalls</strong><strong>36+ points</strong></div><p>Meet all three in 20 placements to earn a bronze charter. Reach 46 for silver, 56 for gold.</p><button className={styles.primary} onClick={() => start('standard')}>Build my neighborhood →</button><div className={styles.buttonRow}><button className={styles.secondary} onClick={() => start('daily')}>Today’s challenge</button><button className={styles.secondary} onClick={() => start('practice')}>Practice</button></div><small>Daily offers are shared and refresh at midnight UTC. Practice uses the same rules and stays on this device.</small></section>
+      {boardScene}<section className={styles.welcome}><span className={styles.eyebrow}>YOUR OPENING-DAY CHARTER</span><h2>Make room <br />for everyone.</h2><p>Connect paths to the gate. Give homes a park and access. Open stalls beside happy homes and connected paths.</p><div className={styles.goalSummary}><strong>4 happy homes</strong><strong>2 open stalls</strong><strong>36+ points</strong></div><p>Meet all three in 20 placements to earn a bronze charter. Reach 46 for silver, 56 for gold.</p><button className={styles.primary} onClick={() => start('standard')}>Build my neighborhood →</button><div className={styles.buttonRow}><button className={styles.secondary} onClick={() => start('daily')}>Today’s challenge</button><button className={styles.secondary} onClick={() => start('practice')}>Practice</button></div><small>Daily offers are shared and refresh at midnight UTC. Practice lets you undo placements before the final plot and stays on this device.</small></section>
     </div> : <>
       {legacy && <p className={styles.notice}>Classic save · Your original rules and score are preserved. Finish this town, or choose a fresh neighborhood below for walking residents and opening-day charters. Residents use the new connected-path rules, so they are not shown on classic saves.</p>}
-      <div className={styles.toolbar}><span>{run.mode === 'daily' ? `Daily · ${run.seed}` : run.mode === 'practice' ? 'Practice meadow' : 'Your neighborhood'}</span><strong>{run.moves.length}/20 built</strong><strong>{score!.total} pts</strong><button aria-pressed={flat} onClick={toggleFlat}>{flat ? 'Flat pieces' : 'Miniatures'}</button></div>
+      <div className={styles.toolbar}><span>{run.mode === 'daily' ? `Daily · ${run.seed}` : run.mode === 'practice' ? 'Practice meadow' : 'Your neighborhood'}</span><strong>{run.moves.length}/20 built</strong><strong>{score!.total} pts</strong>
+        {run.mode === 'practice' && !done && <button type="button" onClick={undo} disabled={!run.moves.length || cell !== null}>Undo last build</button>}
+        <button aria-pressed={flat} onClick={toggleFlat}>{flat ? 'Flat pieces' : 'Miniatures'}</button></div>
       <div className={styles.playLayout}>
         <div className={styles.boardColumn}>
-          {!legacy && <section className={styles.charter} aria-label="Opening-day charter"><div><span className={styles.eyebrow}>OPENING-DAY CHARTER</span><strong>{score!.won ? `${score!.medal} pace` : 'Earn your first stamp'}</strong></div><div className={styles.progressRow}>{score!.requests.map(r => <div key={r.text}><span>{r.text}</span><b>{r.current}/{r.target} {r.complete ? '✓' : ''}</b><progress value={Math.min(r.current, r.target)} max={r.target} /></div>)}<div><span>36 points</span><b>{score!.total}/36 {score!.total >= 36 ? '✓' : ''}</b><progress value={Math.min(score!.total, 36)} max={36} /></div></div></section>}
+          {!legacy && <section className={styles.charter} aria-label="Opening-day charter"><div><span className={styles.eyebrow}>OPENING-DAY CHARTER</span><strong>{score!.won ? `${score!.medal} ${done ? 'charter' : 'pace'}` : done ? 'Opening delayed' : 'Earn your first stamp'}</strong></div><div className={styles.progressRow}>{score!.requests.map(r => <div key={r.text}><span>{r.text}</span><b>{r.current}/{r.target} {r.complete ? '✓' : ''}</b><progress aria-label={r.text} value={Math.min(r.current, r.target)} max={r.target} /></div>)}<div><span>36 points</span><b>{score!.total}/36 {score!.total >= 36 ? '✓' : ''}</b><progress aria-label="Points toward bronze" value={Math.min(score!.total, 36)} max={36} /></div></div></section>}
           {boardScene}
           {!done && <section className={styles.tray} aria-label="Build a tile">
             <div className={styles.trayHeading}><h2>Choose your next little piece</h2><span>Turn {run.moves.length + 1}/20</span></div>
@@ -190,7 +206,7 @@ export default function PocketParadise() {
           </section>}
         </div>
         <aside className={styles.sidebar}>
-          {done ? <section className={`${styles.result} ${!legacy && score!.won ? styles.earned : ''}`}><span className={styles.eyebrow}>{legacy ? 'CLASSIC TOWN COMPLETE' : 'OPENING-DAY INSPECTION'}</span><div className={styles.stamp} aria-hidden="true">{legacy ? '⌂' : score!.won ? '✦' : '⌂'}</div><h2>{legacy ? 'Your town is complete' : score!.won ? `${score!.medal[0].toUpperCase()}${score!.medal.slice(1)} charter earned` : 'Opening delayed'}</h2><p>{legacy ? `Your classic neighborhood earned ${score!.total} points under its original rules.` : score!.won ? `Your neighborhood works together: ${score!.happyHomes.length} happy homes, ${score!.openStalls.length} open stalls and ${score!.total} points. Your earned stamp is on the postcard.` : `The town is built, but it hasn’t earned a charter. ${score!.requests.filter(r => !r.complete).map(r => `You need ${r.target - r.current} more ${r.tile === 'home' ? 'happy home(s)' : 'open stall(s)'}.`).join(' ')}${score!.total < 36 ? ` You need ${36 - score!.total} more points.` : ''}`}</p>{!legacy && !score!.won && <p className={styles.hint}>{run.board[POCKET_GATE] !== 'path' ? 'The gate is blocked. Begin your next plan with a path at row 2, column 1.' : `${score!.isolated.length} buildings are missing neighbors or gate access. Keep path corridors open, then fit parks and homes together.`}</p>}<button className={styles.primary} onClick={() => postcard(run)}>{!legacy && score!.won ? `Keep my ${score!.medal} postcard` : 'Keep my town postcard'}</button><button className={styles.secondary} onClick={() => start(run.mode, true)}>Retry this exact challenge</button><p role="status" className={styles.saveStatus}>{saveStatus}</p>{run.mode !== 'practice' && <div className={styles.buttonRow}><button className={styles.textButton} disabled={saving} onClick={() => void record(run)}>{saving ? 'Saving…' : 'Retry account save'}</button>{saveStatus.startsWith('Sign in') && <Link className={styles.textButton} href="/login?next=%2Fplay%2Fpocket-paradise">Sign in</Link>}</div>}</section> : <section className={styles.fieldNotes}><span className={styles.eyebrow}>THE TOWN PLANNER’S NOTEBOOK</span><h2>{legacy ? 'Classic neighborhood' : 'A path is a promise.'}</h2><p>{legacy ? 'Keep pairing neighboring tiles to build your original score.' : 'Every road takes a plot away from a building, but can give access to several neighbors. Keep the gate clear and plan before filling the corners.'}</p>{!legacy && <ol><li><b>Paths → gate.</b> Trace an unbroken route from the west entrance.</li><li><b>Home → park + path.</b> Both must share an edge with the home.</li><li><b>Stall → happy home + path.</b> Both must share an edge with the stall.</li></ol>}</section>}
+          {done ? <section className={`${styles.result} ${!legacy && score!.won ? styles.earned : ''}`}><span className={styles.eyebrow}>{legacy ? 'CLASSIC TOWN COMPLETE' : 'OPENING-DAY INSPECTION'}</span><div className={styles.stamp} aria-hidden="true">{legacy ? '⌂' : score!.won ? '✦' : '⌂'}</div><h2>{legacy ? 'Your town is complete' : score!.won ? `${score!.medal[0].toUpperCase()}${score!.medal.slice(1)} charter earned` : 'Opening delayed'}</h2><p>{legacy ? `Your classic neighborhood earned ${score!.total} points under its original rules.` : score!.won ? `Your neighborhood works together: ${score!.happyHomes.length} happy homes, ${score!.openStalls.length} open stalls and ${score!.total} points. Your earned stamp is on the postcard.` : `The town is built, but it hasn’t earned a charter. ${score!.requests.filter(r => !r.complete).map(r => `You need ${r.target - r.current} more ${r.tile === 'home' ? 'happy home' : 'open stall'}${r.target - r.current === 1 ? '' : 's'}.`).join(' ')}${score!.total < 36 ? ` You need ${36 - score!.total} more points.` : ''}`}</p>{!legacy && !score!.won && <p className={styles.hint}>{run.board[POCKET_GATE] !== 'path' ? 'The gate is blocked. Begin your next plan with a path at row 2, column 1.' : `${score!.isolated.length} buildings are missing neighbors or gate access. Keep path corridors open, then fit parks and homes together.`}</p>}<button className={styles.primary} onClick={() => postcard(run)}>{!legacy && score!.won ? `Keep my ${score!.medal} postcard` : 'Keep my town postcard'}</button><button className={styles.secondary} onClick={() => start(run.mode, true)}>Retry this exact challenge</button><p role="status" className={styles.saveStatus}>{saveStatus}</p>{run.mode !== 'practice' && !saved && <div className={styles.buttonRow}><button className={styles.textButton} disabled={saving} onClick={() => void record(run)}>{saving ? 'Saving…' : 'Retry account save'}</button>{saveStatus.startsWith('Sign in') && <Link className={styles.textButton} href="/login?next=%2Fplay%2Fpocket-paradise">Sign in</Link>}</div>}</section> : <section className={styles.fieldNotes}><span className={styles.eyebrow}>THE TOWN PLANNER’S NOTEBOOK</span><h2>{legacy ? 'Classic neighborhood' : 'A path is a promise.'}</h2><p>{legacy ? 'Keep pairing neighboring tiles to build your original score.' : 'Every road takes a plot away from a building, but can give access to several neighbors. Keep the gate clear and plan before filling the corners.'}</p>{!legacy && <ol><li><b>Paths → gate.</b> Trace an unbroken route from the west entrance.</li><li><b>Home → park + path.</b> Both must share an edge with the home.</li><li><b>Stall → happy home + path.</b> Both must share an edge with the stall.</li></ol>}</section>}
           <section className={styles.breakdown}><h2>Where your points grow</h2><dl><div><dt>{legacy ? 'Home–park edges' : `${score!.happyHomes.length} happy homes × 6`}</dt><dd>{score!.homes}</dd></div><div><dt>{legacy ? 'Stall–path edges' : `${score!.openStalls.length} open stalls × 5`}</dt><dd>{score!.stalls}</dd></div><div><dt>{legacy ? 'Path pairs' : `${score!.connected.length} connected paths × 1`}</dt><dd>{score!.paths}</dd></div><div><dt>Park pairs × 1</dt><dd>{score!.parks}</dd></div>{legacy && <div><dt>Request bonuses</dt><dd>{score!.bonuses}</dd></div>}<div className={styles.total}><dt>Total</dt><dd>{score!.total}</dd></div></dl>{!legacy && <><p className={styles.hint}>Unhappy homes, closed stalls and disconnected paths earn 0. Every park pair counts once.</p><div className={styles.medals}>{Object.entries(POCKET_MEDALS).map(([name, target]) => <span key={name} className={score!.charterComplete && score!.total >= target ? styles.medalReached : ''}>✦ {name}<b>{target} pts</b></span>)}</div><small>All medals also require 4 happy homes and 2 open stalls. Your stamp is awarded after plot 20.</small></>}{legacy && <ul>{score!.requests.map(r => <li key={r.text}>{r.text}: {r.current}/{r.target} {r.complete ? '✓' : ''}</li>)}</ul>}</section>
         </aside>
       </div>

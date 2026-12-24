@@ -1,12 +1,11 @@
 'use client';
 import { useState } from 'react';
 import type { RoomBundle } from './RoomClient';
-import { callRoomApi } from '@/lib/room-api';
+import { useRoundAction } from './useRoundAction';
 
 /** Rule Discoverer — test examples or identify the hidden rule. */
 export default function RulePlay({ room, players, userId, refresh }: RoomBundle) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, send, setError } = useRoundAction({ room, refresh });
   const [input, setInput] = useState('');
 
   const state = room.round_state ?? {};
@@ -16,17 +15,8 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
   const isMyTurn = room.turn_player_id === userId;
   const turnPlayer = players.find((p) => p.profile_id === room.turn_player_id);
 
-  async function act(body: Record<string, any>) {
-    setBusy(true);
-    setError('');
-    try {
-      await callRoomApi(room.code, 'rule', { ...body, fromRound: room.current_round });
-      setInput('');
-      refresh();
-    } catch (e: any) {
-      setError(e.message);
-    }
-    setBusy(false);
+  async function act(body: Record<string, unknown>) {
+    if (await send('rule', body)) setInput('');
   }
 
   return (
@@ -36,7 +26,7 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
           {isMyTurn ? '🎯 Your turn — test or guess' : `${turnPlayer?.display_name ?? '…'}'s turn`}
         </div>
         <div className="pill capitalize">
-          🧩 {state.kind} rule · {(state.ruleRound ?? 0) + 1} of {room.total_rounds}
+          🧩 {state.kind} rule
         </div>
       </div>
 
@@ -47,12 +37,31 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
       )}
       {state.lastGuess && (
         <div className="glass-sm p-4 text-center text-sm font-bold text-amber-300">
-          {state.lastGuess.name} guessed “{state.lastGuess.ruleName}” — wrong rule (−1).
+          {state.lastGuess.name} guessed “{state.lastGuess.ruleName}” — wrong rule{state.lastGuess.lostPoint ? ' (−1)' : ''}.
         </div>
       )}
 
-      <div className="glass flex flex-col items-center gap-4 p-6 text-center">
-        <div className="text-xl font-black tracking-tight sm:text-2xl">Discover the hidden rule</div>
+      <section className="glass p-4" aria-label="Evidence">
+        <h2 className="text-lg font-bold">Evidence</h2>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          {[true, false].map(accepted => (
+            <div key={String(accepted)} className="min-w-0">
+              <h3 className={`text-sm font-bold ${accepted ? 'text-emerald-300' : 'text-red-300'}`}>
+                {accepted ? 'Accepted' : 'Rejected'}
+              </h3>
+              <ul className="mt-2 flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+                {evidence.filter(item => item.accepted === accepted).reverse().map((item, i) => (
+                  <li key={i} className="rounded-md bg-white/10 px-2 py-1 text-sm" title={item.by ?? 'Starter clue'}>
+                    {item.value}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="glass flex flex-col items-center gap-3 p-4 text-center">
         <form
           className="flex w-full max-w-sm flex-col gap-2"
           onSubmit={(e) => {
@@ -60,17 +69,17 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
             if (input.trim()) act({ test: input });
           }}
         >
-          <label htmlFor="rule-example" className="text-left text-sm font-semibold">Test a word or number</label>
+          <label htmlFor="rule-example" className="text-left text-sm font-semibold">{state.kind === 'number' ? 'Test a number' : 'Test a word'}</label>
           <input
             id="rule-example"
             aria-describedby="rule-test-help"
             className="input"
             autoComplete="off"
             maxLength={30}
-            placeholder="Test a word or number"
+            placeholder={state.kind === 'number' ? 'Enter a whole number' : 'Enter one word, A–Z'}
             value={input}
             disabled={!isMyTurn || busy}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => { setInput(e.target.value); setError(''); }}
           />
           <button type="submit" className="btn-secondary !py-3" disabled={!isMyTurn || busy || !input.trim()}>
             Test example
@@ -86,35 +95,17 @@ export default function RulePlay({ room, players, userId, refresh }: RoomBundle)
           {choices.map((c) => (
             <button
               key={c.id}
-              className="option-btn"
-              disabled={!isMyTurn || busy}
+              className={state.ruledOut?.includes(c.id) ? 'option-btn opacity-50' : 'option-btn'}
+              disabled={!isMyTurn || busy || state.ruledOut?.includes(c.id)}
               onClick={() => act({ guessId: c.id })}
             >
-              <strong>{c.name}</strong>
+              <strong>{c.name}{state.ruledOut?.includes(c.id) && ' · Ruled out'}</strong>
               <div className="mt-0.5 text-sm font-normal text-white/60">{c.desc}</div>
             </button>
           ))}
         </div>
       </div>
 
-      <div className="glass p-5">
-        <h2 className="text-lg font-black">Evidence</h2>
-        <div className="mt-3 flex max-h-72 flex-col gap-2 overflow-y-auto">
-          {evidence.map((e, i) => (
-            <div key={i} className="glass-sm flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-              <span className="min-w-0 font-bold">{e.value}</span>
-              <span className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className={`font-black ${e.accepted ? 'text-emerald-300' : 'text-red-300'}`}>
-                  {e.accepted ? 'Accepted' : 'Rejected'}
-                </span>
-                <span className="pill !px-2.5 !py-1 !text-[11px]">
-                  {e.system ? 'starter clue' : e.by}
-                </span>
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

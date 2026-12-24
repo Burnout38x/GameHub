@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { canPlay, cardById, handPoints, powerOf, POWER_HELP, POWER_NAMES, SHAPE_NAMES, SHAPES, type Shape } from '@/lib/whot/cards';
 import type { WhotEvent } from '@/lib/whot/game';
-import type { WhotSeatView } from '@/lib/whot/view';
+import { whotSeriesOver, type WhotSeatView } from '@/lib/whot/view';
 import { CardBack, CardFace, ShapeGlyph, cardLabel } from './WhotCard';
 import { CountdownRing, MuteButton } from '@/components/live/parts';
 import type { Cue } from '@/components/live/sfx';
@@ -155,9 +155,14 @@ function popCount(root: HTMLElement, badge: Element, text: string, delay: number
 
 /** The shared Whot! table: opponents across the top, piles in the middle, your hand below. */
 export default function WhotTable({ table, now, busy, error, muted, onToggleMute, play, onPlay, onDraw, timed = true, nextLabel, onNext }: Props) {
-  const [calling, setCalling] = useState<number | null>(null);
+  const [call, setCall] = useState<{ card: number; step: number; handNo: number } | null>(null);
   const mine = table.seats[table.me]?.cards ?? [];
-  const myTurn = table.phase === 'play' && table.turn === table.me && !table.winners;
+  const expired = timed && now > 0 && now >= table.deadline;
+  const myTurn = table.phase === 'play' && table.turn === table.me && !table.winners && !expired;
+  const calling = myTurn && call?.step === table.step && call.handNo === table.handNo && mine.includes(call.card) ? call.card : null;
+  const best = Math.max(...Object.values(table.wins));
+  const leaders = table.seats.flatMap((seat, index) => table.wins[seat.id] === best ? [index] : []);
+  const seriesOver = table.winners && whotSeriesOver(Object.values(table.wins), table.handNo, table.hands);
   const topId = table.pile[table.pile.length - 1];
   const top = cardById(topId);
   const name = (seat: number) => (seat === table.me ? 'You' : table.seats[seat]?.name ?? 'Someone');
@@ -218,8 +223,8 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
   }, [table.step, table.events, table.winners, table.me, play]);
 
   const choose = (id: number) => {
-    if (!isPlayable(id) || busy) return;
-    if (powerOf(cardById(id)) === 'whot') { setCalling(id); return; }
+    if (!isPlayable(id) || busy || calling !== null) return;
+    if (powerOf(cardById(id)) === 'whot') { setCall({ card: id, step: table.step, handNo: table.handNo }); return; }
     onPlay(id);
   };
 
@@ -253,14 +258,14 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
                 <span className={s.count} data-count>{seat.count} card{seat.count === 1 ? '' : 's'}</span>
                 {seat.count === 1 && !table.winners && <span className={s.last}>LAST CARD!</span>}
               </div>
-              {table.hands > 1 && <Pips wins={table.wins[seat.id] ?? 0} needed={Math.floor(table.hands / 2) + 1} />}
+              {table.hands > 1 && <Pips wins={table.wins[seat.id] ?? 0} hands={table.hands} />}
             </div>
           ))}
         </div>
 
         <div>
           <div className={s.center}>
-            <button type="button" className={s.market} onClick={() => { if (myTurn && !busy) onDraw(); }} disabled={!myTurn || busy}
+            <button type="button" className={s.market} onClick={() => { if (myTurn && !busy) onDraw(); }} disabled={!myTurn || busy || calling !== null}
               aria-label={myTurn ? `Go to market: draw a card (${table.market} left)` : `Market: ${table.market} cards left`}>
               <span ref={marketRef} className={`${s.marketStack} ${myTurn && !anyPlayable ? s.marketGlow : ''}`}>
                 {[0, 1, 2].filter(k => k < Math.max(1, Math.min(3, table.market))).map(k => <span key={k} style={{ transform: `translate(${k * 3}px, ${-k * 3}px)` }}><CardBack width={74} /></span>)}
@@ -286,12 +291,12 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
             <div className="flex items-center gap-2 text-sm font-black">
               <span className={s.avatar} aria-hidden="true">{table.seats[table.me]?.name.slice(0, 1).toUpperCase()}</span>
               <span className={s.myCount} data-my-count aria-label={`You hold ${mine.length} card${mine.length === 1 ? '' : 's'}`}>🃏 {mine.length}</span>
-              <span>{myTurn ? (anyPlayable ? 'Your turn: tap a glowing card' : 'No match. Tap the market to draw') : table.winners ? 'Hand over' : `${name(table.turn)}’s turn`}</span>
+              <span>{myTurn ? (anyPlayable ? 'Your turn: tap a glowing card' : 'No match. Tap the market to draw') : table.winners ? 'Hand over' : expired ? 'Time’s up. Updating the table…' : `${name(table.turn)}’s turn`}</span>
               {mine.length === 1 && !table.winners && <span className={s.last}>LAST CARD!</span>}
             </div>
             <div className="flex items-center gap-2">
-              {table.hands > 1 && <Pips wins={table.wins[table.seats[table.me]?.id] ?? 0} needed={Math.floor(table.hands / 2) + 1} />}
-              {timed && myTurn && <CountdownRing deadline={table.deadline} seconds={table.turnSeconds} now={now} color="#fde047" />}
+              {table.hands > 1 && <Pips wins={table.wins[table.seats[table.me]?.id] ?? 0} hands={table.hands} />}
+              {timed && myTurn && calling === null && <CountdownRing deadline={table.deadline} seconds={table.turnSeconds} now={now} color="#fde047" />}
               <MuteButton muted={muted} onToggle={onToggleMute} />
             </div>
           </div>
@@ -301,7 +306,7 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
               const fresh = index >= mine.length - arriving ? index - (mine.length - arriving) : -1;
               const arrival = fresh >= 0 && myDraw ? { animationDelay: `${myDraw.delay + fresh * CARD_GAP_MS + FLIGHT_MS - 140}ms` } : undefined;
               return (
-                <button key={id} type="button" style={arrival} className={`${s.handCard} ${fresh >= 0 ? s.drawn : ''} ${can ? s.playable : myTurn ? s.blocked : ''}`} disabled={!can || busy}
+                <button key={id} type="button" style={arrival} className={`${s.handCard} ${fresh >= 0 ? s.drawn : ''} ${can ? s.playable : myTurn ? s.blocked : ''}`} disabled={!can || busy || calling !== null}
                   onClick={() => choose(id)} aria-label={`${cardLabel(id)}${can ? ', playable' : ''}`}>
                   <CardFace id={id} width={74} />
                 </button>
@@ -311,19 +316,20 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
         </div>
 
         {calling !== null && (
-          <div className={s.overlay} role="dialog" aria-modal="true" aria-labelledby="whot-call-title">
+          <div className={s.overlay} role="dialog" aria-modal="true" aria-labelledby="whot-call-title" onKeyDown={event => { if (event.key === 'Escape') setCall(null); }}>
             <div className={s.sheet}>
               <h2 id="whot-call-title">I need…</h2>
+              {timed && <p role="timer" className="text-sm font-bold">{now ? Math.ceil((table.deadline - now) / 1000) : table.turnSeconds}s left</p>}
               <p className="text-sm font-bold opacity-75">Call the shape the next player must play.</p>
               <div className={s.shapes}>
                 {SHAPES.map(shape => (
-                  <button key={shape} type="button" className={s.shapeBtn} autoFocus={shape === 'circle'}
-                    onClick={() => { const card = calling; setCalling(null); onPlay(card, shape); }}>
+                  <button key={shape} type="button" className={s.shapeBtn} disabled={busy} autoFocus={shape === 'circle'}
+                    onClick={() => { const card = calling; setCall(null); onPlay(card, shape); }}>
                     <ShapeGlyph shape={shape} size={28} />{SHAPE_NAMES[shape]}
                   </button>
                 ))}
               </div>
-              <button type="button" className="mt-4 text-sm font-black underline" onClick={() => setCalling(null)}>Keep my Whot card</button>
+              <button type="button" className="mt-4 text-sm font-black underline" onClick={() => setCall(null)}>Keep my Whot card</button>
             </div>
           </div>
         )}
@@ -332,12 +338,15 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
           <div className={`${s.overlay} ${s.late}`} role="dialog" aria-modal="true" aria-labelledby="whot-hand-title">
             <div className={s.sheet}>
               <p className="text-xs font-black uppercase tracking-widest opacity-70">Hand {table.handNo}{table.hands > 1 ? ` of up to ${table.hands}` : ''}</p>
-              <h2 id="whot-hand-title">{table.winners.includes(table.me) ? (table.tender ? 'You win the tender! 🎉' : 'Check up! You win! 🎉') : `${table.winners.map(name).join(' & ')} ${table.winners.length > 1 ? 'share' : 'wins'} the hand`}</h2>
+              <h2 id="whot-hand-title">{!table.winners.length ? 'The hand winner left' : table.winners.length > 1 ? `${table.winners.map(name).join(' & ')} share the hand` : table.winners.includes(table.me) ? (table.tender ? 'You win the tender! 🎉' : 'Check up! You win! 🎉') : `${table.winners.map(name)} wins the hand`}</h2>
+              {seriesOver && table.hands > 1 && <p className="font-black" role="status">
+                {leaders.length > 1 ? `Match tied between ${leaders.map(name).join(' & ')}` : leaders.includes(table.me) ? 'You win the match!' : `${name(leaders[0])} wins the match!`}
+              </p>}
               {table.tender && <p className="text-sm font-bold opacity-75">The market ran dry. Lowest card total wins (stars count double).</p>}
               <div className={s.tally}>
                 {table.seats.map((seat, index) => (
                   <div key={seat.id} className={`${s.tallyRow} ${table.winners!.includes(index) ? s.tallyWin : ''}`}>
-                    <span>{index === table.me ? 'You' : seat.name}</span>
+                    <span>{index === table.me ? 'You' : seat.name}{table.hands > 1 && <small className="block">{table.wins[seat.id]} {table.wins[seat.id] === 1 ? 'win' : 'wins'}</small>}</span>
                     <span className={s.mini} aria-hidden="true">{(seat.cards ?? []).slice(0, 6).map(id => <CardFace key={id} id={id} width={22} />)}</span>
                     <span>{seat.cards ? `${handPoints(seat.cards)} pts` : `${seat.count} cards`}</span>
                   </div>
@@ -354,10 +363,10 @@ export default function WhotTable({ table, now, busy, error, muted, onToggleMute
   );
 }
 
-function Pips({ wins, needed }: { wins: number; needed: number }) {
+function Pips({ wins, hands }: { wins: number; hands: number }) {
   return (
-    <span className={s.pips} aria-label={`${wins} of ${needed} hands won`} role="img">
-      {Array.from({ length: needed }, (_, index) => <span key={index} className={`${s.pip} ${index < wins ? s.pipOn : ''}`} />)}
+    <span className={s.pips} aria-label={`${wins} wins in up to ${hands} hands`} role="img">
+      {Array.from({ length: hands }, (_, index) => <span key={index} className={`${s.pip} ${index < wins ? s.pipOn : ''}`} />)}
     </span>
   );
 }

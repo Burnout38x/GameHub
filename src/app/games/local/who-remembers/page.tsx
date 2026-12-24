@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import LocalSetup from '@/components/local/LocalSetup';
+import LocalProgress from '@/components/local/LocalProgress';
 import { shuffle } from '@/lib/game-utils';
 import { memoryMatch } from '@/lib/local-games/logic';
 import { MEMORY_CATEGORIES, MEMORY_PROMPTS, type MemoryPrompt } from '@/lib/local-games/who-remembers-bank';
@@ -40,6 +42,13 @@ export default function WhoRemembersPage() {
 
   useEffect(() => () => clearTimeout(autoTimeout.current ?? undefined), []);
 
+  const customPrompts = Array.from(new Set(custom.split('\n').map(text => text.trim()).filter(Boolean)));
+  const builtIn = MEMORY_PROMPTS.filter(item =>
+    (category === 'mixed' || item.category === category) && !customPrompts.includes(item.text)
+  );
+  const available = builtIn.length + customPrompts.length;
+  const poolError = available < Number(count) ? 'Choose fewer questions or add more custom ones.' : '';
+
   function start() {
     const a = p1.trim();
     const b = p2.trim();
@@ -47,19 +56,12 @@ export default function WhoRemembersPage() {
       return setError('Enter two different partner names.');
     }
     const n = Number(count);
-    let pool = MEMORY_PROMPTS.filter((item) => category === 'mixed' || item.category === category);
-    const customQs = custom
-      .split('\n')
-      .map((x) => x.trim())
-      .filter(Boolean)
-      .map((text) => ({ category: 'custom', text }));
-    pool = shuffle([...pool, ...customQs]);
-    if (pool.length < n) {
-      return setError('Not enough questions in that category. Choose fewer questions or add custom ones.');
-    }
+    if (poolError) return setError(poolError);
+    const customCards = shuffle(customPrompts).slice(0, n).map(text => ({ category: 'custom', text }));
+    const pool = shuffle([...customCards, ...shuffle(builtIn).slice(0, n - customCards.length)]);
     setError('');
     setPlayers([a, b]);
-    setQuestions(pool.slice(0, n));
+    setQuestions(pool);
     setIndex(0);
     setAnswerer(0);
     setAnswers(['', '']);
@@ -123,57 +125,40 @@ export default function WhoRemembersPage() {
 
   if (phase === 'setup') {
     return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7">
-          <div className="pill">📸 Pass & Play · exactly 2 players</div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight">Who Remembers It Better?</h1>
-          <p className="mt-1 text-sm text-white/60">
-            Both partners answer the same question privately. Matching answers score — different
-            answers become a quick discussion round.
-          </p>
-
-          <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
-            <div>
-              <label className="field-label" htmlFor="p1">Partner 1</label>
-              <input id="p1" className="input" maxLength={18} value={p1} onChange={(e) => setP1(e.target.value)} />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="p2">Partner 2</label>
-              <input id="p2" className="input" maxLength={18} value={p2} onChange={(e) => setP2(e.target.value)} />
-            </div>
+      <LocalSetup slug="who-remembers" onStart={start} error={poolError || error} disabled={!!poolError}
+        rules="Answer the same question privately, then compare your memories. Identical answers score automatically. You decide whether other answers mean the same thing."
+        summary={<>2 players · {count} questions · {available} available</>}>
+        <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+          <div>
+            <label className="field-label" htmlFor="p1">Partner 1</label>
+            <input id="p1" className="input" maxLength={18} value={p1} onChange={(e) => setP1(e.target.value)} />
           </div>
-
-          <label className="field-label" htmlFor="count">Questions</label>
-          <select id="count" className="input" value={count} onChange={(e) => setCount(e.target.value)}>
-            {['5', '10', '15', '20'].map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-
-          <label className="field-label" htmlFor="category">Category</label>
-          <select id="category" className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {MEMORY_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </select>
-
-          <label className="field-label" htmlFor="custom">Optional custom questions, one per line</label>
-          <textarea
-            id="custom"
-            className="input min-h-[96px]"
-            placeholder={'What was the first concert we attended together?\nWho chose our favourite restaurant?'}
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-          />
-
-          <div className="glass-sm mt-4 p-4 text-sm leading-relaxed text-white/70">
-            Identical answers match automatically. Close spelling differences are suggested for review. When answers differ,
-            you decide together whether they mean the same thing.
-          </div>
-
-          {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={start}>Start game</button>
-            <Link href="/games" className="btn-secondary text-center">Back to games</Link>
+          <div>
+            <label className="field-label" htmlFor="p2">Partner 2</label>
+            <input id="p2" className="input" maxLength={18} value={p2} onChange={(e) => setP2(e.target.value)} />
           </div>
         </div>
-      </div>
+
+        <label className="field-label" htmlFor="count">Questions</label>
+        <select id="count" className="input" value={count} onChange={(e) => setCount(e.target.value)}>
+          {['5', '10', '15', '20'].map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+
+        <label className="field-label" htmlFor="category">Category</label>
+        <select id="category" className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+          {MEMORY_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+        </select>
+
+        <label className="field-label" htmlFor="custom">Optional custom questions, one per line</label>
+        <textarea
+          id="custom"
+          className="input min-h-[96px]"
+          placeholder={'What was the first concert we attended together?\nWho chose our favourite restaurant?'}
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+        />
+        <p className="mt-2 text-sm text-white/75">Custom questions take priority. {customPrompts.length > Number(count) && `We’ll draw ${count} of your ${customPrompts.length} unique prompts at random.`}</p>
+      </LocalSetup>
     );
   }
 
@@ -271,18 +256,7 @@ export default function WhoRemembersPage() {
 
   return (
     <div className="mx-auto mt-4 flex w-full max-w-xl flex-col gap-4">
-      <div>
-        <div className="flex justify-between text-[13px] font-bold text-white/55">
-          <span>Question {index + 1} of {total}</span>
-          <span>🔒 {players[answerer]} answers privately</span>
-        </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-          <div
-            className="progress-fill h-full w-full origin-left rounded-full"
-            style={{ transform: `scaleX(${(index / Math.max(total, 1))})`, background: 'linear-gradient(90deg,var(--accent-cool),var(--accent))' }}
-          />
-        </div>
-      </div>
+      <LocalProgress step={index + 1} total={total} title="Question" detail={`${players[answerer]} answers privately`} />
 
       <div className="glass flex flex-col items-center gap-4 p-6 text-center">
         <div className="pill capitalize">{q?.category}</div>
@@ -291,6 +265,9 @@ export default function WhoRemembersPage() {
           ref={inputRef}
           className="input min-h-[96px] max-w-lg"
           maxLength={180}
+          autoComplete="off"
+          spellCheck={false}
+          autoCorrect="off"
           aria-label="Your private answer"
           placeholder="Type your private answer"
           value={input}

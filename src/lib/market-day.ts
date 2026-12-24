@@ -214,3 +214,24 @@ export function applyMarketDay(previous: MarketState, playerId: string, input: u
   state.version++;
   return state;
 }
+
+/** Preview the same offer and acceptance the server will apply, including round
+ * income and forecast effects when the deal closes the last turn. */
+export function previewMarketTrade(state: MarketState, draft?: Omit<MarketOffer, 'fromId'>) {
+  try {
+    const pending = draft
+      ? applyMarketDay(state, state.players[state.turnIndex].id, { ...draft, type: 'offer', expectedVersion: state.version })
+      : state;
+    if (!pending.offer) return { error: 'There is no pending trade.' } as const;
+    const after = applyMarketDay(pending, pending.offer.toId, { type: 'accept', expectedVersion: pending.version });
+    const effects = [pending.offer.fromId, pending.offer.toId].map(id => {
+      const player = after.players.find(entry => entry.id === id)!;
+      const previous = marketScoreBreakdown(state, id);
+      const next = marketScoreBreakdown(after, id);
+      return { id, coins: player.cash, supplies: player.supplies, total: next.total, change: next.total - previous.total, districtBonus: next.sets };
+    });
+    return { effects, closesRound: after.phase === 'finished' || state.round !== after.round } as const;
+  } catch (cause) {
+    return { error: cause instanceof Error ? cause.message : 'Check the assets in this trade.' } as const;
+  }
+}

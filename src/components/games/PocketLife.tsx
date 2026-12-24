@@ -96,11 +96,12 @@ export default function PocketLife({ board, previewing, lastCell }: { board: (Po
         </svg>
       </div>)}
     </div>
-    <section className={styles.panel} aria-label="Neighborhood life">
-      <div className={styles.heading}><strong>Life in your neighborhood</strong><button type="button" aria-pressed={enabled} onClick={() => setEnabled(!enabled)}>{enabled ? 'Residents on' : 'Residents off'}</button></div>
+    <details className={styles.panel}>
+      <summary>Neighborhood life{life.issues.length ? ` · ${life.issues.length} ${life.issues.length === 1 ? 'issue' : 'issues'}` : ''}</summary>
+      <div className={styles.heading}><button type="button" aria-pressed={enabled} onClick={() => setEnabled(!enabled)}>{enabled ? 'Residents on' : 'Residents off'}</button></div>
       <p>{previewing ? 'Placement preview — residents wait for you to build.' : life.journeys.length ? 'Residents follow gate-connected paths. A wave means home is happy; a shopping bag means the stall is open.' : 'Your first residents arrive when a home touches both a park and a path connected to the gate.'}</p>
       {life.journeys.length > 0 && <button className={styles.replay} type="button" disabled={previewing || !enabled} onClick={() => setReplay(n => n + 1)}>Watch neighborhood life ↻</button>}
       {life.issues.length > 0 && <details className={styles.issues}><summary>{life.issues.length} {life.issues.length === 1 ? 'plot needs' : 'plots need'} attention</summary><ul>{life.issues.map(issue => <li key={issue.cell}><b>Row {Math.floor(issue.cell / 5) + 1}, column {issue.cell % 5 + 1}</b><span>{issue.message}</span></li>)}</ul></details>}
-    </section>
+    </details>
   </>;
 }

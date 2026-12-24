@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import Link from 'next/link';
+import { LocalResults, LocalScores } from '@/components/local/LocalScores';
+import LocalSetup from '@/components/local/LocalSetup';
+import LocalProgress from '@/components/local/LocalProgress';
 import { isAssociationWord, normalize, resolveWordChallenge, validateNames } from '@/lib/local-games/logic';
-import { rankPlayers } from '@/lib/local-games/logic';
 import PlayersEditor from '@/components/local/PlayersEditor';
 
 type Phase = 'setup' | 'play' | 'vote' | 'result';
@@ -36,7 +37,9 @@ export default function WordChainPage() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const duration = Number(timerLen);
-  const turns = Number(turnCount);
+  // Complete the final cycle so no player receives an extra scoring opportunity.
+  const totalFor = (target: string) => Math.ceil(Number(target) / names.length) * names.length;
+  const turns = totalFor(turnCount);
 
   useEffect(() => {
     if (phase === 'play' && !paused) inputRef.current?.focus();
@@ -85,7 +88,7 @@ export default function WordChainPage() {
     if (w.length < 2) return setStatus('Enter a real word with at least two characters.');
     if (chain.map(normalize).includes(w)) return setStatus('That word has already been used.');
     setPaused(true);
-    setChain([...chain, w]);
+    setChain([...chain, word.trim()]);
     setScores((s) => s.map((v, i) => (i === current ? v + 10 + timeLeft : v)));
     setLastAward(10 + timeLeft);
     setLastSubmitter(current);
@@ -122,9 +125,7 @@ export default function WordChainPage() {
     setCanChallenge(false);
     nextTimeout.current = setTimeout(() => {
       setPhase(finalReview ? 'result' : 'play');
-      setWord('');
       setStatus('');
-      setTimeLeft(duration);
       setPaused(false);
     }, 1300);
   }
@@ -142,7 +143,7 @@ export default function WordChainPage() {
       setTimeLeft(0);
       setPaused(true);
       setScores((scores) => scores.map((score, i) => i === current ? Math.max(0, score - 5) : score));
-      setStatus(`Time is up. ${players[current]} loses 5 points.`);
+      setStatus(scores[current] ? `Time is up. ${players[current]} loses ${Math.min(scores[current], 5)} points.` : 'Time is up. No points this turn.');
       setCanChallenge(false);
       nextTimeout.current = setTimeout(() => nextTurn(false), 1000);
     }
@@ -155,40 +156,27 @@ export default function WordChainPage() {
 
   if (phase === 'setup') {
     return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7">
-          <div className="pill">🔗 Pass & Play · same device</div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight">Word Association Chain</h1>
-          <p className="mt-1 text-sm text-white/60">
-            Enter a word connected to the previous one before time runs out. Repeats are blocked —
-            and weak connections can be challenged.
-          </p>
+      <LocalSetup slug="word-chain" onStart={start} error={error}
+        rules="Connect one word to the last before time runs out. Earn 10 points plus your remaining seconds. Repeats are blocked. Running out of time costs up to 5 points."
+        summary={<>{names.length} players · {turns} turns · {duration}s per turn</>}>
+        <span className="field-label">Players ({names.length}/6)</span>
+        <PlayersEditor names={names} onChange={setNames} />
 
-          <span className="field-label">Players ({names.length}/6)</span>
-          <PlayersEditor names={names} onChange={setNames} />
+        <label className="field-label" htmlFor="turns">Turns</label>
+        <select id="turns" className="input" value={turnCount} onChange={(e) => setTurnCount(e.target.value)}>
+          {['15', '25', '40'].map((t) => <option key={t} value={t}>{totalFor(t)} total · {totalFor(t) / names.length} each</option>)}
+        </select>
 
-          <label className="field-label" htmlFor="turns">Turns</label>
-          <select id="turns" className="input" value={turnCount} onChange={(e) => setTurnCount(e.target.value)}>
-            {['15', '25', '40'].map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+        <label className="field-label" htmlFor="timer">Seconds per turn</label>
+        <select id="timer" className="input" value={timerLen} onChange={(e) => setTimerLen(e.target.value)}>
+          {['8', '12', '20'].map((t) => <option key={t} value={t}>{t} seconds</option>)}
+        </select>
 
-          <label className="field-label" htmlFor="timer">Seconds per turn</label>
-          <select id="timer" className="input" value={timerLen} onChange={(e) => setTimerLen(e.target.value)}>
-            {['8', '12', '20'].map((t) => <option key={t} value={t}>{t} seconds</option>)}
-          </select>
-
-          <div className="glass-sm mt-4 p-4 text-sm leading-relaxed text-white/70">
-            A challenge opens a vote (3+ players). If most non-involved players vote “weak”, the
-            word and its points are removed and the challenger scores 10. Otherwise the challenger loses points.
-          </div>
-
-          {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={start}>Start game</button>
-            <Link href="/games" className="btn-secondary text-center">Back to games</Link>
-          </div>
-        </div>
-      </div>
+        <p className="mt-4 text-sm text-white/75">
+          {names.length < 3 ? 'Add a third player to enable challenge votes.'
+            : 'Challenge the previous word and let the other players vote. A majority against removes the word and its points and earns you 10. Otherwise you lose up to 10 and the author earns 5.'}
+        </p>
+      </LocalSetup>
     );
   }
 
@@ -225,82 +213,40 @@ export default function WordChainPage() {
   }
 
   if (phase === 'result') {
-    const ranked = rankPlayers(players, scores);
-    return (
-      <div className="mx-auto mt-6 w-full max-w-xl">
-        <div className="glass p-7 text-center">
-          <div className="text-5xl">🔗</div>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">Chain complete</h1>
-          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {ranked.map((r) => (
-              <div key={r.name} className="glass-sm px-4 py-4">
-                <div className="text-3xl">{r.rank === 1 ? '🏆' : `#${r.rank}`}
-                {r.rank === 1 && ranked.filter((p) => p.rank === 1).length > 1 && <div className="text-sm">Joint winner</div>}</div>
-                <div className="mt-1 font-black">{r.name}</div>
-                <div className="text-sm text-white/60">{r.score} points</div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-6 flex flex-col gap-2">
-            <button className="btn" onClick={() => setPhase('setup')}>Play again</button>
-            <Link href="/games" className="btn-secondary text-center">All games</Link>
-          </div>
-        </div>
-      </div>
-    );
+    return <LocalResults players={players} scores={scores} title="Chain complete" onReplay={() => setPhase('setup')} />;
   }
 
   const showChallenge = canChallenge && players.length >= 3 && current !== lastSubmitter;
   return (
     <div className="mx-auto mt-4 flex w-full max-w-xl flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex-1">
-          <div className="flex justify-between text-[13px] font-bold text-white/55">
-            <span>Turn {Math.min(turn + 1, turns)} of {turns}</span>
-            <span>🎯 {players[current]}&apos;s turn</span>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="progress-fill h-full w-full origin-left rounded-full"
-              style={{ transform: `scaleX(${(turn / turns)})`, background: 'linear-gradient(90deg,var(--accent-cool),var(--accent))' }}
-            />
-          </div>
-        </div>
-        <div
-          className={`grid h-16 w-16 shrink-0 place-items-center rounded-full border-[3px] bg-black/[0.25] text-xl font-black ${
-            timeLeft <= 4 ? 'border-red-400/80 text-red-300' : 'border-indigo-300/70'
-          }`}
-        >
-          {Math.max(0, timeLeft)}
-        </div>
-      </div>
+      <LocalProgress step={Math.min(turn + 1, turns)} total={turns} title="Turn" detail={finalReview ? 'Final review' : `${players[current]}'s turn`} seconds={finalReview ? undefined : timeLeft} />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {players.map((p, i) => (
-          <div key={p} className={`glass-sm px-4 py-3 ${i === current ? 'outline outline-2 outline-pink-400/70' : ''}`}>
-            <div className="truncate text-xs text-white/60">{p}{i === current ? ' 🎯' : ''}</div>
-            <div className="mt-1 text-2xl font-black">{scores[i]}</div>
-          </div>
-        ))}
-      </div>
+      <LocalScores players={players} scores={scores} active={current} />
 
       <div className="glass flex flex-col items-center gap-4 p-6 text-center">
         <div className="pill">Previous word</div>
         <div className="text-2xl font-black tracking-tight">{chain[chain.length - 1]}</div>
-        <form className="flex w-full max-w-sm flex-col gap-2" onSubmit={submit}>
-          <input
-            ref={inputRef}
-            className="input"
-            maxLength={28}
-            autoComplete="off"
-            aria-label="Your connected word"
-            placeholder="Type a connected word"
-            value={word}
-            disabled={paused}
-            onChange={(e) => setWord(e.target.value)}
-          />
-          <button className="btn !py-3" disabled={paused}>Submit word</button>
-        </form>
+        {finalReview ? (
+          <div className="grid gap-3">
+            <p className="text-sm text-white/80">Final word: {players[current]}, challenge or accept the last connection.</p>
+            <button className="btn" onClick={() => setPhase('result')}>Accept word & see results</button>
+          </div>
+        ) : (
+          <form className="flex w-full max-w-sm flex-col gap-2" onSubmit={submit}>
+            <input
+              ref={inputRef}
+              className="input"
+              maxLength={28}
+              autoComplete="off"
+              aria-label="Your connected word"
+              placeholder="Type a connected word"
+              value={word}
+              disabled={paused}
+              onChange={(e) => setWord(e.target.value)}
+            />
+            <button className="btn !py-3" disabled={paused}>Submit word</button>
+          </form>
+        )}
         {status && <div role="status" className="text-sm font-bold text-white/80">{status}</div>}
       </div>
 
@@ -320,12 +266,6 @@ export default function WordChainPage() {
         </div>
       </div>
 
-      {finalReview && (
-        <div className="glass p-4 text-center">
-          <p className="mb-3 text-sm text-white/70">Final word: challenge it above or accept the chain to see the results.</p>
-          <button className="btn" onClick={() => setPhase('result')}>Accept word & see results</button>
-        </div>
-      )}
       <button className="btn-danger" onClick={quit}>End game</button>
     </div>
   );

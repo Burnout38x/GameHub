@@ -1,3 +1,4 @@
+import { returnPath } from '@/lib/return-path';
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
@@ -34,17 +35,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
   if (user && (path === '/login' || path === '/register')) {
-    const next = request.nextUrl.searchParams.get('next');
-    if (next?.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) {
-      const destination = new URL(next, request.url);
-      if (destination.origin === request.nextUrl.origin && !['/login', '/register'].includes(destination.pathname)) {
-        return NextResponse.redirect(destination);
-      }
-    }
-    const url = request.nextUrl.clone();
-    url.pathname = '/games';
-    url.search = '';
-    return NextResponse.redirect(url);
+    return NextResponse.redirect(new URL(returnPath(request.nextUrl.searchParams.get('next')), request.url));
   }
   return response;
 }

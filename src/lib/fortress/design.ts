@@ -39,7 +39,11 @@ export const pieceArea = (kind: PieceKind): number => {
 };
 export const pieceCost = (kind: PieceKind, material: MaterialId): number => Math.round(pieceArea(kind) * MATERIALS[material].costPerArea);
 export const designCost = (design: FortressDesign): number => design.pieces.reduce((sum, piece) => sum + pieceCost(piece.kind, piece.material), 0);
-export const designHp = (design: FortressDesign): number => Math.round(design.pieces.reduce((sum, piece) => sum + Math.max(20, pieceArea(piece.kind) * MATERIALS[piece.material].hpPerArea), 0));
+/** The host pays the extra coin when a shared build has an odd cost. */
+export const buildContribution = (cost: number, coopSeat?: 0 | 1): number =>
+  coopSeat === undefined ? cost : coopSeat === 0 ? Math.ceil(cost / 2) : Math.floor(cost / 2);
+export const pieceHp = (piece: Piece): number => Math.max(20, Math.round(pieceArea(piece.kind) * MATERIALS[piece.material].hpPerArea));
+export const designHp = (design: FortressDesign): number => design.pieces.reduce((sum, piece) => sum + pieceHp(piece), 0);
 export const allowedMaterials = (kind: PieceKind): MaterialId[] => (PIECES[kind].glass ? ['glass'] : ['wood', 'stone', 'steel']);
 
 // ── Templates ────────────────────────────────────────────────────────────

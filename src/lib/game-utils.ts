@@ -40,7 +40,8 @@ export function deadlinePassed(deadline: string | null | undefined, now: number 
 }
 
 /** Most players a room of this game type can hold. Mirrored by the social invitation SQL. */
-export function minimumRoomPlayers(type: string): number {
+export function minimumRoomPlayers(type: string, slug?: string): number {
+  if (slug === 'would-you-rather') return 2;
   return ['predict', 'battle', 'market', 'rule', 'chain', 'dilemma', 'whot', 'duet', 'postcard'].includes(type) ? 2 : 1;
 }
 

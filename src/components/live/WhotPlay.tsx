@@ -1,6 +1,6 @@
 'use client';
 import type { Shape } from '@/lib/whot/cards';
-import type { WhotView } from '@/lib/whot/view';
+import { whotSeriesOver, type WhotView } from '@/lib/whot/view';
 import WhotTable from '@/components/whot/WhotTable';
 import { useLiveRoom, secondsLeft } from './useLiveRoom';
 import { useSfx } from './sfx';
@@ -12,7 +12,7 @@ export default function WhotPlay({ code, initial, onFinished }: Props) {
   const { view, now, busy, error, send } = useLiveRoom(code, initial, onFinished);
   const { play, muted, toggle } = useSfx();
   const move = (input: Record<string, unknown>) => void send({ ...input, step: view.step });
-  const decided = Object.values(view.wins).some(wins => wins > view.hands / 2) || view.handNo >= view.hands;
+  const decided = whotSeriesOver(Object.values(view.wins), view.handNo, view.hands);
   return (
     <WhotTable
       table={view} now={now} busy={busy} error={error} muted={muted} onToggleMute={toggle} play={play}

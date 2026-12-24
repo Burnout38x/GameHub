@@ -2,13 +2,17 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Game } from '@/lib/types';
-import { spotlightEligible } from '@/lib/game-utils';
+import Image from 'next/image';
+import Link from 'next/link';
+import { gameCover } from '@/lib/game-library';
+import { playerRange, roomInstructions, roundUnit } from '@/lib/room-settings';
+import { spotlightEligible, isTurnBased } from '@/lib/game-utils';
 import { TRUTH_OR_DARE_VIBES } from '@/lib/truth-or-dare';
 import { BATTLE_DIFFICULTY_LABELS } from '@/lib/fortress/rooms';
-import { isLiveType, isUntimedPairGame } from '@/lib/live/types';
+import { isLiveType } from '@/lib/live/types';
 import LiveRoomOptions, { defaultLiveOptions, liveRequest, type LiveOptions } from '@/components/live/LiveRoomOptions';
 
-export type RoomOption = Pick<Game, 'id' | 'slug' | 'name' | 'description' | 'emoji' | 'type'> & { pickTruthOrDare: boolean; adultsOnly: boolean };
+export type RoomOption = Pick<Game, 'id' | 'slug' | 'name' | 'description' | 'emoji' | 'type'> & { themes?: { name: string; pairs: number }[]; pickTruthOrDare: boolean; adultsOnly: boolean };
 
 export default function NewRoomForm({ games, initialSlug, loadError }: {
   games: RoomOption[]; initialSlug: string; loadError: boolean;
@@ -19,6 +23,7 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
   const [difficultyChoice, setDifficultyChoice] = useState<{ slug: string; value: string } | null>(null);
   const [battleMode, setBattleMode] = useState<'duel' | 'coop'>('duel');
   const [rounds, setRounds] = useState('10');
+  const [theme, setTheme] = useState('');
   const [mode, setMode] = useState('classic');
   const [isPublic, setIsPublic] = useState(false);
   const [timerChoice, setTimerChoice] = useState<{ slug: string; value: string } | null>(null);
@@ -44,17 +49,32 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
   const setDifficulty = (value: string) => setDifficultyChoice({ slug: gameSlug, value });
   const canSpotlight = game && !liveType ? spotlightEligible(game.slug, game.type) : false;
   const effectiveMode = canSpotlight ? mode : 'classic';
-  const roundOptions = isMarket || isBattle ? ['1'] : isMemory
-    ? ['6', '8', '10', '12', '15', '20']
+  const themes = game?.themes ?? [];
+  const pairLimit = themes.find(item => item.name === theme)?.pairs ?? (themes.length ? Math.max(...themes.map(item => item.pairs)) : 20);
+  const roundOptions = isMarket ? ['10'] : isBattle ? ['1'] : isMemory
+    ? [4, 6, 8, 10, 12, 15, 20].filter(n => n <= pairLimit).map(String)
     : isPredict
       ? ['6', '10', '14', '20']
       : isCode || isRule
         ? ['1', '3', '5']
         : isChain
           ? ['12', '20', '30']
+          : game?.type === 'guess' ? ['1', '3', '5', '10']
           : ['5', '10', '15', '20', '30', '40'];
 
   const selectedRounds = roundOptions.includes(rounds) ? rounds : roundOptions[0];
+
+  function chooseGame(slug: string) {
+    setGameSlug(slug);
+    setDifficultyChoice(null);
+    setTimerChoice(null);
+    setRounds('10');
+    setTheme('');
+    setMode('classic');
+    setBattleMode('duel');
+    setLiveOptions(defaultLiveOptions());
+    setError('');
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -68,6 +88,7 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
         body: JSON.stringify(liveType ? { gameId: game.id, isPublic, ...liveRequest(liveType, liveOptions) } : {
           gameId: game.id,
           difficulty,
+          ...(isMemory && theme ? { setup: { theme } } : {}),
           totalRounds: Number(selectedRounds),
           mode: isBattle ? battleMode : effectiveMode,
           isPublic,
@@ -75,8 +96,8 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
             (game.type === 'quiz' || game.type === 'chain') && timer !== 'off' ? Number(timer) : null,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not create room');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.code) throw new Error(data.error || 'Could not create room');
       router.push(`/room/${data.code}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not create room. Please try again.');
@@ -85,12 +106,21 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
   }
 
   return (
-    <div className="mx-auto mt-6 w-full max-w-md">
-      <form onSubmit={submit} className="glass p-5 sm:p-7" aria-busy={busy || loading}>
-        <h1 className="mt-2 text-3xl font-black tracking-tight">Create a Room</h1>
-        <p className="mt-1 text-sm text-white/60">
-          Choose a game. Your invite code appears in the lobby.
-        </p>
+    <div className="room-setup">
+      <div className="setup-intro">
+        <div className="setup-game">
+          {game && <Image unoptimized src={gameCover(game.slug)} width={476} height={266} alt="" />}
+          <div>
+            <p className="eyebrow">Online room{game && ` · ${playerRange(game)}`}</p>
+            <h1 className="room-display">{game?.name ?? 'Create a Room'}</h1>
+          </div>
+        </div>
+        {game && <p className="setup-guide">{roomInstructions(game)}</p>}
+        <Link href="/games#online" className="setup-back">← Back to games</Link>
+      </div>
+      <form onSubmit={submit} className="glass min-w-0 p-4 sm:p-6" aria-busy={busy || loading}>
+        <h2 className="text-xl font-bold">Create a Room</h2>
+        <p className="mt-1 text-sm text-white/75">You’ll get an invite code in the lobby.</p>
 
         {loading && <p className="mt-5 text-sm text-white/70" role="status">Loading games…</p>}
         {loadError && <div className="mt-5" role="alert">
@@ -101,15 +131,17 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
         <fieldset disabled={busy || loading || !!loadError || games.length === 0}>
         <legend className="sr-only">Room settings</legend>
         <label className="field-label" htmlFor="game">Game</label>
-        <select id="game" className="input" value={gameSlug} onChange={(e) => { setGameSlug(e.target.value); setTimerChoice(null); }}>
+        <select id="game" className="input" value={gameSlug} onChange={(e) => chooseGame(e.target.value)}>
+          {!game && <option value="" disabled>Choose a game</option>}
           {games.map((g) => (
             <option key={g.id} value={g.slug}>
               {g.emoji} {g.name}
             </option>
           ))}
         </select>
-        {game && <p className="mt-2 text-sm text-white/65">{game.description}</p>}
-        <details key={gameSlug} open={isUntimedPairGame(liveType) || undefined} className="category-menu mt-5"><summary>Game settings</summary>
+        {!game && !loadError && !!games.length && <p role="alert" className="mt-3 text-sm text-amber-200">That game is unavailable. Choose another to continue.</p>}
+        {game && <div key={gameSlug} className="setup-options">
+          <h3 className="font-bold">Game settings</h3>
         {isBattle && <>
           <label className="field-label" htmlFor="battle-mode">Battle mode</label>
           <select id="battle-mode" className="input" value={battleMode} onChange={(e) => setBattleMode(e.target.value === 'coop' ? 'coop' : 'duel')}>
@@ -125,13 +157,15 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
           </>}
         </>}
         {liveType && <LiveRoomOptions type={liveType} value={liveOptions} onChange={setLiveOptions} />}
-        {game && !isPredict && !isBattle && !liveType && <p className="mt-2 text-xs text-indigo-200">{isMarket ? "2–4 rivals. Build district sets and claim shared contracts. Highest prosperity after ten equal turns wins; ties share the victory." : isRule || isChain ? "For 2–10 players. Invite someone to play before starting." : "Play solo or invite up to 9 more players."}</p>}
-        {isPredict && (
-          <p className="mt-2 text-xs font-bold text-indigo-200">
-            💞 For exactly 2 players — question count is evened out so you both get equal turns.
-          </p>
-        )}
-
+        {isMarket && <p className="mt-2 text-sm text-white/80">10 market days · One turn per player each day</p>}
+        {isPredict && <p className="mt-2 text-sm text-white/80">{game.slug === 'who-remembers' ? 'Both players answer each question. Take turns reviewing differences.' : 'Swap roles each round so both players get equal turns.'}</p>}
+        {isMemory && themes.length > 0 && <>
+          <label htmlFor="board-theme" className="field-label">Card theme</label>
+          <select id="board-theme" className="input" value={theme} onChange={e => setTheme(e.target.value)}>
+            <option value="">Surprise me</option>
+            {themes.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}
+          </select>
+        </>}
         {canSpotlight && (
           <>
             <label className="field-label" htmlFor="mode">Mode</label>
@@ -139,11 +173,7 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
               <option value="classic">🤝 Classic — everyone answers at once</option>
               <option value="spotlight">🎯 Spotlight — one player answers at a time</option>
             </select>
-            {mode === 'spotlight' && (
-              <p className="mt-2 text-xs text-white/50">
-                Question count is rounded at start so everyone gets equal turns.
-              </p>
-            )}
+
           </>
         )}
 
@@ -156,7 +186,7 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
             {difficulty !== 'easy' && <p className="mt-2 text-xs text-white/60">Adults only. Agree on boundaries first — anyone can skip any card.</p>}
           </>
         )}
-        {game?.type !== 'guess' && game?.type !== 'memory' && !isPredict && !isCode && !isRule && !isChain && !isMarket && !isBattle && !isTruthOrDare && !liveType && (
+        {(game.type === 'quiz' || game.type === 'prompt') && !isTruthOrDare && (
           <>
             <label className="field-label" htmlFor="difficulty">Difficulty</label>
             <select id="difficulty" className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
@@ -178,19 +208,9 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
           </>
         )}
 
-        {!isBattle && !liveType && <>
+        {!isMarket && !isBattle && !liveType && <>
         <label className="field-label" htmlFor="rounds">
-          {isTruthOrDare ? 'Number of turns' : isMarket ? 'Market days (one turn each per day)' : isMemory
-            ? 'Number of pairs'
-            : isCode
-              ? 'Codes to crack'
-              : isRule
-                ? 'Rules to discover'
-                : isChain
-                  ? 'Number of turns'
-                  : game?.type === 'guess'
-                    ? 'Number of rounds'
-                    : 'Number of questions'}
+          {isCode ? 'Codes to crack' : isRule ? 'Rules to discover' : `Number of ${roundUnit(game)}s`}
         </label>
         <select id="rounds" className="input" value={selectedRounds} onChange={(e) => setRounds(e.target.value)}>
           {roundOptions.map((r) => (
@@ -213,14 +233,20 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
               <option value="30">⏱ 30 seconds</option>
             </select>
             {timer !== 'off' && (
-              <p className="mt-2 text-xs text-white/50">
-                Answers lock when the timer ends — enforced by the server for everyone.
+              <p className="mt-2 text-xs text-white/70">
+                {isChain ? 'A timeout passes the turn and costs one point.' : effectiveMode === 'spotlight' ? 'The active player’s answer locks when time runs out.' : 'Answers lock when the timer ends for everyone.'}
               </p>
             )}
           </>
         )}
 
-        </details>
+        {(game.type === 'prompt' || game.type === 'quiz') && (
+          <p className="mt-3 text-sm text-white/75">
+            Play up to the selected count, depending on the cards available.
+            {isTurnBased(game.slug, game.type, effectiveMode) && ' The count adjusts for equal turns.'}
+          </p>
+        )}
+        </div>}
         <label className="field-label" htmlFor="visibility">Visibility</label>
         <select
           id="visibility"
@@ -234,10 +260,11 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
 
         </fieldset>
         {error && <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p>}
-        <button className="btn mt-6" disabled={busy || loading || !!loadError || !game}>
+        <button className="btn mt-5" disabled={busy || loading || !!loadError || !game}>
           {busy ? 'Creating…' : 'Create room →'}
         </button>
       </form>
+      <Link href="/games#online" className="setup-back setup-back-mobile">← Back to games</Link>
     </div>
   );
 }

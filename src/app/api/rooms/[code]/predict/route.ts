@@ -3,6 +3,7 @@ import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextRequest, NextResponse } from 'next/server';
 import { loadRoomContext, jsonError } from '@/lib/server/room-actions';
+import { saveScores } from '@/lib/server/round-scores';
 import { memoryMatch } from '@/lib/local-games/logic';
 
 /**
@@ -25,11 +26,15 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   if (room.round_phase !== 'answering') return jsonError('Round already revealed', 409);
   if (players.length !== 2) return jsonError('This game needs exactly 2 players', 409);
 
-  const body = await req.json().catch(() => ({}));
+  const body = (await req.json().catch(() => null)) ?? {};
   if (!isCurrentRound(body.fromRound, room.current_round)) return jsonError('The round has changed. Refresh the room before acting.', 409);
   const partner = players.find((p) => p.profile_id !== userId)!;
   const state = room.round_state ?? {};
   const freeText = !!game.config?.freeText;
+  // Retry from the opening scores if the previous reveal only partially saved.
+  const settle = (awarded: (id: string) => boolean) => saveScores(ctx, players.map(p =>
+    (state.openingScores?.[p.profile_id] ?? p.score) + Number(awarded(p.profile_id))
+  ));
 
   // ----- Who Remembers It Better: turn player resolves a disputed comparison -----
   if (freeText && state.stage === 'decide') {
@@ -38,11 +43,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     if (room.turn_player_id !== userId) return jsonError("Waiting for the other partner's decision", 403);
     if (!['same', 'different'].includes(body.decision)) return jsonError('Bad decision');
     const match = body.decision === 'same';
-    if (match) {
-      for (const p of players) {
-        await admin.from('room_players').update({ score: p.score + 1 }).eq('id', p.id);
-      }
-    }
+    await settle(() => match);
     const { error } = await admin
       .from('rooms')
       .update({
@@ -76,9 +77,10 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
 
     if (stage === 'subject') {
       if (room.turn_player_id !== userId) return jsonError('Your partner answers first this round', 403);
-      await admin
+      const { error: privateError } = await admin
         .from('room_secrets')
         .upsert({ room_id: room.id, secret: { predictRound: room.current_round, by: userId, value } });
+      if (privateError) return jsonError('Could not save your private answer. Please retry.', 503);
       const { error } = await admin
         .from('rooms')
         .update({ round_state: { ...state, stage: 'guess' } })
@@ -96,12 +98,10 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
       .eq('room_id', room.id)
       .single();
     const secret = secretRow?.secret;
-    if (secret?.predictRound !== room.current_round || typeof secret?.value !== 'string')
+    if (secret?.predictRound !== room.current_round || secret?.by !== partner.profile_id || typeof secret?.value !== 'string')
       return jsonError('Answer missing — ask your partner to answer first', 409);
     const correct = secret.value === value;
-    if (correct) {
-      await admin.from('room_players').update({ score: me.score + 1 }).eq('id', me.id);
-    }
+    await settle(id => correct && id === userId);
     const { error } = await admin
       .from('rooms')
       .update({
@@ -134,26 +134,22 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     is_correct: null,
     points: 0,
   });
-  if (insErr) {
-    if (insErr.message.includes('duplicate')) return jsonError('Already answered', 409);
-    return jsonError(insErr.message, 500);
-  }
+  if (insErr && !insErr.message.includes('duplicate')) return jsonError(insErr.message, 500);
 
-  const { data: allAnswers } = await admin
+  const { data: allAnswers, error: readError } = await admin
     .from('round_answers')
     .select('profile_id, answer')
     .eq('room_id', room.id)
     .eq('round_index', room.current_round);
-  if ((allAnswers?.length ?? 0) < 2) {
-    await admin
-      .from('rooms')
-      .update({ round_state: { ...state, answeredBy: [userId] } })
-      .eq('id', room.id)
-      .eq('current_round', room.current_round);
+  if (readError || !allAnswers) return jsonError('Could not load the saved answers. Please retry.', 503);
+  // If the last reveal failed, retry with the two immutable saved answers only.
+  if (insErr && (allAnswers.length < 2 || !allAnswers.some(a => a.profile_id === userId && a.answer?.value === value)))
+    return jsonError('Already answered', 409);
+  if (allAnswers.length < 2) {
     return NextResponse.json({ ok: true, waiting: true });
   }
 
-  const byId = new Map(allAnswers!.map((a) => [a.profile_id, String(a.answer?.value ?? '')]));
+  const byId = new Map(allAnswers.map((a) => [a.profile_id, String(a.answer?.value ?? '')]));
   const answersOut = players.map((p) => ({
     name: p.display_name,
     value: byId.get(p.profile_id) ?? '',
@@ -162,9 +158,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   const auto = memoryMatch(a, b) === 'exact';
 
   if (auto) {
-    for (const p of players) {
-      await admin.from('room_players').update({ score: p.score + 1 }).eq('id', p.id);
-    }
+    await settle(() => true);
     const { error } = await admin
       .from('rooms')
       .update({

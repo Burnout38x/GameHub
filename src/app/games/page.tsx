@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import { SOLO_FALLBACK } from '@/lib/game-library';
 import { LOCAL_GAMES } from '@/lib/local-games/catalog';
 import GameLibrary from '@/components/GameLibrary';
 import { createClient } from '@/lib/supabase/server';
@@ -44,22 +44,8 @@ export default async function GamesPage({
           <Link href="/rooms/join">Join with a code <span aria-hidden="true">↗</span></Link>
         </div>
       </header>
-      {!search && games?.some(game => game.slug === 'whot') && (
-        <section className="whot-feature" aria-labelledby="whot-feature-title">
-          <Image src="/brand/whot-feature.webp" alt="" fill preload sizes="(min-width: 1200px) 1160px, 100vw" />
-          <div className="whot-copy">
-            <p>Featured card game</p>
-            <h2 id="whot-feature-title">Whot!</h2>
-            <div className="whot-rule">Match the shape or number. Be the first to empty your hand.</div>
-            <div className="whot-links">
-              <Link href="/play/whot">Play solo <span aria-hidden="true">→</span></Link>
-              <Link href="/rooms/new?game=whot">Start a room</Link>
-            </div>
-          </div>
-        </section>
-      )}
-      {error && <p role="status" className="text-sm text-white/70">Online games could not load. Pass-and-play games are available below. <Link href="/games" className="underline">Reload library</Link></p>}
-      <GameLibrary key={search} online={games ?? []} local={LOCAL_GAMES} initialSearch={search} />
+      {error && <p role="status" className="text-sm text-white/70">Online rooms are unavailable. You can still browse solo and pass-and-play games. <Link href="/games" className="underline">Reload library</Link></p>}
+      <GameLibrary key={search} online={error ? SOLO_FALLBACK : games ?? []} local={LOCAL_GAMES} initialSearch={search} />
     </div>
   );
 }

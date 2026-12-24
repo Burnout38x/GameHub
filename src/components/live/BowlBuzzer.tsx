@@ -1,6 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
+import LocalSetup from '@/components/local/LocalSetup';
+import { validateNames } from '@/lib/local-games/logic';
 import { MIXED, SECTIONS, sectionById, type SectionChoice, type SectionId } from '@/lib/bowl/types';
 import { useSfx } from './sfx';
 import { LETTERS, MuteButton, TILE_COLORS } from './parts';
@@ -37,6 +39,9 @@ export default function BowlBuzzer() {
   const done = !!deck && !!round && round.index >= deck.length;
 
   const start = async () => {
+    if (loading) return;
+    const validation = validateNames(names);
+    if (validation) { setError(validation); return; }
     setLoading(true);
     setError('');
     try {
@@ -45,6 +50,7 @@ export default function BowlBuzzer() {
       const data = await response.json();
       if (!response.ok || !Array.isArray(data.deck) || !data.deck.length) throw new Error('No questions');
       setDeck(data.deck);
+      window.scrollTo(0, 0);
       setClock(Date.now());
       setScores([0, 0]);
       setRound({ index: 0, stage: 'open', holder: null, tried: [], endsAt: Date.now() + OPEN_MS, result: null });
@@ -68,6 +74,7 @@ export default function BowlBuzzer() {
   const buzz = useCallback((player: number) => {
     const current = roundRef.current;
     if (!current || !deck || current.index >= deck.length || current.stage !== 'open' || Date.now() >= current.endsAt) return;
+    setClock(Date.now());
     const next: Round = { ...current, stage: 'answer', holder: player, endsAt: Date.now() + ANSWER_MS };
     roundRef.current = next;
     play('lock');
@@ -82,12 +89,14 @@ export default function BowlBuzzer() {
     play('wrong');
     if (round.stage === 'answer') {
       // A wrong buzz hands the rival a chance to steal.
+      setClock(Date.now());
       setRound({ ...round, stage: 'steal', holder: 1 - player, tried: [option], endsAt: Date.now() + ANSWER_MS });
     } else setRound({ ...round, stage: 'reveal', holder: null, tried: [...round.tried, option], result: { player: null, points: 0 } });
   };
 
   const next = () => {
     if (!round) return;
+    setClock(Date.now());
     setRound({ index: round.index + 1, stage: 'open', holder: null, tried: [], endsAt: Date.now() + OPEN_MS, result: null });
     play('reveal');
   };
@@ -113,6 +122,7 @@ export default function BowlBuzzer() {
   // Keyboard buzzers for laptops: A or Q for the left player, L or P for the right.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
       const key = event.key.toLowerCase();
       const player = KEYS.findIndex(keys => keys.includes(key));
       if (player >= 0 && !(event.target instanceof HTMLInputElement)) buzz(player);
@@ -123,20 +133,21 @@ export default function BowlBuzzer() {
 
   if (!deck || !round) {
     return (
-      <section className="mx-auto flex w-full max-w-xl flex-col gap-4" aria-labelledby="buzzer-title">
-        <div className="glass p-6">
-          <p className="eyebrow">Same device · 2 players</p>
-          <h1 id="buzzer-title" className="mt-2 text-3xl font-black">🏆 Brain Bowl: Buzzer Duel</h1>
-          <p className="mt-2 text-sm text-white/70">Sit side by side. The question appears, and the first to slam their buzzer answers. Right: +{BUZZ_RIGHT}. Wrong: {WRONG}, and your rival can steal for +{STEAL_RIGHT}.</p>
-          <p className="mt-1 text-xs text-white/60">On a keyboard: <kbd>A</kbd> buzzes the left player, <kbd>L</kbd> the right.</p>
-        </div>
-        <div className="glass grid gap-3 p-6">
-          {names.map((name, index) => (
-            <div key={index}>
-              <label className="field-label !mt-0" htmlFor={`buzz-name-${index}`}>{index === 0 ? 'Left buzzer' : 'Right buzzer'}</label>
-              <input id={`buzz-name-${index}`} className="input" maxLength={16} value={name} onChange={event => setNames(names.map((entry, k) => (k === index ? event.target.value : entry)))} />
-            </div>
-          ))}
+      <LocalSetup slug="brain-bowl" error={error} onStart={start} disabled={loading}
+        action={loading ? 'Shuffling…' : '🔔 Start the duel'}
+        rules={<>Tap your buzzer or press A (left) or L (right). A correct answer scores {BUZZ_RIGHT}. A wrong answer costs {Math.abs(WRONG)} and your rival can steal for {STEAL_RIGHT}. Log in to play.</>}
+        summary={<>2 players · {count} questions · {OPEN_MS / 1000}s to buzz · {ANSWER_MS / 1000}s to answer</>}
+        extra={<Link href="/rooms/new?game=brain-bowl" className="btn-secondary mt-2">Play online with more friends</Link>}>
+        <fieldset disabled={loading}>
+          <legend className="sr-only">Duel settings</legend>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            {names.map((name, index) => (
+              <div key={index}>
+                <label className="field-label !mt-0" htmlFor={`buzz-name-${index}`}>{index === 0 ? 'Left buzzer' : 'Right buzzer'}</label>
+                <input id={`buzz-name-${index}`} className="input" maxLength={16} value={name} onChange={event => setNames(names.map((entry, k) => (k === index ? event.target.value : entry)))} />
+              </div>
+            ))}
+          </div>
           <label className="field-label" htmlFor="buzz-section">Section</label>
           <select id="buzz-section" className="input" value={section} onChange={event => setSection(event.target.value as SectionChoice)}>
             <option value="mixed">{MIXED.emoji} {MIXED.name}</option>
@@ -144,18 +155,15 @@ export default function BowlBuzzer() {
           </select>
           <label className="field-label" htmlFor="buzz-level">Level</label>
           <select id="buzz-level" className="input" value={difficulty} onChange={event => setDifficulty(event.target.value as typeof difficulty)}>
-            <option value="easy">🌱 Warm-up</option><option value="mixed">🏅 Full ladder</option><option value="hard">🔥 Champions only</option>
+            <option value="easy">🌱 Warm-up</option><option value="mixed">🏅 Full ladder</option><option value="hard">🔥 Advanced</option>
           </select>
           <label className="field-label" htmlFor="buzz-count">Questions</label>
           <select id="buzz-count" className="input" value={count} onChange={event => setCount(event.target.value)}>
             {['6', '10', '15', '20'].map(option => <option key={option} value={option}>{option}</option>)}
           </select>
-          {error && <p role="alert" className="text-sm font-bold text-red-300">{error}</p>}
-          {error.startsWith('Log in') && <Link href="/login" className="btn-secondary">Log in</Link>}
-          <button type="button" className="btn mt-2" disabled={loading} onClick={() => void start()}>{loading ? 'Shuffling…' : '🔔 Start the duel'}</button>
-          <Link href="/rooms/new?game=brain-bowl" className="btn-secondary">🌍 Play online with more friends</Link>
-        </div>
-      </section>
+        </fieldset>
+        {error.startsWith('Log in') && <Link href="/login?next=/games/local/brain-bowl" className="btn-secondary mt-3">Log in</Link>}
+      </LocalSetup>
     );
   }
 
@@ -169,8 +177,9 @@ export default function BowlBuzzer() {
           <h1 id="buzz-final" className="mt-2 text-3xl font-black">{winner === null ? 'Dead heat! 🤝' : `${label(winner)} wins! 🏆`}</h1>
           <p className="mt-3 text-xl font-black">{label(0)} {scores[0]} · {scores[1]} {label(1)}</p>
         </div>
-        <button type="button" className="btn" onClick={() => void start()}>Rematch</button>
-        <button type="button" className="btn-secondary" onClick={() => { setDeck(null); setRound(null); }}>Change settings</button>
+        {error && <p role="alert">{error}</p>}
+        <button type="button" className="btn" disabled={loading} onClick={() => void start()}>{loading ? 'Shuffling…' : 'Rematch'}</button>
+        <button type="button" className="btn-secondary" disabled={loading} onClick={() => { setDeck(null); setRound(null); }}>Change settings</button>
       </section>
     );
   }
@@ -218,13 +227,16 @@ export default function BowlBuzzer() {
         <div className="grid grid-cols-2 gap-3">
           {[0, 1].map(index => (
             <button key={index} type="button" disabled={round.stage !== 'open'} onClick={() => buzz(index)}
-              className="min-h-28 rounded-3xl text-xl font-black text-white shadow-[0_6px_0_rgb(0_0_0/.3)] transition-transform active:translate-y-1 disabled:opacity-40"
+              className="min-h-20 rounded-2xl text-xl font-black text-[#10151b] shadow-[0_6px_0_rgb(0_0_0/.3)] transition-transform active:translate-y-1 disabled:opacity-40"
               style={{ background: PLAYER_COLORS[index] }} aria-label={`${label(index)} buzzer`}>
               🔔<span className="block text-base">{label(index)}</span>
             </button>
           ))}
         </div>
       )}
+      <button className="btn-danger" onClick={() => {
+        if (confirm('End this duel and return to settings?')) { setDeck(null); setRound(null); }
+      }}>End duel</button>
     </section>
   );
 }

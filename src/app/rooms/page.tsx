@@ -1,4 +1,8 @@
 import Link from 'next/link';
+import Image from 'next/image';
+import { gameCover } from '@/lib/game-library';
+import { roomLength } from '@/lib/room-settings';
+import type { GameType } from '@/lib/types';
 import { redirect } from 'next/navigation';
 import { getPageUser } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -16,7 +20,7 @@ interface BrowserRoom {
   host_id: string;
   is_public: boolean;
   created_at: string;
-  games: { name: string; emoji: string; type: string } | null;
+  games: { slug: string; name: string; emoji: string; type: GameType } | null;
   room_players: { profile_id: string; display_name: string }[];
 }
 
@@ -25,43 +29,45 @@ function RoomCard({ room, userId }: { room: BrowserRoom; userId: string }) {
   const mine = room.room_players.some((p) => p.profile_id === userId);
   const live = room.status === 'playing';
   return (
-    <div className="glass flex flex-col gap-3 p-5">
+    <div className="glass flex min-w-0 flex-col gap-3 p-5">
       <div className="flex items-start justify-between">
-        <div className="text-4xl">{room.games?.emoji ?? '🎮'}</div>
+        <Image unoptimized alt="" src={gameCover(room.games?.slug ?? '')} width={84} height={64} className="h-16 w-20 shrink-0 rounded-lg object-cover" />
         <div className="flex flex-wrap justify-end gap-1.5">
           {live ? (
             <span className="pill !text-[11px] uppercase !text-red-300">🔴 Live</span>
           ) : (
             <span className="pill !text-[11px] uppercase !text-emerald-200">Open</span>
           )}
-          {room.mode === 'spotlight' && <span className="pill !text-[11px] uppercase">🎯 Spotlight</span>}
+          {room.mode === 'spotlight' && <span className="pill !text-[11px] uppercase">{room.games?.type === 'dilemma' ? 'Hot seat' : 'Spotlight'}</span>}
+          {room.games?.slug === 'truth-or-dare' && room.difficulty !== 'easy' && <span className="pill">18+</span>}
         </div>
       </div>
       <div>
-        <div className="text-lg font-black">{room.games?.name ?? 'Game'}</div>
+        <div className="text-xl font-bold tracking-tight">{room.games?.name ?? 'Game'}</div>
         <p className="mt-1 text-sm text-white/65">
-          Hosted by <span className="font-bold">{host?.display_name ?? '…'}</span> ·{' '}
+          Hosted by <span className="font-bold [overflow-wrap:anywhere]">{host?.display_name ?? '…'}</span> ·{' '}
           {room.is_public ? 'Public room' : 'Private room'}
+          {room.games && <> · {room.games.type === 'battle' ? room.mode === 'coop' ? 'Co-op' : 'Duel' : roomLength(room.games, room.total_rounds)}</>}
         </p>
       </div>
       <div className="mt-auto flex items-center justify-between pt-2">
-        <span className="text-xs font-bold text-white/45">
+        <span className="text-xs font-bold text-white/70">
           {room.room_players.length}/{roomCapacity(room.games?.type)} players
         </span>
         {mine ? (
           <Link
             href={`/room/${room.code}`}
-            className="rounded-xl px-4 py-2 text-sm font-black text-[#0a0918]"
+            className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-bold text-[#0a0918]"
             style={{ background: 'var(--accent)' }}
           >
             Return →
           </Link>
         ) : live ? (
-          <span className="text-xs font-bold text-white/45">In progress</span>
+          <span className="text-xs font-bold text-white/70">In progress</span>
         ) : (
           <Link
             href={`/room/${room.code}`}
-            className="rounded-xl px-4 py-2 text-sm font-black text-[#0a0918]"
+            className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-bold text-[#0a0918]"
             style={{ background: 'var(--accent)' }}
           >
             Join →
@@ -76,7 +82,7 @@ function Section({ title, rooms, userId }: { title: string; rooms: BrowserRoom[]
   if (rooms.length === 0) return null;
   return (
     <div>
-      <h2 className="text-xl font-black tracking-tight">{title}</h2>
+      <h2 className="flex items-baseline gap-3 border-b border-white/15 pb-3 text-xl font-bold tracking-tight">{title}<span className="text-sm text-white/70">{rooms.length}</span></h2>
       <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {rooms.map((r) => (
           <RoomCard key={r.id} room={r} userId={userId} />
@@ -90,12 +96,15 @@ function Section({ title, rooms, userId }: { title: string; rooms: BrowserRoom[]
 async function loadRoomBrowser(userId: string) {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const admin = createAdminClient();
-  const { data: memberships, error: membershipError } = await admin.from('room_players').select('room_id').eq('profile_id', userId);
+  // Exclude historical games before constructing the list of visible private rooms.
+  const { data: memberships, error: membershipError } = await admin.from('room_players')
+    .select('room_id, rooms!inner(status, created_at)').eq('profile_id', userId)
+    .in('rooms.status', ['lobby', 'playing']).gte('rooms.created_at', since);
   const ownIds = (memberships ?? []).map(p => p.room_id);
   const { data, error } = await admin
     .from('rooms')
     .select(
-      'id, code, status, difficulty, mode, total_rounds, host_id, is_public, created_at, games(name, emoji, type), room_players(profile_id, display_name)'
+      'id, code, status, difficulty, mode, total_rounds, host_id, is_public, created_at, games(slug, name, emoji, type), room_players(profile_id, display_name)'
     )
     .in('status', ['lobby', 'playing'])
     .or(ownIds.length ? `is_public.eq.true,id.in.(${ownIds.join(',')})` : 'is_public.eq.true')
@@ -128,26 +137,16 @@ export default async function RoomsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <header className="room-directory">
         <div>
-          <h1 className="text-3xl font-black tracking-tight">Rooms</h1>
-          <p className="mt-1 text-white/60">
-            Hop into a public room, or use a code for private ones.
-          </p>
+          <h1 className="room-display">Game rooms<span aria-hidden="true">.</span></h1>
+          <p>Return to a match or join an open table.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/rooms/join" className="btn-secondary !w-auto px-6 !py-3">
-            Have a code? Join →
-          </Link>
-          <Link
-            href="/rooms/new"
-            className="rounded-2xl px-6 py-3 font-extrabold text-[#0a0918]"
-            style={{ background: 'var(--accent)' }}
-          >
-            Create room
-          </Link>
+        <div className="directory-actions">
+          <Link href="/rooms/join" className="btn-secondary">Join with code</Link>
+          <Link href="/rooms/new" className="btn">Create room</Link>
         </div>
-      </div>
+      </header>
 
       {(error || membershipError) && <p role="alert" className="glass-sm p-4 text-red-200">Rooms could not be loaded. Refresh the page to try again.</p>}
       <Section title="Your rooms" rooms={mine} userId={user.id} />
@@ -157,7 +156,7 @@ export default async function RoomsPage() {
       {!error && !membershipError && mine.length === 0 && openLobbies.length === 0 && liveNow.length === 0 && (
         <div className="glass p-8 text-center text-white/60">
           <div className="text-4xl">🌍</div>
-          <p className="mt-3">No public rooms right now — create one and let people join!</p>
+          <p className="mt-3">No rooms are open right now. Create one and invite your friends.</p>
         </div>
       )}
     </div>

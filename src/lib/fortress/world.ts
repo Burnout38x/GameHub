@@ -1,5 +1,5 @@
-import { FORT_OFFSET, LAUNCHER_HEIGHT, LAUNCHER_OFFSET, MATERIALS, PLATEAU_Y, ROYALS, WORLD_WIDTH, type MaterialId, type RoyalRole } from './content';
-import { PIECES, pieceArea, type FortressDesign, type PieceKind, type PieceShape } from './design';
+import { FORT_OFFSET, LAUNCHER_HEIGHT, LAUNCHER_OFFSET, PLATEAU_Y, ROYALS, WORLD_WIDTH, type MaterialId, type RoyalRole } from './content';
+import { PIECES, pieceHp, type FortressDesign, type PieceKind, type PieceShape } from './design';
 
 /** The persistent battlefield between shots. Plain JSON so it can live in a room row. */
 export type Side = 0 | 1;
@@ -83,7 +83,7 @@ export const launcherPosition = (side: Side): { x: number; y: number } => ({
 export function placeFortress(world: WorldState, side: Side, design: FortressDesign): void {
   for (const piece of design.pieces) {
     const spec = PIECES[piece.kind];
-    const hp = Math.max(20, Math.round(pieceArea(piece.kind) * MATERIALS[piece.material].hpPerArea));
+    const hp = pieceHp(piece);
     world.bodies.push({
       id: world.nextId++, kind: 'block', side, piece: piece.kind, shape: spec.shape, material: piece.material,
       w: spec.w, h: spec.h, x: fortX(side, piece.x), y: PLATEAU_Y + piece.y, a: 0, hp, maxHp: hp, burn: 0,

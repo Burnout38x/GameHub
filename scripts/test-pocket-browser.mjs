@@ -1,28 +1,98 @@
-import {chromium,webkit} from 'playwright-core';
-import {writeFileSync,mkdirSync} from 'node:fs';
-const base='http://127.0.0.1:3202';const checks=[];const errors=[];
-mkdirSync('.forge/screenshots',{recursive:true});
-for(const engine of ['chromium','webkit']){
- const browser=await (engine==='chromium'?chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true}):webkit.launch({executablePath:'/Users/blaze/Library/Caches/ms-playwright/webkit-2359/pw_run.sh',headless:true}));
- const page=await browser.newPage({viewport:{width:375,height:812}});page.on('pageerror',e=>errors.push({engine,message:e.message}));
- await page.goto(base+'/play/pocket-paradise');await page.getByRole('button',{name:'Build a neighborhood',exact:true}).click();
- await page.getByRole('button',{name:'Row 1, column 1: empty plot',exact:true}).click();
- if(!(await page.getByRole('button',{name:/Confirm placement/}).isEnabled()))throw Error('No preview');
- await page.getByRole('button',{name:'Cancel preview'}).click();
- if(!(await page.getByRole('button',{name:'Choose a plot to continue'}).isDisabled()))throw Error('Cancel failed');
- await page.getByRole('button',{name:'Row 1, column 1: empty plot',exact:true}).click();await page.getByRole('button',{name:/Confirm placement/}).click();
- await page.reload();await page.getByText('1/20 plots',{exact:true}).waitFor();checks.push({engine,check:'save/resume, preview/cancel',passed:true});
- await page.getByRole('button',{name:'Row 1, column 2: empty plot',exact:true}).click();
- for(const width of [320,375,717,820,1440]) { await page.setViewportSize({width,height:812}); const d=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,inner:innerWidth}));if(d.scroll>d.inner)throw Error('Preview overflow'); const b=await page.getByRole('button',{name:/Confirm placement/}).boundingBox();if(width<1024&&(!b||b.y+b.height>812))throw Error('Dock unreachable');checks.push({engine,width,check:'preview dock visible without overflow',passed:true});if(width===375&&engine==='chromium'){await page.getByRole('button',{name:'Row 1, column 2: empty plot, selected',exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:'.forge/screenshots/pocket-dimensional-preview.png'});}}
- await page.getByRole('button',{name:'Cancel preview'}).click();
- for(let i=1;i<20;i++){await page.getByRole('button',{name:`Row ${Math.floor(i/5)+1}, column ${i%5+1}: empty plot`,exact:true}).click();await page.getByRole('button',{name:/Confirm placement/}).click();}
- await page.getByRole('heading',{name:'A little paradise'}).waitFor();await page.getByText('Sign in to save this game to your progress, then return here and retry.',{exact:true}).waitFor();
- const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download your postcard'}).click();await download;checks.push({engine,check:'20-turn complete, guest progress, postcard',passed:true});
- await page.getByRole('button',{name:'Dimensional board',exact:true}).click();await page.reload();await page.getByRole('button',{name:'Flat board · on',exact:true}).waitFor();checks.push({engine,check:'flat preference survives reload',passed:true});
- for(const theme of ['dark','light','arcade','ocean'])for(const width of [320,375,717,820,1440]){await page.setViewportSize({width,height:width===717?512:900});await page.evaluate(t=>{document.documentElement.dataset.theme=t;localStorage.setItem('gamehub-theme',t)},theme);const dimensions=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,inner:innerWidth}));if(dimensions.scroll>dimensions.inner)throw Error(`Overflow ${engine} ${theme} ${width}`);checks.push({engine,theme,width,check:'no horizontal overflow',passed:true});if(engine==='chromium'&&width===375){await page.screenshot({path:`.forge/screenshots/pocket-${theme}.png`,fullPage:true});}}
- await page.getByText('Build another neighborhood',{exact:true}).click();await page.getByRole('button',{name:'New practice run'}).click();
- for(let i=0;i<20;i++){await page.getByRole('button',{name:`Row ${Math.floor(i/5)+1}, column ${i%5+1}: empty plot`,exact:true}).click();await page.getByRole('button',{name:/Confirm placement/}).click();}
- await page.getByText('Practice complete. This relaxed run does not update account statistics.',{exact:true}).waitFor();checks.push({engine,check:'practice complete without account save',passed:true});
- await browser.close();
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium, webkit } from 'playwright-core';
+
+const app = new URL(process.env.QA_APP_URL || 'http://127.0.0.1:3000');
+assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname), 'Use a local test server');
+const output = process.env.QA_OUTPUT_DIR || '.forge';
+const screenshots = join(output, 'screenshots');
+mkdirSync(screenshots, { recursive: true });
+const checks = [];
+const errors = [];
+const widths = [320, 375, 717, 820, 1440];
+const engines = [[chromium, process.env.QA_CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)]];
+if (process.env.QA_WEBKIT_PATH || existsSync(webkit.executablePath())) engines.push([webkit, process.env.QA_WEBKIT_PATH]);
+
+for (const [type, executablePath] of engines) {
+  const engine = type.name();
+  const browser = await type.launch({ executablePath, headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' });
+    page.on('pageerror', error => errors.push({ engine, message: error.message }));
+    const button = name => page.getByRole('button', { name });
+    const plot = index => page.locator('[data-pocket-cell="' + index + '"]');
+    const build = button(/^Build .* ·/);
+    const mark = (check, options = {}) => checks.push({ engine, check, ...options, passed: true });
+    const checkWidth = async (width, height = 812) => {
+      await page.setViewportSize({ width, height });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.equal(overflow, 0, 'Horizontal overflow at ' + width);
+    };
+    const finish = async first => {
+      for (let i = first; i < 20; i++) {
+        await plot(i).click();
+        await build.click();
+      }
+      await page.getByText('20/20 built', { exact: true }).waitFor();
+    };
+
+    await page.goto(new URL('/play/pocket-paradise', app).href);
+    await button(/Build my neighborhood/).click();
+    await plot(0).click();
+    assert.ok(await build.isEnabled());
+    await button('Cancel').click();
+    assert.ok(await button('Choose a plot above').isDisabled());
+    await plot(0).click();
+    await build.click();
+    await page.reload();
+    await page.getByText('1/20 built', { exact: true }).waitFor();
+    mark('save, resume, preview and cancel');
+
+    await plot(1).click();
+    for (const width of widths) {
+      await checkWidth(width);
+      await build.scrollIntoViewIfNeeded();
+      const box = await build.boundingBox();
+      assert.ok(box && box.y >= 0 && box.y + box.height <= 813, 'Build control unreachable');
+      mark('reachable preview controls', { width });
+      if (width === 375 && type === chromium) await page.screenshot({ path: join(screenshots, 'pocket-dimensional-preview.png') });
+    }
+    await button('Cancel').click();
+    await finish(1);
+    await page.getByText(/Sign in to save this game/).waitFor();
+    const download = page.waitForEvent('download');
+    await button(/Keep my .*postcard/).click();
+    assert.match((await download).suggestedFilename(), /\.svg$/);
+    mark('20-turn guest completion and postcard');
+    await button('Miniatures').click();
+    await page.reload();
+    await button('Flat pieces').waitFor();
+    mark('flat preference survives reload');
+
+    for (const theme of ['dark', 'light', 'arcade', 'ocean']) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      for (const width of widths) {
+        await checkWidth(width, width === 717 ? 512 : 900);
+        mark('no horizontal overflow', { theme, width });
+        if (type === chromium && width === 375) await page.screenshot({ path: join(screenshots, 'pocket-' + theme + '.png'), fullPage: true });
+      }
+    }
+    await page.getByText('Grow a different neighborhood', { exact: true }).click();
+    await button('Practice').click();
+    await plot(5).click();
+    await build.click();
+    await button('Undo last build').click();
+    await page.getByText('0/20 built', { exact: true }).waitFor();
+    await finish(0);
+    await page.getByText(/Practice stays on this device/).waitFor();
+    await button('Retry this exact challenge').click();
+    await page.getByText('0/20 built', { exact: true }).waitFor();
+    mark('practice undo, completion and retry');
+  } finally {
+    await browser.close();
+  }
 }
-writeFileSync('.forge/pocket-browser.json',JSON.stringify({checks,errors},null,2));console.log(JSON.stringify({checks:checks.length,errors}));if(errors.length)process.exitCode=1;
+writeFileSync(join(output, 'pocket-browser.json'), JSON.stringify({ checks, errors }, null, 2));
+console.log(JSON.stringify({ engines: engines.map(([engine]) => engine.name()), checks: checks.length, errors }));
+assert.deepEqual(errors, []);

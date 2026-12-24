@@ -1,11 +1,11 @@
 'use client';
 import { useState } from 'react';
 import type { RoomBundle } from './RoomClient';
-import { callRoomApi } from '@/lib/room-api';
+import { guessRange, numberPoints } from '@/lib/round-rules';
+import { useRoundAction } from './useRoundAction';
 
 export default function GuessPlay({ room, players, userId, refresh }: RoomBundle) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, send, setError } = useRoundAction({ room, refresh });
   const [value, setValue] = useState('');
 
   const state = room.round_state as {
@@ -18,27 +18,13 @@ export default function GuessPlay({ room, players, userId, refresh }: RoomBundle
   const isMyTurn = room.turn_player_id === userId;
   const turnPlayer = players.find((p) => p.profile_id === room.turn_player_id);
 
-  // Narrow the live range from guess history so players see the closing window.
-  let lo = state.min;
-  let hi = state.max;
-  for (const g of state.guesses) {
-    if (g.dir === 'higher' && g.value + 1 > lo) lo = g.value + 1;
-    if (g.dir === 'lower' && g.value - 1 < hi) hi = g.value - 1;
-  }
+  const { low: lo, high: hi } = guessRange(state);
+  const points = numberPoints(state.guesses.length + 1);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!isMyTurn || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      await callRoomApi(room.code, 'guess', { fromRound: room.current_round, value: Number(value) });
-      setValue('');
-      refresh();
-    } catch (err: any) {
-      setError(err.message);
-    }
-    setBusy(false);
+    if (await send('guess', { value: Number(value) })) setValue('');
   }
 
   return (
@@ -50,14 +36,13 @@ export default function GuessPlay({ room, players, userId, refresh }: RoomBundle
       )}
 
       <div className="glass flex flex-col items-center gap-4 p-7 text-center">
-        <div className="pill">Round {state.guessRound + 1} of {room.total_rounds}</div>
-        <div className="text-2xl font-black tracking-tight">
-          I’m thinking of a number between
-          <div className="mt-2 text-4xl text-indigo-300">
-            {lo} – {hi}
-          </div>
+        <div role="status">
+          <h2 className="text-sm font-semibold text-white/70">{lo === hi ? 'Only one number left' : 'Possible numbers'}</h2>
+          <p className="mt-2 text-4xl font-black tabular-nums" style={{ color: 'var(--accent-cool)' }}>
+            {lo === hi ? lo : `${lo} – ${hi}`}
+          </p>
+          <p className="mt-2 text-sm text-white/70">Guess {state.guesses.length + 1} is worth {points} {points === 1 ? 'point' : 'points'}.</p>
         </div>
-        <p className="text-sm text-white/60">Fewer guesses = more points (up to 10).</p>
 
         {isMyTurn ? (
           <form onSubmit={submit} className="flex w-full max-w-xs flex-wrap gap-2">
@@ -72,10 +57,10 @@ export default function GuessPlay({ room, players, userId, refresh }: RoomBundle
               min={lo}
               max={hi}
               required
-              className="input min-w-0 flex-1 text-center text-xl font-black"
+              className="input min-w-24 flex-1 text-center text-xl font-black"
               value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder={`${lo}–${hi}`}
+              onChange={(e) => { setValue(e.target.value); setError(''); }}
+              placeholder={lo === hi ? String(lo) : `${lo}–${hi}`}
             />
             <button className="btn !w-auto px-6" disabled={busy}>
               Guess

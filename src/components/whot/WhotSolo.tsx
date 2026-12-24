@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { seeded } from '@/lib/live/types';
 import { applyMove, deal, type WhotHand } from '@/lib/whot/game';
 import { chooseMove, type BotLevel } from '@/lib/whot/bot';
+import { whotSeriesOver } from '@/lib/whot/view';
 import type { Shape } from '@/lib/whot/cards';
 import WhotTable, { settleTime, type TableState } from './WhotTable';
 import { CardFace } from './WhotCard';
@@ -17,9 +18,9 @@ const BOTS = [
   { name: 'Baba Sule', emoji: '👴🏾' },
 ];
 const LEVELS: { level: BotLevel; label: string; detail: string }[] = [
-  { level: 1, label: 'Easy going', detail: 'Plays whatever is handy' },
-  { level: 2, label: 'Sharp', detail: 'Saves Whot and punishes' },
-  { level: 3, label: 'Ruthless', detail: 'Counts every card' },
+  { level: 1, label: 'Easy going', detail: 'Occasionally plays a random matching card.' },
+  { level: 2, label: 'Sharp', detail: 'Saves Whot cards and targets a player’s last two cards.' },
+  { level: 3, label: 'Ruthless', detail: 'Uses penalties sooner and drops high cards before a tender.' },
 ];
 /** The Machine thinks like a person: a little longer each time, never instantly. */
 const BOT_THINK_MS = 1400;
@@ -76,7 +77,7 @@ export default function WhotSolo() {
     return () => clearTimeout(id);
   }, [botTurn, botPause]);
 
-  const decided = match ? match.wins.some(count => count > match.setup.hands / 2) || match.handNo >= match.setup.hands : false;
+  const decided = match && whotSeriesOver(match.wins, match.handNo, match.setup.hands);
   const over = !!match?.hand.winners && decided;
 
   // Count the finished match once.
@@ -113,35 +114,35 @@ export default function WhotSolo() {
           <p className="mt-4 text-center text-sm text-white/60">{stats.played ? `You’ve won ${stats.won} of ${stats.played} matches against the Machine.` : 'Your first match against the Machine awaits.'}</p>
         </div>
 
-        <div className="glass grid gap-5 p-6 sm:p-8">
+        <div className="glass grid gap-5 p-4 sm:p-8">
           <fieldset>
             <legend className="text-sm font-black">Opponents</legend>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {([1, 2, 3] as const).map(count => (
-                <button key={count} type="button" className={`game-card !gap-1 !p-3 text-center ${setup.opponents === count ? '!border-[#fde047]' : ''}`} aria-pressed={setup.opponents === count} onClick={() => setSetup({ ...setup, opponents: count })}>
-                  <span className="text-2xl" aria-hidden="true">{BOTS.slice(0, count).map(bot => bot.emoji).join('')}</span>
+                <button key={count} type="button" className={`game-card min-h-12 !gap-1 !px-1 !py-2 items-center justify-center text-center ${setup.opponents === count ? '!border-[#fde047]' : ''}`} aria-pressed={setup.opponents === count} onClick={() => setSetup({ ...setup, opponents: count })}>
+                  <span className="text-xl" aria-hidden="true">{BOTS[count - 1].emoji}</span>
                   <span className="text-sm font-black">{count === 1 ? '1 v 1' : `${count + 1} players`}</span>
-                  <span className="text-xs text-white/60">{BOTS.slice(0, count).map(bot => bot.name).join(', ')}</span>
                 </button>
               ))}
             </div>
+            <p className="mt-2 text-sm text-white/70" aria-live="polite">You face {BOTS.slice(0, setup.opponents).map(bot => bot.name).join(', ')}.</p>
           </fieldset>
           <fieldset>
             <legend className="text-sm font-black">How the Machine plays</legend>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {LEVELS.map(entry => (
-                <button key={entry.level} type="button" className={`game-card !gap-1 !p-3 text-center ${setup.level === entry.level ? '!border-[#fde047]' : ''}`} aria-pressed={setup.level === entry.level} onClick={() => setSetup({ ...setup, level: entry.level })}>
+                <button key={entry.level} type="button" className={`game-card min-h-12 !gap-1 !px-1 !py-2 items-center justify-center text-center ${setup.level === entry.level ? '!border-[#fde047]' : ''}`} aria-pressed={setup.level === entry.level} onClick={() => setSetup({ ...setup, level: entry.level })}>
                   <span className="text-sm font-black">{entry.label}</span>
-                  <span className="text-xs text-white/60">{entry.detail}</span>
                 </button>
               ))}
             </div>
+            <p className="mt-2 text-sm text-white/70" aria-live="polite">{LEVELS[setup.level - 1].detail}</p>
           </fieldset>
           <fieldset>
             <legend className="text-sm font-black">Match length</legend>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {([1, 3, 5] as const).map(hands => (
-                <button key={hands} type="button" className={`btn-secondary !min-h-11 !py-2 ${setup.hands === hands ? '!border-[#fde047]' : ''}`} aria-pressed={setup.hands === hands} onClick={() => setSetup({ ...setup, hands })}>
+                <button key={hands} type="button" className={`btn-secondary !min-h-12 !px-1 !py-2 !text-sm ${setup.hands === hands ? '!border-[#fde047]' : ''}`} aria-pressed={setup.hands === hands} onClick={() => setSetup({ ...setup, hands })}>
                   {hands === 1 ? 'One hand' : `Best of ${hands}`}
                 </button>
               ))}
@@ -156,6 +157,7 @@ export default function WhotSolo() {
               <li><b>8 Suspension</b>: the next player misses a turn. <b>14 General Market</b>: everyone else picks one and you go again.</li>
               <li><b>20 Whot</b>: play it on anything and call the shape you need.</li>
               <li>Can’t play? Go to market. When the market runs dry it is reshuffled once; after that, lowest card total wins the tender (stars count double).</li>
+              <li>Tied tenders give everyone tied for lowest a win. Most hands won takes the match. Play stops when the leader can’t be caught.</li>
             </ul>
           </details>
           <Link href="/rooms/new?game=whot" className="btn-secondary">🌍 Play friends online instead</Link>
@@ -164,7 +166,6 @@ export default function WhotSolo() {
     );
   }
 
-  const youWon = match.wins.every((count, index) => index === 0 || match.wins[0] > count);
   return (
     <section className="mx-auto flex w-full max-w-4xl flex-col gap-3" aria-label="Whot table">
       <h1 className="sr-only">Whot! against the Machine</h1>
@@ -172,7 +173,7 @@ export default function WhotSolo() {
         table={table} now={0} busy={false} muted={muted} onToggleMute={toggle} play={play} timed={false}
         onPlay={(card: number, call?: Shape) => setMatch(current => (current && current.hand.turn === 0 ? apply(current, 0, { type: 'play', card, ...(call ? { call } : {}) }) : current))}
         onDraw={() => setMatch(current => (current && current.hand.turn === 0 ? apply(current, 0, { type: 'draw' }) : current))}
-        nextLabel={over ? (youWon ? '🏆 You win the match! Play again' : 'Run it back') : 'Deal the next hand →'}
+        nextLabel={over ? 'Play another match' : 'Deal the next hand →'}
         onNext={() => {
           if (over) { start(); return; }
           setMatch(current => (current ? { ...current, handNo: current.handNo + 1, hand: newHand(current.setup, current.seed, current.handNo + 1) } : current));

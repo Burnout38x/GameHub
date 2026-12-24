@@ -201,6 +201,7 @@ test('Reverse Definition handles expired buzz, other player win and full 15-ques
       h.tick(8000);
       assert.ok(h.buttons().find((b) => text(b) === '🔔 Player 1')!.props.disabled);
       h.click('🔔 Player 2');
+      assert.doesNotMatch(h.screen(), /buzz again/);
     }
     h.clickNode(h.buttons().find((b) => text(b).endsWith('. ' + q.answer))!);
     assert.ok(h.screen().includes('Correct!'));
@@ -275,6 +276,7 @@ test('Code Crackers exhausts the guess limit and reports tied scores', (t) => {
   }
   assert.ok(h.screen().includes('No one cracked it. The code was 0000.'));
   h.tick(1800);
+  assert.match(h.screen(), /No codes cracked/);
   assert.equal(h.root().findAllByType('div').filter((d) => d.children.length === 1 && d.children[0] === 'Joint winner').length, 2);
 });
 
@@ -348,10 +350,89 @@ test('Mental Math advances expired puzzles and does not award timeout points', (
 
 test('Game transition callbacks are removed on unmount', (t) => {
   const h = harness(t, Rule);
-  h.click('Start game');
+  h.change('type', 'word'); h.click('Start game');
   h.change('Example to test against the rule', 'test'); h.submitForm();
   const turnTimers = Array.from(h.timers).filter(([, timer]) => timer.at === 900).map(([id]) => id);
   assert.equal(turnTimers.length, 1, 'the pending turn transition is scheduled');
   act(() => h.renderer.unmount());
   assert.ok(turnTimers.every((id) => !h.timers.has(id)), 'the game transition is cancelled; DOM idle work is unrelated');
+});
+
+test('Code Crackers lets players undo one digit and never offers a disallowed repeat', (t) => {
+  const h = harness(t, Code);
+  const digit = (n: string) => h.buttons().find(button => text(button) === n)!;
+  h.change('len', '6'); h.click('Start game');
+  for (const n of '012345') h.clickNode(digit(n));
+  h.click('Undo');
+  assert.equal(digit('5').props.disabled, false);
+  assert.equal(digit('4').props.disabled, true);
+  assert.equal(digit('Submit guess').props.disabled, true);
+  h.clickNode(digit('8'));
+  h.click('Submit guess');
+  assert.match(h.screen(), /012348/);
+});
+
+test('Mystery Card restores independent lengths when switching between race and turns', (t) => {
+  const h = harness(t, Mystery);
+  h.change('rounds', '5');
+  h.click('Player by player'); h.change('rounds', '7');
+  h.click('Everyone at once'); assert.match(h.screen(), /5 questions/);
+  h.click('Player by player'); assert.match(h.screen(), /14 questions/);
+  h.click('Add player'); assert.match(h.screen(), /21 questions/);
+  h.click('Start game'); assert.match(h.screen(), /Question 1 of 21/);
+});
+
+test('Rule Discoverer keeps the turn for invalid input, and choices stay fixed while reviewing clues', (t) => {
+  const h = harness(t, Rule);
+  h.change('type', 'number'); h.click('Start game');
+  h.change('Example to test against the rule', '1.2'); h.submitForm(); h.tick(900);
+  assert.match(h.screen(), /whole number/);
+  assert.match(h.screen(), /Player 1's turn/);
+  h.click('Guess the rule');
+  const choices = () => h.buttons().filter(b => String(b.props.className).includes('option-btn')).map(text);
+  const first = choices();
+  assert.equal(first.length, 4);
+  h.click('Review evidence'); h.click('Guess the rule');
+  assert.deepEqual(choices(), first);
+});
+
+test('Word Chain finishes a full cycle and pauses the remaining clock during votes', (t) => {
+  const h = harness(t, Chain);
+  h.click('Add player'); h.change('turns', '15'); h.click('Start game');
+  assert.match(h.screen(), /Turn 1 of 16/);
+  h.change('Your connected word', 'ice-cream'); h.submitForm(); h.tick(3400);
+  assert.match(h.screen(), /ice-cream/);
+  h.change('Your connected word', 'water');
+  h.click('Challenge last word'); h.click('Strong connection'); h.click('Strong connection'); h.tick(1300);
+  assert.equal((h.root().findByType('input').element as HTMLInputElement).value, 'water');
+  assert.equal(h.root().findAll(node => node.props.role === 'timer')[0].props['aria-label'], '9 seconds left');
+});
+
+test('Who Remembers includes custom prompts first and asks partners to review ambiguous dates', (t) => {
+  const h = harness(t, Memories);
+  h.change('count', '5');
+  h.change('custom', 'One?\nTwo?\nThree?\nFour?\nFive?\nFive?');
+  h.click('Start game');
+  const unique = new Set();
+  for (let i = 0; i < 5; i++) {
+    const prompt = h.screen().match(/One\?|Two\?|Three\?|Four\?|Five\?/);
+    assert.ok(prompt);
+    unique.add(prompt[0]);
+    h.change('Your private answer', '1/12'); h.click('Save private answer'); h.click("I'm ready");
+    h.change('Your private answer', '11/2'); h.click('Save private answer');
+    assert.match(h.screen(), /Different memories/);
+    h.click('Different memories');
+    if (i < 4) h.click("I'm ready");
+  }
+  assert.equal(unique.size, 5);
+  assert.match(h.screen(), /0\/5/);
+});
+
+test('Know Your Partner flags a short deck before starting, then accepts a smaller count', (t) => {
+  const h = harness(t, Partner);
+  for (const category of ['Favorites', 'Everyday', 'Relationship', 'Funny', 'Future']) h.click(category);
+  assert.match(h.screen(), /Choose more categories/);
+  assert.ok(h.buttons().find(b => text(b) === 'Start game')!.props.disabled);
+  h.change('count', '5'); h.click('Start game');
+  assert.match(h.screen(), /answers privately/);
 });

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { RoomBundle } from './RoomClient';
 import EndScreen from './EndScreen';
@@ -18,14 +18,47 @@ import { useOnlineSiege } from '@/components/fortress/useOnlineSiege';
 export default function BattlePlay(props: RoomBundle) {
   // The siege's identity is fixed at start; live state arrives through the battle poll.
   const [siege] = useState(() => parseOnlineSiege(props.room.round_state) as PublicSiege | null);
-  if (!siege) return <div role="alert" className="glass p-6">This battle could not be loaded. Leave the room and start a new one.</div>;
-  return <OnlineSiegeView {...props} initial={siege} />;
-}
-
-function OnlineSiegeView(props: RoomBundle & { initial: PublicSiege }) {
-  const { room, players, userId, initial } = props;
+  const { code } = props.room;
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const quit = useCallback(async () => {
+    const warning = !siege ? 'Leave this battle and return to the games list?' : siege.mode === 'coop' ? 'Leave and end this co-op battle for both of you? No result will be recorded.' : 'Leave now? Walking out of a duel counts as a loss once both sides have fired.';
+    if (leaving || !window.confirm(warning)) return;
+    setLeaving(true);
+    setLeaveError(null);
+    try {
+      await callRoomApi(code, 'leave');
+      router.push('/games');
+    } catch (cause) {
+      setLeaveError(cause instanceof Error ? cause.message : 'Could not leave. Try again.');
+      setLeaving(false);
+    }
+  }, [siege, leaving, code, router]);
+
+  const leaveButton = <div>
+    <button className="btn-danger !w-auto !px-4 !py-2 !text-sm" type="button" disabled={leaving} onClick={quit}>
+      {leaving ? 'Leaving…' : 'Leave battle'}
+    </button>
+    {leaveError && <p role="alert" className="mt-2 text-sm text-red-200">{leaveError}</p>}
+  </div>;
+  if (!siege) return <section className="glass mx-auto max-w-xl p-6 text-center">
+    <p role="alert" className="mb-4">This battle could not be loaded. Leave the room and start a new one.</p>
+    {leaveButton}
+  </section>;
+  return <OnlineSiegeView {...props} initial={siege} exit={{ quit, leaving, leaveError, leaveButton }} />;
+}
+
+interface BattleExit {
+  quit: () => void;
+  leaving: boolean;
+  leaveError: string | null;
+  leaveButton: ReactNode;
+}
+
+function OnlineSiegeView({ exit, initial, ...props }: RoomBundle & { initial: PublicSiege; exit: BattleExit }) {
+  const { room, players, userId } = props;
+  const { quit, leaving, leaveError, leaveButton } = exit;
   const driver = useOnlineSiege(room.code, initial, room.status);
   const { siege } = driver;
   const seat = siege.players.indexOf(userId);
@@ -43,18 +76,6 @@ function OnlineSiegeView(props: RoomBundle & { initial: PublicSiege }) {
   const shown = useMemo(() => named(driver.shown ?? siege.match), [named, driver.shown, siege.match]);
   const playback = useMemo(() => driver.playback && { ...driver.playback, after: named(driver.playback.after)! }, [driver.playback, named]);
 
-  const quit = useCallback(async () => {
-    const warning = coop ? 'Leave and end this co-op battle for both of you? No result will be recorded.' : 'Leave now? Walking out of a duel counts as a loss once both sides have fired.';
-    if (leaving || !window.confirm(warning)) return;
-    setLeaving(true);
-    try {
-      await callRoomApi(room.code, 'leave');
-      router.push('/games');
-    } catch {
-      setLeaving(false);
-    }
-  }, [coop, leaving, room.code, router]);
-
   // Wait for the final shot to land on this phone before showing the results.
   const finalTurn = Math.max(siege.replayTurn, parseOnlineSiege(room.round_state)?.replayTurn ?? -1);
   if ((room.status === 'finished' || driver.status === 'finished') && !driver.playback && driver.seen >= finalTurn) {
@@ -71,6 +92,7 @@ function OnlineSiegeView(props: RoomBundle & { initial: PublicSiege }) {
           <div className="text-4xl" aria-hidden="true">🏗️</div>
           <h1 className="mt-2 text-2xl font-black">Fortress ready</h1>
           <p className="mt-2 text-white/70">Waiting for {nameOf(seat === 0 ? 1 : 0)} to finish building. The battle starts automatically in about {secondsLeft}s.</p>
+          <div className="mt-4">{leaveButton}</div>
         </section>
       );
     }
@@ -78,12 +100,17 @@ function OnlineSiegeView(props: RoomBundle & { initial: PublicSiege }) {
       <BuildScreen
         title={coop ? 'Build your shared fortress' : `Build your fortress vs ${nameOf(seat === 0 ? 1 : 0)}`}
         budget={START_GOLD}
+        coopSeat={coop ? (seat === 1 ? 1 : 0) : undefined}
         initial={DEFAULT_DESIGN}
-        confirmLabel="🔒 Lock in my fortress"
-        busy={driver.busy}
+        buildControls={<div className="flex flex-wrap items-center justify-between gap-2">
+          <strong role="timer" className="text-sm tabular-nums">⏱ {secondsLeft}s left to build</strong>
+          {leaveButton}
+        </div>}
+        confirmLabel={coop ? '🔒 Lock in our fortress' : '🔒 Lock in my fortress'}
+        busy={driver.busy || leaving || secondsLeft === 0}
         onConfirm={design => { if (designCost(design) <= START_GOLD) driver.submitDesign(design); }}
         note={<>
-          <p className="glass-sm p-3 text-sm text-white/75">⏱ About {secondsLeft}s left to build — anyone who runs out of time gets the standard keep. {coop ? `You and ${nameOf(seat === 0 ? 1 : 0)} share one fortress: whoever locks in first builds it, and you split the cost.` : 'Your opponent can’t see your design until the battle starts.'}</p>
+          <p className="glass-sm p-3 text-sm text-white/75">If time runs out, you get the standard keep. {coop ? `You and ${nameOf(seat === 0 ? 1 : 0)} share one fortress: whoever locks in first builds it, and you split the cost.` : 'Your opponent can’t see your design until the battle starts.'}</p>
           {driver.error && <p role="alert" className="text-sm text-red-200">{driver.error}</p>}
         </>}
       />
@@ -106,9 +133,9 @@ function OnlineSiegeView(props: RoomBundle & { initial: PublicSiege }) {
       waiting={waiting}
       deadline={shooter.ai || shown.result ? null : siege.deadline}
       clockOffset={driver.clockOffset}
-      busy={driver.busy}
+      busy={driver.busy || leaving}
       rush={driver.rushing}
-      error={driver.error}
+      error={leaveError ?? driver.error}
       onAction={driver.order}
       onQuit={() => void quit()}
       quitLabel={coop ? 'Leave battle' : 'Forfeit'}

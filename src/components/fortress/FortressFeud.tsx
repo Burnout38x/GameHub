@@ -37,26 +37,28 @@ function writeDesign(design: FortressDesign) {
 
 export default function FortressFeud() {
   const [progress, setProgress] = useState<CampaignProgress>(EMPTY);
-  const [synced, setSynced] = useState<'unknown' | 'signed-in' | 'guest'>('unknown');
+  const [synced, setSynced] = useState<'unknown' | 'signed-in' | 'guest' | 'offline'>('unknown');
   const [selected, setSelected] = useState<number | null>(null);
   const [view, setView] = useState<View>({ phase: 'hub' });
 
   useEffect(() => {
     let active = true;
-    const local = readLocal();
+    queueMicrotask(() => { if (active) setProgress(previous => mergeProgress(previous, readLocal())); });
     fetch('/api/fortress-feud', { cache: 'no-store' })
       .then(async response => {
         if (!active) return;
-        if (response.status === 401) { setSynced('guest'); setProgress(local); return; }
+        if (response.status === 401) { setSynced('guest'); return; }
+        if (!response.ok) throw new Error('Campaign sync failed');
         const data = await response.json();
+        if (!active) return;
         const remote: Record<string, Record<number, number>> = { stars: {}, best: {} };
         for (const row of data.missions ?? []) { remote.stars[row.mission] = row.stars; remote.best[row.mission] = row.best_seconds; }
-        const merged = mergeProgress(local, parseProgress(remote));
+        const merged = mergeProgress(readLocal(), parseProgress(remote));
         writeLocal(merged);
-        setProgress(merged);
+        setProgress(previous => mergeProgress(previous, merged));
         setSynced('signed-in');
       })
-      .catch(() => { if (active) { setProgress(local); setSynced('guest'); } });
+      .catch(() => { if (active) setSynced('offline'); });
     return () => { active = false; };
   }, []);
 
@@ -130,6 +132,7 @@ export default function FortressFeud() {
             <span><strong className="block">{rank.title}</strong><span className="text-xs text-white/65">⭐ {stars}/{MAX_STARS}{rank.next ? ` · ${rank.next - stars} to next rank` : ''}</span></span>
           </div>
         </div>
+        {synced === 'offline' && <p role="status" className="glass-sm mb-4 p-3 text-sm">Campaign sync is unavailable. You can still play on this device.</p>}
         {synced === 'guest' && <p className="glass-sm mb-4 p-3 text-sm text-white/70">Playing as a guest: stars are kept on this device. <Link href="/login?next=/play/fortress-feud" className="font-bold text-[#9cddd2] underline">Sign in</Link> to save victories to your profile and the leaderboard.</p>}
         <ol className={hub.missions}>
           {MISSIONS.map(mission => {
@@ -161,7 +164,8 @@ export default function FortressFeud() {
               <li className="glass-sm p-3">🪙 War chest <strong className="block">{briefing.gold ?? START_GOLD} gold</strong></li>
               <li className="glass-sm p-3">⭐ Best <strong className="block">{progress.stars[briefing.id] ? `${progress.stars[briefing.id]} stars${progress.best[briefing.id] ? ` · ${progress.best[briefing.id]} shots` : ''}` : 'Not cleared'}</strong></li>
             </ul>
-            <p className="mt-4 text-sm text-[#9cddd2]">💡 {briefing.tip}</p>
+            <p className="mt-4 text-sm">Earn a star for winning, another for keeping all three royals, and one for winning in {briefing.par} shots or fewer.</p>
+            <p className="mt-3 text-sm text-[#9cddd2]">💡 {briefing.tip}</p>
             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
               <button type="button" className="btn" autoFocus onClick={() => build({ kind: 'mission', mission: briefing.id })}>Build my fortress →</button>
               <button type="button" className="btn-secondary" onClick={() => setSelected(null)}>Not yet</button>
