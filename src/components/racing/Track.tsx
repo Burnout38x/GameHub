@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import {
-  BRAKE, HZ, LEFT, MAX_TICKS, NITRO, RIGHT, TRACK, bend, car, drive,
+  BRAKE, CURRENT, HZ, LEFT, NITRO, RIGHT, bend, car, drive, encounter, lengthFor, ticksFor, type Encounter,
   paceCar, position, startingGrid, timeLabel, type Run,
 } from '@/lib/racing/engine';
+import { useArcadeSignal } from '../live/useArcadeSignal';
 import { networkRace, type Network } from './networkRace';
 import { paint } from './paint';
 import styles from './race.module.css';
@@ -14,13 +15,19 @@ const keys: Record<string, number> = {
 };
 export type Race = { against: Run | null; opponent: string; timeTrial?: boolean };
 export type Result = { run: Run | null; place: number; total: number };
-const blankHud = { place: 0, speed: 0, elapsed: 0, distance: 0, charge: 100, boost: false, dirt: false, countdown: 3, curve: 0, gap: 0 };
+const blankHud = { place: 0, speed: 0, elapsed: 0, distance: 0, charge: 100, boost: false, dirt: false, countdown: 3, curve: 0, gap: 0, peer: 0, encounter: null as Encounter, reconnecting: false, crossing: false };
 
 export default function Track({ race, quit, finish, online }: {
   race: Race; quit: () => void; finish?: (result: Result) => void; online?: Network;
 }) {
   // A room poll, a clock tick or a change to the HUD must not restart WebGL.
   const network = useRef(online);
+  const relay = useRef<ReturnType<typeof networkRace> | null>(null);
+  const sendHint = useArcadeSignal(online?.view.stream, packet => relay.current?.receive(packet));
+  const version = race.against?.version ?? (online && !online.view.circuit ? 2 : CURRENT);
+  const length = lengthFor(version);
+  const maxFrames = ticksFor(version);
+  const limit = maxFrames * 1000 / HZ;
   const report = useRef(finish);
   useEffect(() => { network.current = online; report.current = finish; }, [online, finish]);
   const [loadedTrack, setLoadedTrack] = useState(false);
@@ -55,8 +62,10 @@ export default function Track({ race, quit, finish, online }: {
     const el = dialog.current!, surface = canvas.current!, ctx = surface.getContext('2d')!;
     el.showModal();
     const me = car(), others = race.timeTrial ? [] : startingGrid(!!race.against || !!network.current);
-    const sync = network.current ? networkRace(me, others[0]) : null;
-    const version = race.against?.version ?? 2;
+    const sync = network.current ? networkRace(me, others[0], sendHint) : null;
+    relay.current = sync;
+    if (network.current) sync?.(network.current, performance.now(), () => 0);
+    let reconnecting = false;
     const inputs: number[] = [];
     const cars = [me,...others];
     const view = view3d.current!;
@@ -78,16 +87,16 @@ export default function Track({ race, quit, finish, online }: {
       el.dataset.renderer = 'canvas';
       loaded = true;
       setLoadedTrack(true);
-      if(!disposed && width && height) paint(ctx,width,height,me,others,Math.max(0,frame)/HZ);
+      if(!disposed && width && height) paint(ctx,width,height,me,others,Math.max(0,frame)/HZ,length,!!sync);
     }
     function draw() {
       if (!engine) {
-        paint(ctx, width, height, me, others, Math.max(0, frame) / HZ);
+        paint(ctx, width, height, me, others, Math.max(0, frame) / HZ, length, !!sync);
         return;
       }
       // Interpolate two snapshots for high-refresh screens without changing
       // the fixed driving step or the race time stored in a shared link.
-      const alpha = Math.min(1,rest);
+      const alpha = sync ? 1 : Math.min(1,rest);
       for (const [i,car] of cars.entries()) {
         Object.assign(visual[i],car);
         for (const key of ['x','distance','steer','lateral','slip'] as const) {
@@ -95,16 +104,18 @@ export default function Track({ race, quit, finish, online }: {
         }
       }
       renderedLow = lowView.current;
-      engine.render(width,height,Math.max(0,frame-1+alpha)/HZ,renderedLow);
+      try { engine.render(width,height,Math.max(0,frame-1+alpha)/HZ,renderedLow); }
+      catch { fallback(); }
     }
     view.addEventListener('webglcontextlost',fallback);
     if (view.getContext('webgl2',{antialias:true,powerPreference:'high-performance'})) {
       void import('./drive3d').then(({createDriveView})=>{
         if(disposed || loaded) return;
-        engine = createDriveView(view,visual);
+        engine = createDriveView(view,visual,length);
         view.hidden = false;
         if (width && height) draw();
         clearTimeout(fallbackTimer);
+        if (!engine) return; // The first draw may already have switched to canvas.
         el.dataset.renderer = '3d';
         loaded = true;
         setLoadedTrack(true);
@@ -154,7 +165,7 @@ export default function Track({ race, quit, finish, online }: {
         else paceCar(other, frame);
       }
       frame++;
-      if (me.finish !== null || frame >= MAX_TICKS) {
+      if (me.finish !== null || frame >= maxFrames) {
         ended = true;
         report.current?.({ run: me.finish ? { inputs, ms: me.finish, version } : null, place: position(me, others), total: others.length + 1 });
       }
@@ -174,15 +185,18 @@ export default function Track({ race, quit, finish, online }: {
             const next = sync(current, now, controlsForFrame);
             frame = next.frame;
             rest = next.rest;
+            reconnecting = next.reconnecting;
           } else {
             rest += (delta > 1 ? .1 : delta) * HZ;
             while (rest >= 1 && !ended) { step(); rest--; }
           }
-          if ((frame > 0 && (frame !== before || engine)) || (engine && renderedLow !== lowView.current)) draw();
+          if (!ended && ((frame > 0 && (frame !== before || engine)) || (engine && renderedLow !== lowView.current))) draw();
           if (frame !== before) {
             if (frame % 3 === 0 || Math.floor(before / 3) !== Math.floor(frame / 3)) {
               setHud({
-                place: position(me, others), speed: Math.round(me.speed * 3.6),
+                place: position(me, others), peer: others[0]?.distance ?? 0, reconnecting,
+                encounter: current ? encounter(me,others[0]) : null,
+                crossing: !!current && (me.finish !== null || frame >= maxFrames), speed: Math.round(me.speed * 3.6),
                 elapsed: Math.max(0, Math.round(frame * 1000 / HZ)), distance: me.distance,
                 charge: Math.floor(me.charge), boost: me.boost > 0, dirt: Math.abs(me.x) > 1,
                 countdown: Math.ceil(-frame / HZ), curve: bend(me.distance + 62),
@@ -203,6 +217,7 @@ export default function Track({ race, quit, finish, online }: {
     document.addEventListener('visibilitychange', visibility);
     raf = requestAnimationFrame(tick);
     return () => {
+      relay.current = null;
       cancelAnimationFrame(raf);
       disposed = true;
       clearTimeout(fallbackTimer);
@@ -214,9 +229,9 @@ export default function Track({ race, quit, finish, online }: {
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', pause);
       document.removeEventListener('visibilitychange', visibility);
-      el.close();
+      if (el.open) el.close();
     };
-  }, [race]);
+  }, [race, version, sendHint, length, maxFrames]);
 
   function control(mask: number, name: string, label: string) {
     return <button type="button" aria-label={name} data-input={mask} disabled={paused}
@@ -254,8 +269,9 @@ export default function Track({ race, quit, finish, online }: {
     <div className={styles.hud} inert={covered}>
       <strong>{race.timeTrial ? <small>Driver 1</small> : <>{hud.place || total}<small> / {total}</small></>}</strong>
       <div><span>{online || race.against ? <><b>{race.opponent}</b> · {rival?.car.finish ? 'Finished' :
-        (hud.gap > 0 ? '+' : '') + hud.gap + ' m'}</> : 'LAGOS  /  2.4 KM'}</span>
-        <progress value={hud.distance} max={TRACK} aria-label="Course progress"/></div>
+        hud.gap === 0 ? 'Level' : (hud.gap > 0 ? '+' : '') + hud.gap + ' m'}</> : 'LAGOS  /  ' + (length/1000).toFixed(1) + ' KM'}</span>
+        <progress value={hud.distance} max={length} aria-label="Course progress"/>
+        {online && <i className={styles.peer} aria-hidden="true" style={{left:`calc(.7rem + (100% - 1.4rem) * ${hud.peer/length})`}}/>}</div>
       <b>{hud.speed} <small>km/h</small></b>
       <b className={styles.clock}>{timeLabel(hud.elapsed)}</b>
       <button type="button" className={styles.camera} aria-label={lowCam?'Use chase camera':'Use bumper camera'}
@@ -270,16 +286,19 @@ export default function Track({ race, quit, finish, online }: {
     <div className={styles.steering} inert={covered}>{control(LEFT, 'Steer left', '❮')}{control(RIGHT, 'Steer right', '❯')}</div>
     <div className={styles.pedals} inert={covered}>{control(BRAKE, 'Brake', 'Brake')}{control(NITRO, 'Nitro', 'Nitro')}</div>
     {!covered && (hud.countdown >= 0 ? <div className={styles.count}>{hud.countdown || 'GO!'}</div> :
-      <div className={styles.cue} data-alert={hud.dirt}>
-        {online?.error ? online.error : hud.dirt ? 'Gravel · steer back' : hud.elapsed > 88000 ? Math.ceil((100000 - hud.elapsed) / 1000) + 's left'
-          : hud.distance > TRACK - 150 ? 'Finish straight' : Math.abs(hud.curve) > .44 ? hud.curve > 0 ? 'Bend →' : '← Bend' : ''}
+      <div className={styles.cue} data-encounter={hud.encounter} data-alert={hud.dirt}>
+        {hud.reconnecting ? 'Reconnecting…' : online?.error ? online.error : hud.crossing ? 'Confirming finish…'
+          : hud.dirt ? 'Gravel · steer back' : hud.elapsed > limit-12000 ? Math.max(0,Math.ceil((limit - hud.elapsed) / 1000)) + 's left'
+          : hud.encounter === 'contact' ? 'Contact' : hud.encounter === 'draft' ? 'Slipstream · speed boost'
+          : hud.distance > length - 150 ? 'Finish straight' : Math.abs(hud.curve) > .44 ? hud.curve > 0 ? 'Bend →' : '← Bend'
+          : hud.encounter === 'alongside' ? 'Side by side' : ''}
       </div>)}
     {online && covered && <div className={styles.scrim}>
       <section className={styles.pause}>
         <h2>{rotate ? 'Turn your phone sideways' : me?.ready ? 'You’re ready' : 'On the grid'}</h2>
         {!grid ? <p>The race clock is running. Rotate to keep driving.</p> : <>
           <p>{race.opponent} {rival?.ready ? 'is ready' : 'is getting ready'} · {online.seconds}s left</p>
-          <p>Auto acceleration. Steer with the arrows, brake with ↓ and tap Nitro or Space to boost.</p>
+          <p>{length/1000} km · 4 lanes. {version === CURRENT ? 'Follow closely to gain speed. Pull out to pass before you hit their bumper.' : 'Steer around bends and tap Nitro on the straights.'}</p>
           {!rotate && !me?.ready && <button type="button" disabled={!loadedTrack || online.busy}
             onClick={() => void online.send({ type: 'ready' })}>
             {loadedTrack ? 'Ready to race' : 'Loading track…'}

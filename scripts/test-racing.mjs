@@ -69,7 +69,7 @@ try {
     await page.keyboard.press('c');
     await btn(page, 'Use bumper camera').waitFor();
   }
-  for (const marker of [300, 900, 1500, 2100]) {
+  for (const marker of [300, 900, 1500, 2100, 2700, 3300, 3900, 4500]) {
     await page.waitForFunction(m=> {
       const progress = document.querySelector('dialog progress');
       return (progress && progress.value >= m) || !!document.querySelector('dialog h2,input[aria-label="Race link"]');
@@ -83,7 +83,7 @@ try {
   }
   await link.waitFor({ timeout: 26000 });
   const href = await link.inputValue();
-  assert.match(href, /#eko2-/);
+  assert.match(href, /#eko3-/);
   const time = await page.locator('main b').first().innerText();
   await shot(page, 'result');
   await btn(page, 'Pass to the next driver').tap();

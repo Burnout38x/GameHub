@@ -24,10 +24,10 @@ const RacingResults = dynamic(() => import('@/components/racing/EkoLive').then(m
 type AnyView = LagoonView | RacingView | PostcardView | DuetView | BowlView | DilemmaView | WhotView;
 
 /** Picks the right screen for a live room game from the server's view. */
-export default function LivePlay({ code, view, userId, refresh }: { code: string; view: AnyView | undefined; userId: string; refresh: () => void }) {
+export default function LivePlay({ code, view, userId, refresh, onComplete }: { code: string; onComplete: () => void; view: AnyView | undefined; userId: string; refresh: () => void }) {
   if (!view) return <div className="glass p-6 text-center" role="status">Setting the table…</div>;
   if (view.kind === 'racing') return <EkoLive code={code} initial={view} userId={userId} onFinished={refresh} />;
-  if (view.kind === 'lagoon') return <LagoonLaunch online={{ code, view, userId, refresh }} />;
+  if (view.kind === 'lagoon') return <LagoonLaunch online={{ code, view, userId, refresh, onComplete }} />;
   if (view.kind === 'postcard') return <Postcards code={code} view={view} userId={userId} refresh={refresh} />;
   if (view.kind === 'duet') return <DuetOnline code={code} view={view} userId={userId} refresh={refresh} />;
   if (view.kind === 'bowl') return <BowlPlay code={code} initial={view} userId={userId} onFinished={refresh} />;

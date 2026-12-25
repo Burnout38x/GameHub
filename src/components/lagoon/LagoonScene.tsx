@@ -85,10 +85,12 @@ function readReplay(replay: LagoonReplay) {
 interface SceneProps {
   paused: boolean; course: Course; wind: number; world: WorldState; aim: Throw; replay?: LagoonReplay; frame: number; ready: boolean;
   onAbility?: () => void;
+  watchPull?: boolean;
+  onDraw?: (drawing: boolean) => void;
   onAim: (aim: Throw) => void; onLaunch: (aim: Throw) => void;
 }
 
-export default function LagoonScene({ paused, course, wind, world, aim, replay, frame, ready, onAbility, onAim, onLaunch }: SceneProps) {
+export default function LagoonScene({ paused, course, wind, world, aim, replay, frame, ready, watchPull, onDraw, onAbility, onAim, onLaunch }: SceneProps) {
   const [closeup, setCloseup] = useState<WorldState | null>(null);
   const inspect = ready && closeup === world;
   const [orbit, setOrbit] = useState(0);
@@ -101,7 +103,10 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
   const drag = useRef<{ id: number; x: number; y: number; reach: number; start: Throw } | null>(null);
   const keys = useRef<Throw | null>(null);
   const [input, setInput] = useState<'rest' | 'grip' | 'draw' | 'keys'>('rest');
-  const pulling = ready && !inspect && (input === 'draw' || input === 'keys');
+  const loaded = ready || watchPull !== undefined;
+  const pulling = watchPull ?? (ready && !inspect && (input === 'draw' || input === 'keys'));
+  const notify = useEffectEvent(() => onDraw?.(ready && pulling));
+  useEffect(() => { notify(); }, [ready, pulling]);
   function cancel() {
     const previous = drag.current?.start ?? keys.current;
     drag.current = null;
@@ -208,7 +213,7 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
   useLayoutEffect(() => {
     latest.current = {
       paused, course, world, aim, wind, frame, inspect, orbit, tilt, drawing: pulling, gripping: input === 'grip',
-      abilityFrame:replay?.abilityFrame, fps: replay?.fps ?? 30, loaded: ready,
+      abilityFrame:replay?.abilityFrame, fps: replay?.fps ?? 30, loaded,
       flying:!!replay, ball, poses:pose?.poses, removed, events,
       trail: timeline.slice(Math.max(0,frame-10),frame).reverse().flatMap(item=>item.ball?[item.ball]:[]),
     };
@@ -297,7 +302,7 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
         <path d="M0-20 Q10-27 23-20 T46-21 L38-10 46-4 Q35 3 22-3 T0-3Z" fill="#d44125" stroke="#fff4cf" strokeWidth="1.6"/>
         <path d="M9-15H30L24-20M30-15L24-10" fill="none" stroke="#fff4cf" strokeWidth={3}/>
       </g>}
-      <Sling wind={wind} aim={aim} ready={ready} drawing={pulling}/>
+      <Sling wind={wind} aim={aim} ready={loaded} drawing={pulling}/>
       {world.bodies.map(body => !removed.has(body.id) && <Piece key={body.id} body={body} pose={pose?.poses.get(body.id)} />)}
       {ball && <>
         {timeline.slice(Math.max(0, frame - 12), frame).reverse().map(({ball: b}, i) => b && <circle key={i} cx={X(b[1]/100)} cy={Y(b[2]/100)} r={5.6 - i * .36} fill="#fff9c9" stroke="#8e391f" strokeWidth="1.1" opacity={.9 - i * .055} />)}

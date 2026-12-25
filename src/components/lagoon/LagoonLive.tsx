@@ -6,7 +6,7 @@ import { totals, type LagoonView } from '@/lib/lagoon/live';
 import type { Throw } from '@/lib/lagoon/engine';
 import styles from './lagoon.module.css';
 
-export type Online = { code: string; view: LagoonView; userId: string; refresh: () => void };
+export type Online = { code: string; view: LagoonView; userId: string; refresh: () => void; onComplete: () => void };
 
 // Only commit the final input after the flight skill window has closed. Refreshes
 // can retry the same request safely because the server fences it by turn number.

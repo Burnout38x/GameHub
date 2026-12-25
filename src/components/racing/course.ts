@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { bend, TRACK } from '@/lib/racing/engine';
+import { bend, ROAD, TRACK } from '@/lib/racing/engine';
 
-export const ROAD = 6.5;
+export { ROAD };
+const EDGE = 12;
 const v = (x:number, y:number, z:number) => new T.Vector3(x,y,z);
 const sine = Math.sin, cosine = Math.cos;
 const fraction = (n:number) => T.MathUtils.euclideanModulo(sine(727.414*n + 2.8) * 7354.21, 1);
@@ -16,7 +17,7 @@ for(let i=1;i<=TRACK+400;i++) {
 }
 function elevation(s:number) { return 2.1*sine(s*.014)+1.16*sine(s*.025); }
 export function station(s:number) {
-  const step = Math.max(0,Math.floor(s));
+  const step = Math.max(0, Math.min(stations.length - 1, Math.floor(s)));
   const p = stations[step];
   const sin=sine(p.yaw), cos=cosine(p.yaw);
   const x=p.x+(s-step)*sin, z=p.z-(s-step)*cos, y=elevation(s);
@@ -78,7 +79,7 @@ export function texture(w:number,h:number, paint:(c:CanvasRenderingContext2D)=>v
   return map;
 }
 
-// A tile is 20 m across and 24 m long. All white lines are in the diffuse
+// A tile is 24 m across and 24 m long. All white lines are in the diffuse
 // map, so no coplanar meshes flicker when viewed from a low chase camera.
 function asphalt() {
   const map=texture(1024,1024,c=>{
@@ -88,15 +89,18 @@ function asphalt() {
     c.fillRect(0,0,1024,1024);
     const fill=(x:number,y:number,w:number,h:number,color:string)=>{
       c.fillStyle=color;
-      c.fillRect(Math.round(512+x*51.2),Math.round(y*1024/24),Math.ceil(w*51.2),Math.ceil(h*1024/24));
+      c.fillRect(Math.round(512+x*512/EDGE),Math.round(y*1024/24),Math.ceil(w*512/EDGE),Math.ceil(h*1024/24));
     };
     for(const sign of [-1,1]) {
-      fill(sign<0?-10:ROAD,0,10-ROAD,24,'#b68572');
-      fill(sign<0?-10:9.4,0,.6,24,'#765065');
-      fill(sign<0?-6.57:6.11,0,.46,24,'#fff3cf');
-      fill(sign<0?-5.97:5.87,0,.10,24,'#ffc777');
-      for (let j=0;j<8;j++) if(j%2===0) fill(sign<0?-6.57:6.11,3*j,.46,3,'#ef4c47');
-      for(const start of [0,8,16]) fill(sign*2.07-.085,start,.17,3.9,'#fff4d7');
+      fill(sign<0?-EDGE:ROAD,0,EDGE-ROAD,24,'#b68572');
+      fill(sign<0?-EDGE:EDGE-.6,0,.6,24,'#765065');
+      fill(sign<0?-ROAD:ROAD-.46,0,.46,24,'#fff3cf');
+      fill(sign<0?-ROAD+.57:ROAD-.67,0,.10,24,'#ffc777');
+      for (let j=0;j<8;j++) if(j%2===0) fill(sign<0?-ROAD:ROAD-.46,3*j,.46,3,'#ef4c47');
+      for (const start of [0,8,16]) {
+        fill(sign*ROAD*.5-.085,start,.17,3.9,'#fff4d7');
+        if (sign>0) fill(-.085,start,.17,3.9,'#ffdf95');
+      }
       for(const x of [.82,3.26,4.86]) {
         for(let i=0;i<24;i++) fill(sign*x+.052*(i-12),0,.058,24,'rgba(29,22,49,'+(.078*Math.sin(i/24*Math.PI))+')');
       }
@@ -117,7 +121,7 @@ function asphalt() {
 
 function palm(batch:Batch,s:number,side:number) {
   const {at}=station(s);
-  const x=side*(12+fraction(s)*2);
+  const x=side*(14+fraction(s)*2);
   const height=8+fraction(s+3)*4;
   const crown=at(x-side*.58,height);
   batch.beam(at(x,-3),at(x,height*.48),.28,0x633c49);
@@ -136,16 +140,16 @@ function palm(batch:Batch,s:number,side:number) {
   }
 }
 
-const pylons=[92,196,992,1096,1900,2004];
+const pylons=[92,196,992,1096,1900,2004,2352,2456,3588,3692,4564,4668];
 function crossing(batch:Batch,s:number) {
   const {at}=station(s);
   for(const side of [-1,1]) {
-    const foot=at(side*14.6,-5), peak=at(side*3,29);
+    const foot=at(side*17,-5), peak=at(side*3,29);
     batch.beam(foot,peak,.68,0xe08a65);
     batch.beam(foot.clone().add(v(0,0,.7)),peak.clone().add(v(0,0,.7)),.18,0xffdc91);
     for(let i=-7;i<=7;i++) {
       if(i===0)continue;
-      const anchor=station(s+i*6.7).at(side*10.25,.95);
+      const anchor=station(s+i*6.7).at(side*12.25,.95);
       const tip=foot.clone().lerp(peak, .68+Math.abs(i)*.044);
       batch.beam(anchor,tip,.052,0xffe3a2);
     }
@@ -154,9 +158,9 @@ function crossing(batch:Batch,s:number) {
   batch.beam(at(-7.7,15.5),at(7.7,15.5),.48,0x9d5263);
 }
 
-function gantry(group:T.Group,batch:Batch,s:number) {
+function gantry(group:T.Group,batch:Batch,s:number,length:number) {
   const {at,yaw}=station(s);
-  const title=s===TRACK?'FINISH':s===28?'EKO CIRCUIT':(TRACK-s)+' M';
+  const title=s===length?'FINISH':s===28?'EKO CIRCUIT':(length-s)+' M';
   const map=texture(1024,128,c=>{
     c.fillStyle='#211d40'; c.fillRect(0,0,1024,128);
     for(let i=0;i<32;i++) for(let j=0;j<4;j++) {
@@ -165,47 +169,47 @@ function gantry(group:T.Group,batch:Batch,s:number) {
     c.fillStyle='#fff4d6'; c.font='italic 900 76px sans-serif';
     c.textAlign='center'; c.fillText(title,512,92,508);
   });
-  const sign=new T.Mesh(new T.PlaneGeometry(19.8,2.475),new T.MeshBasicMaterial({map}));
+  const sign=new T.Mesh(new T.PlaneGeometry(23.8,2.975),new T.MeshBasicMaterial({map}));
   sign.position.copy(at(0,6.5));
   sign.rotation.y=-yaw;
   group.add(sign);
   for (const side of [-1,1]) {
-    batch.beam(at(side*9.84,0),at(side*9.84,7.9),.23,0x353049);
-    batch.beam(at(-9.84,6.5+side*1.29),at(9.84,6.5+side*1.29),.092,0x8bffe7);
+    batch.beam(at(side*11.84,0),at(side*11.84,7.9),.23,0x353049);
+    batch.beam(at(-11.84,6.5+side*1.54),at(11.84,6.5+side*1.54),.092,0x8bffe7);
   }
-  if(s===TRACK) for(let j=0;j<2;j++) for(let i=-8;i<8;i++) {
+  if(s===length) for(let j=0;j<2;j++) for(let i=-10;i<10;i++) {
     const a=station(s+j*.8),b=station(s+(j+1)*.8);
     batch.face(a.at(i*.8,.035),a.at((i+1)*.8,.035),b.at((i+1)*.8,.035),b.at(i*.8,.035),(j+i)%2?0x252139:0xfffbe4);
   }
 }
 
-export function createCourse(scene:T.Scene) {
+export function createCourse(scene:T.Scene,length=TRACK) {
   const solid=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   const tar=new T.MeshBasicMaterial({map:asphalt(),side:T.DoubleSide});
-  const chunks:T.Group[]=[];
-  for(let start=-100;start<TRACK+300;start+=100) {
+  const chunks=new Map<number,T.Group>();
+  function build(start:number) {
     const group=new T.Group(), road=new Batch(), batch=new Batch();
     for(let s=start;s<start+100;s+=4) {
       const a=station(s).at, b=station(s+4).at;
-      road.face(a(-10),a(10),b(10),b(-10),0xffffff,1,s/24,(s+4)/24);
+      road.face(a(-EDGE),a(EDGE),b(EDGE),b(-EDGE),0xffffff,1,s/24,(s+4)/24);
       if(pylons.includes(s)) crossing(batch,s);
-      if([28,800,1600,2200,TRACK].includes(s)) gantry(group,batch,s);
+      if(s===28 || (s>0 && s<=length && (s%800===0 || s===length-200))) gantry(group,batch,s,length);
       const onBridge=pylons.some(d=>Math.abs(d-s)<53);
       for(const side of [-1,1]) {
-        const edge=9.95*side;
+        const edge=11.95*side;
         const tint=s%8===0 ? 0xffac47 : 0x2a2b4b;
         batch.face(a(edge,-.55),b(edge,-.55),b(edge,.66),a(edge,.66),tint);
-        batch.face(a(edge,.66),b(edge,.66),b(10.5*side,.66),a(10.5*side,.66),0xffdf96);
-        batch.beam(a(10.22*side,1.04),b(10.22*side,1.04),.066,0x623e5a);
-        batch.beam(a(10.22*side,.64),a(10.22*side,1.06),.081,0x382947);
+        batch.face(a(edge,.66),b(edge,.66),b(12.5*side,.66),a(12.5*side,.66),0xffdf96);
+        batch.beam(a(12.22*side,1.04),b(12.22*side,1.04),.066,0x623e5a);
+        batch.beam(a(12.22*side,.64),a(12.22*side,1.06),.081,0x382947);
         if(s%32===0) {
-          batch.beam(a(side*10.4,0),a(side*10.4,6.2),.082,0x322942);
-          batch.beam(a(side*10.4,6.2),a(side*8.35,7.14),.078,0x6c4a62);
-          batch.beam(a(side*8.35,7.14),a(side*7,7.14),.13,0xffedba);
+          batch.beam(a(side*12.4,0),a(side*12.4,6.2),.082,0x322942);
+          batch.beam(a(side*12.4,6.2),a(side*10.35,7.14),.078,0x6c4a62);
+          batch.beam(a(side*10.35,7.14),a(side*7,7.14),.13,0xffedba);
         }
         if(!onBridge && s%24===(side<0 ? 4 : 16)) palm(batch,s,side);
         if(s%16===0 && side*bend(s)<-.28) {
-          const x=side*9.97;
+          const x=side*11.97;
           batch.beam(a(x,.6),a(x,2.6),.08,0x271b35);
           const pt=(dx:number,y:number)=>a(x-side*dx,y+2.38).add(v(0,0,.16));
           batch.face(a(x-1,1.46),a(x+1,1.46),a(x+1,3.3),a(x-1,3.3),0x211932);
@@ -216,9 +220,32 @@ export function createCourse(scene:T.Scene) {
     batch.mount(group,solid);
     road.mount(group,tar);
     scene.add(group);
-    chunks.push(group);
+    chunks.set(start,group);
   }
+  // Keep only the nearby road in memory. Leave enough behind the camera
+  // for a network correction and ahead for the far clipping plane.
+  let current=-Infinity;
   return (distance:number)=> {
-    for(const [i,section] of chunks.entries()) section.visible=i*100>distance-18 && i*100-100<distance+320;
+    const start=Math.floor(distance/100)*100;
+    if (start===current) return;
+    current=start;
+    const from=Math.max(-100,start-100);
+    const to=Math.min(length+200,start+400);
+    for (const [s,section] of chunks) {
+      if (s>=from && s<=to) continue;
+      scene.remove(section);
+      chunks.delete(s);
+      for (const mesh of section.children) {
+        if (!(mesh instanceof T.Mesh)) continue;
+        mesh.geometry.dispose();
+        // Only gantry signs have their own texture. The asphalt and
+        // vertex-colour materials live for the entire race.
+        if (mesh.material!==solid && mesh.material!==tar) {
+          mesh.material.map?.dispose();
+          mesh.material.dispose();
+        }
+      }
+    }
+    for(let s=from;s<=to;s+=100) if (!chunks.has(s)) build(s);
   };
 }
