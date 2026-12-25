@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { MAX_ANGLE, MIN_ANGLE } from '@/lib/fortress/content';
 import { launcherPosition, type BodyState, type WorldState } from '@/lib/fortress/world';
 import type { FramePose } from '@/lib/fortress/physics';
@@ -41,29 +41,33 @@ function BallSprite({ ammo, x, y, size }: { ammo: Ball; x: number; y: number; si
   </g>;
 }
 
-function Sling({ aim, ready, wind }: { aim: Throw; ready: boolean; wind: number }) {
-  const distance = ready ? 22 + 48 * aim.power : 0;
+function Sling({ aim, ready, wind, drawing }: { aim: Throw; ready: boolean; wind: number; drawing: boolean }) {
   const angle = aim.angle * Math.PI / 180;
+  const distance = drawing ? Math.min(55, 25 / Math.sin(angle)) * aim.power : 0;
   const x = X(origin.x) - distance * Math.cos(angle);
   const y = Y(origin.y) + distance * Math.sin(angle);
+  const front = `M${x-1} ${y+9} L169 246`;
   return <>
     <ellipse cx="140" cy="302" rx="28" ry="4" fill="#22102d" opacity=".4"/>
     <g strokeLinejoin="round" strokeLinecap="round" fill="none">
-      {['#2b1b29','#a55329','#f7b451'].map((stroke,i) => <path key={stroke} d="M140 298V275Q137 267 127 264L119 241M140 275Q152 268 155 259L160 238" stroke={stroke} strokeWidth={[17,12,4][i]} transform={i === 2 ? 'translate(-3 -1)' : undefined} />)}
-      <path d="M134 287h12M134 292h12M134 282h12" stroke="#56282a" strokeWidth="3" />
-      <path d={`M160 239L${x} ${y}L119 242`} stroke="#36152a" strokeWidth="5" />
-      <path d={`M160 238L${x} ${y-1}L119 241`} stroke="#ef7449" strokeWidth="1.4" />
-      <path d="M112 244l14 -4m-13 8l14 -4m26 -10l14 4m-15 0l14 4" stroke="#ffcf73" strokeWidth="3" />
+      {['#2b1b29','#a55329','#f7b451'].map((stroke,i) => <path key={stroke} d="M140 298V290Q118 287 117 275L111 246M140 290Q162 287 163 275L169 246" stroke={stroke} strokeWidth={[17,12,4][i]} transform={i === 2 ? 'translate(-3 -1)' : undefined} />)}
+      <path d="M134 291h12M134 296h12" stroke="#56282a" strokeWidth="3" />
+      <path d="M105 252l14 -3m-13 8l14 -3m41 -5l14 3m-15 2l14 3" stroke="#ffcf73" strokeWidth="3" />
+      <path d={`M111 246L${x-4} ${y+8}`} stroke="#36152a" strokeWidth="5"/>
     </g>
-    {ready && <>
-      <BallSprite ammo={aim.ammo} x={x} y={y} size={12} />
-      {Array.from({ length: 16 }, (_, i) => {
+    {ready && <BallSprite ammo={aim.ammo} x={x} y={y} size={12} />}
+    <g fill="none" strokeLinecap="round">
+      <path d={`M${x-9} ${y+7}q7 7 14 1`} stroke="#542033" strokeWidth="6"/>
+      <path d={front} stroke="#36152a" strokeWidth="5"/>
+      <path d={front} stroke="#da6247" strokeWidth="1.6"/>
+      <circle cx={x-1} cy={y+9} r="3" fill="#ffcc5d" stroke="#5a1b28" strokeWidth="1.6"/>
+    </g>
+    {drawing && Array.from({ length: 16 }, (_, i) => {
         const t = (i + 1) * .095;
         const point = lagoonPosition(aim,wind,t);
         const py = Y(point.y);
         return py < 301 && <circle key={i} cx={X(point.x)} cy={py} r={3.7 - i * .102} fill="#fffdea" stroke="#5f3131" strokeWidth="1" opacity={1 - i * .035}/>;
-      })}
-    </>}
+    })}
   </>;
 }
 
@@ -88,29 +92,103 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
   const [closeup, setCloseup] = useState<WorldState | null>(null);
   const inspect = ready && closeup === world;
   const [orbit, setOrbit] = useState(0);
-  const pan = useRef<{id:number; x:number; start:number} | null>(null);
+  const [tilt, setTilt] = useState(0);
+  const pan = useRef<{id:number; x:number; y:number; start:number; pitch:number} | null>(null);
   const [rendered, setRendered] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const help = useId();
   const latest = useRef<LagoonFrame | null>(null);
-  const drag = useRef<{ id: number; x: number; y: number; start: Throw } | null>(null);
-  const [pulling, setPulling] = useState(false);
+  const drag = useRef<{ id: number; x: number; y: number; reach: number; start: Throw } | null>(null);
+  const keys = useRef<Throw | null>(null);
+  const [input, setInput] = useState<'rest' | 'grip' | 'draw' | 'keys'>('rest');
+  const pulling = ready && !inspect && (input === 'draw' || input === 'keys');
+  function cancel() {
+    const previous = drag.current?.start ?? keys.current;
+    drag.current = null;
+    keys.current = null;
+    pan.current = null;
+    setInput('rest');
+    if (previous && ready) onAim(previous);
+  }
+  const interrupt = useEffectEvent(cancel);
+  useEffect(() => {
+    const stop = () => interrupt();
+    window.addEventListener('blur', stop);
+    window.addEventListener('resize', stop);
+    return () => {
+      window.removeEventListener('blur', stop);
+      window.removeEventListener('resize', stop);
+    };
+  }, []);
+  function towers() {
+    cancel();
+    setOrbit(0);
+    setTilt(0);
+    setCloseup(inspect ? null : world);
+  }
+  function orbitCamera(yaw: number, pitch: number) {
+    setOrbit(Math.max(-1.34, Math.min(.74, yaw)));
+    setTilt(Math.max(-.19, Math.min(.55, pitch)));
+  }
+  function key(event: KeyboardEvent<SVGSVGElement>) {
+    if (!ready || event.altKey || event.metaKey || event.ctrlKey) return;
+    const k = event.key;
+    if (k === 'Escape') {
+      if (inspect) towers();
+      else cancel();
+      event.preventDefault();
+      return;
+    }
+    if (drag.current || pan.current) return;
+    if (k === 'Enter' || k === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) {
+        if (inspect) towers();
+        else { keys.current = null; setInput('rest'); onLaunch(aim); }
+      }
+      return;
+    }
+    const dx = Number(k === 'ArrowRight') - Number(k === 'ArrowLeft');
+    const dy = Number(k === 'ArrowUp') - Number(k === 'ArrowDown');
+    if (!dx && !dy) return;
+    event.preventDefault();
+    if (inspect) orbitCamera(orbit + dx * .11, tilt + dy * .064);
+    else {
+      const step = event.shiftKey ? 5 : 1;
+      keys.current ??= aim;
+      setInput('keys');
+      onAim({ ...aim, angle: Math.max(MIN_ANGLE, Math.min(MAX_ANGLE, aim.angle + dy * step)),
+        power: Math.max(0, Math.min(100, Math.round(aim.power * 100) + dx * step)) / 100 });
+    }
+  }
   function pull(event: PointerEvent<SVGSVGElement>, release: boolean) {
     const start = drag.current;
     if (!ready || !start || start.id !== event.pointerId) return;
     const dx = start.x - event.clientX;
     const dy = event.clientY - start.y;
     const radius = Math.hypot(dx, dy);
-    if (release) drag.current = null;
-    setPulling(!release && radius >= 10 && dx >= 0 && dy >= -6);
-    if (dx < 0 || dy < -6 || radius < 10) {
-      onAim(start.start);
+    // A short tap, wrong-way sweep or return into the slack zone must never
+    // fire. Keep ownership until release so the player can pull again.
+    if (dx < -4 || dy < -5 || radius < Math.min(15, start.reach * .17)) {
+      if (release) cancel();
+      else {
+        if (input === 'draw') onAim(start.start);
+        setInput('grip');
+      }
       return;
     }
     const angle = Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, Math.round(Math.atan2(dy, dx) * 180 / Math.PI)));
-    const fullPull = Math.min(146, event.currentTarget.getBoundingClientRect().width * .23);
-    const next = { ...start.start, angle, power: Math.min(100, Math.round(radius / fullPull * 100)) / 100 };
-    onAim(next);
-    if (release) onLaunch(next);
+    const next = { ...start.start, angle, power: Math.min(100, Math.round(radius / start.reach * 100)) / 100 };
+    if (release) {
+      drag.current = null;
+      setInput('rest');
+      onAim(next);
+      onLaunch(next);
+    } else {
+      setInput('draw');
+      onAim(next);
+    }
   }
   const timeline = useMemo(() => replay ? readReplay(replay) : [], [replay]);
   const pose = timeline[frame];
@@ -124,12 +202,13 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
   }, [world.terrain]);
   // Keep high arcs on screen, zooming about the centre of the deck.
   const height = ball ? 302 - Y(ball[2] / 100) : 0;
-  const scale = height > 276 ? 276 / height : 1;
+  const scale = height > 192 ? 192 / height : 1;
   const hits = events.filter(e => e.t === 'ko').length;
   const pigs = world.bodies.filter(b => b.kind === 'royal' && !removed.has(b.id)).length;
   useLayoutEffect(() => {
     latest.current = {
-      paused, course, world, aim, wind, frame, inspect, orbit, abilityFrame:replay?.abilityFrame, fps: replay?.fps ?? 30, loaded: ready,
+      paused, course, world, aim, wind, frame, inspect, orbit, tilt, drawing: pulling, gripping: input === 'grip',
+      abilityFrame:replay?.abilityFrame, fps: replay?.fps ?? 30, loaded: ready,
       flying:!!replay, ball, poses:pose?.poses, removed, events,
       trail: timeline.slice(Math.max(0,frame-10),frame).reverse().flatMap(item=>item.ball?[item.ball]:[]),
     };
@@ -158,29 +237,48 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
   }, []);
   return <div className={styles.stage} data-course={course} data-inspect={inspect} data-pulling={pulling} data-renderer={rendered?'3d':'illustrated'}>
     <canvas ref={canvas} aria-hidden="true" className={styles.view} />
-    <svg viewBox={inspect && !rendered ? '390 125 270 198' : '0 0 700 350'} className={styles.scene} data-active={ready || (inspect && rendered) || !!onAbility}
-    role="img" aria-label={`Slingshot on the left. ${pigs} sailor pigs remaining on the right.`}
+    <span id={help} className="sr-only">
+      {inspect ? 'Drag or use the arrow keys to rotate the view. Press Escape to aim.' :
+        'Pull down and left, then release. Return to your starting point to cancel. Up and down adjust angle, right and left adjust power. Hold Shift for steps of five. Enter fires. Escape cancels the pull.'}
+    </span>
+    <svg viewBox={inspect && !rendered ? '390 125 270 198' : '0 32 700 350'} className={styles.scene} data-active={ready || !!onAbility}
+    role={ready ? 'application' : 'img'} tabIndex={ready ? 0 : undefined}
+    aria-label={`${inspect ? 'Tower view' : 'Slingshot on the left'}. ${pigs} sailor pigs remaining on the right.`}
+    aria-describedby={ready ? help : undefined}
+    aria-keyshortcuts={ready ? 'ArrowUp ArrowDown ArrowLeft ArrowRight Enter Space Escape' : undefined}
+    onKeyDown={key}
+    onFocus={e => { if (ready && !inspect && e.currentTarget.matches(':focus-visible')) setInput('keys'); }}
+    onBlur={() => {
+      if (input === 'keys') { keys.current = null; setInput('rest'); }
+    }}
     onPointerDown={e => {
       if (!e.isPrimary || e.button !== 0) return;
       if (onAbility) { onAbility(); return; }
       if (inspect && rendered) {
         e.currentTarget.setPointerCapture(e.pointerId);
-        pan.current = { id:e.pointerId, x:e.clientX, start:orbit };
+        pan.current = { id:e.pointerId, x:e.clientX, y:e.clientY, start:orbit, pitch:tilt };
         return;
       }
       if (!ready) return;
       if (inspect) { setCloseup(null); return; }
+      if (drag.current) return;
+      e.preventDefault();
+      keys.current = null;
+      e.currentTarget.focus({ preventScroll: true });
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, start: aim };
+      const {width,height} = e.currentTarget.getBoundingClientRect();
+      const reach = Math.min(182, width * .158, height * .26);
+      drag.current = { id:e.pointerId, x:e.clientX, y:e.clientY, start:aim, reach };
+      setInput('grip');
     }}
     onPointerMove={e => {
       const p = pan.current;
       if (p && p.id === e.pointerId && inspect) {
-        setOrbit(Math.min(.85, Math.max(-.85,p.start + (p.x - e.clientX)*3.2/e.currentTarget.clientWidth)));
+        orbitCamera(p.start + (p.x-e.clientX)*3.2/e.currentTarget.clientWidth, p.pitch + (e.clientY-p.y)*1.16/e.currentTarget.clientHeight);
       } else pull(e,false);
-    }} onPointerUp={e => { pan.current = null; pull(e,true); }}
-    onLostPointerCapture={() => { setPulling(false); pan.current = null; drag.current = null; }}
-    onPointerCancel={() => { if (drag.current) onAim(drag.current.start); drag.current = null; }}>
+    }} onPointerUp={e => { if (pan.current?.id === e.pointerId) pan.current = null; pull(e,true); }}
+    onLostPointerCapture={e => { if (drag.current?.id === e.pointerId || pan.current?.id === e.pointerId) cancel(); }}
+    onPointerCancel={e => { if (drag.current?.id === e.pointerId || pan.current?.id === e.pointerId) cancel(); }}>
     {!rendered && <>
     <defs>
       <pattern id="lagoon-pier" patternUnits="userSpaceOnUse" x="2" y="302" width="72" height="100">
@@ -199,7 +297,7 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
         <path d="M0-20 Q10-27 23-20 T46-21 L38-10 46-4 Q35 3 22-3 T0-3Z" fill="#d44125" stroke="#fff4cf" strokeWidth="1.6"/>
         <path d="M9-15H30L24-20M30-15L24-10" fill="none" stroke="#fff4cf" strokeWidth={3}/>
       </g>}
-      <Sling wind={wind} aim={aim} ready={ready}/>
+      <Sling wind={wind} aim={aim} ready={ready} drawing={pulling}/>
       {world.bodies.map(body => !removed.has(body.id) && <Piece key={body.id} body={body} pose={pose?.poses.get(body.id)} />)}
       {ball && <>
         {timeline.slice(Math.max(0, frame - 12), frame).reverse().map(({ball: b}, i) => b && <circle key={i} cx={X(b[1]/100)} cy={Y(b[2]/100)} r={5.6 - i * .36} fill="#fff9c9" stroke="#8e391f" strokeWidth="1.1" opacity={.9 - i * .055} />)}
@@ -223,15 +321,17 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
     </g>
     </>}
     </svg>
-    {ready && pulling && <span className={styles.pull}>{aim.angle}° · {Math.round(aim.power * 100)}%</span>}
+    {pulling && <span className={styles.pull} aria-live={input === 'keys' ? 'polite' : 'off'}>
+      {input === 'keys' && '↑↓ '}{aim.angle}° · {input === 'keys' && '←→ '}{Math.round(aim.power * 100)}%{input === 'keys' && ' · Enter to fire'}
+    </span>}
     {ready && <button type="button" className={styles.inspect} aria-pressed={inspect}
-      aria-label={inspect ? 'Return to the slingshot' : 'Inspect pig towers'} onClick={() => { setOrbit(0); setCloseup(inspect ? null : world); }}>
+      aria-label={inspect ? 'Return to the slingshot' : 'Inspect pig towers'} onClick={towers}>
       <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9">
         <circle cx="8" cy="8" r="6"/><path d="M13 13l5 5M5 8h6"/>{!inspect && <path d="M8 5v6"/>}
       </svg>
       <span>{inspect ? 'Aim' : 'Towers'}</span>
     </button>}
-    {inspect && rendered && <span className={styles.orbit}>↔ Drag to look around</span>}
+    {inspect && rendered && <span className={styles.orbit}>Drag to orbit and tilt</span>}
     {replay && hits > 0 && <span aria-live="polite" className={styles.hits}>
       +{hits * PIG_BONUS} · {hits === 1 ? '1 pig' : hits + ' pigs'} out
     </span>}

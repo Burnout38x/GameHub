@@ -6,6 +6,8 @@ import { MIXED_TOPIC, topicById } from '@/lib/dilemma/types';
 import Link from 'next/link';
 
 const RULES: Record<LiveType, { title: string; body: string; small: string }> = {
+  racing: { title: 'First over the line', body: 'Turn sideways and get ready. Hold to steer, brake into corners and use nitro on the straights.', small: 'Both drivers start together. The faster finish wins.' },
+  lagoon: { title: 'One shot each per scene', body: 'Pull down and left, then release. Tap in flight to dive, lift or burst. Damage scores points, plus 100 for every pig knocked out.', small: 'Use each bird once per three scenes. The highest total wins.' },
   postcard: { title: 'Two tickets, one mystery stop', body: 'The lead opens a ticket and starts the scene. Their partner adds the next line. Talk about the question, then both stamp the card to keep it.', small: 'You alternate the lead. Play at your own pace, together or from separate phones.' },
   duet: { title: 'Pick a name in private', body: 'Choose who fits each card. Both answers turn over together, and either player can pass a card.', small: 'In Read my mind, each correct prediction earns one point.' },
   bowl: {
@@ -32,7 +34,7 @@ export default function LiveLobbyInfo({ type, room }: { type: LiveType; room: Pi
     body: `One player answers in secret. Everyone else predicts their choice. A correct prediction earns ${READ_POINTS} points.`,
     small: `The player in the hot seat gets ${OPEN_BOOK_POINTS} points for each correct prediction. The seat rotates each round.`,
   } : RULES[type];
-  const setup = (room.round_state?.setup ?? {}) as { section?: string; topic?: string; mode?: string };
+  const setup = (room.round_state?.setup ?? {}) as { section?: string; topic?: string; mode?: string; breeze?: boolean };
   const section = setup.section && setup.section !== 'mixed' ? sectionById(setup.section) : MIXED;
   const topic = setup.topic && setup.topic !== 'mixed' ? topicById(setup.topic) : MIXED_TOPIC;
   return (
@@ -49,7 +51,8 @@ export default function LiveLobbyInfo({ type, room }: { type: LiveType; room: Pi
         {type === 'bowl' && <span className="pill">{room.difficulty === 'easy' ? '🌱 Warm-up to contender' : room.difficulty === 'hard' ? '🔥 Contender to champion' : '🏅 Full ladder'}</span>}
         {type === 'dilemma' && topic && <span className="pill">{topic.emoji} {topic.name}</span>}
         {type === 'dilemma' && <span className="pill">{room.mode === 'spotlight' ? '🔥 Hot Seat' : '👀 Read the Room'}</span>}
-        <span className="pill">{type === 'whot' ? (room.total_rounds > 1 ? `Best of ${room.total_rounds} hands` : 'Single hand') : `${room.total_rounds} ${type === 'postcard' ? 'stops' : type === 'duet' ? 'cards' : type === 'bowl' ? 'questions' : 'situations'}`}</span>
+        {type === 'lagoon' && <span className="pill">{setup.breeze ? 'Sea breeze' : 'Calm'}</span>}
+        <span className="pill">{type === 'racing' ? '1 race' : type === 'lagoon' ? room.total_rounds + ' scenes' : type === 'whot' ? (room.total_rounds > 1 ? `Best of ${room.total_rounds} hands` : 'Single hand') : `${room.total_rounds} ${type === 'postcard' ? 'stops' : type === 'duet' ? 'cards' : type === 'bowl' ? 'questions' : 'situations'}`}</span>
         {room.answer_seconds && <span className="pill">⏱ {room.answer_seconds}s {type === 'whot' ? 'per turn' : type === 'bowl' ? 'per question' : 'to choose'}</span>}
         <span className="pill">{room.is_public ? 'Public room' : 'Private room'}</span>
       </div>

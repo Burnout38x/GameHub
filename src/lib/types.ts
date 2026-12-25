@@ -1,4 +1,4 @@
-export type GameType = 'quiz' | 'prompt' | 'memory' | 'guess' | 'predict' | 'code' | 'rule' | 'chain' | 'market' | 'solo' | 'battle' | 'bowl' | 'dilemma' | 'whot' | 'duet' | 'postcard';
+export type GameType = 'quiz' | 'prompt' | 'memory' | 'guess' | 'predict' | 'code' | 'rule' | 'chain' | 'market' | 'solo' | 'battle' | 'bowl' | 'dilemma' | 'whot' | 'duet' | 'postcard' | 'lagoon' | 'racing';
 export type Difficulty = 'easy' | 'hard' | 'mixed';
 export type RoomMode = 'classic' | 'spotlight' | 'duel' | 'coop';
 export type RoomStatus = 'lobby' | 'playing' | 'finished';

@@ -8,16 +8,18 @@ import { ROOM_PREDICTION_RULE } from '@/lib/dilemma/view';
 import { MIXED_TOPIC, TOPICS } from '@/lib/dilemma/types';
 
 /** Room-creation choices for the live games: section, topic, mode, length and pace. */
-export interface LiveOptions { duetMode?: DuetMode; section: string; topic: string; mode: 'classic' | 'spotlight'; rounds: string; seconds: string; difficulty: 'easy' | 'mixed' | 'hard' }
+export interface LiveOptions { breeze?: boolean; duetMode?: DuetMode; section: string; topic: string; mode: 'classic' | 'spotlight'; rounds: string; seconds: string; difficulty: 'easy' | 'mixed' | 'hard' }
 
 const ROUNDS: Record<LiveType, { label: string; options: string[]; fallback: string }> = {
+  lagoon: { label: 'Scenes', options: ['3', '6'], fallback: '3' },
+  racing: { label: 'Race', options: ['1'], fallback: '1' },
   postcard: { label: 'Stops per trip', options: tripLengths.map(String), fallback: '4' },
   duet: { label: 'Cards per game', options: lengths.map(String), fallback: '10' },
   bowl: { label: 'Questions', options: ['8', '12', '16', '20', '30'], fallback: '12' },
   dilemma: { label: 'Situations', options: ['6', '10', '15', '20'], fallback: '10' },
   whot: { label: 'Match length', options: ['1', '3', '5'], fallback: '3' },
 };
-const SECONDS: Record<Exclude<LiveType, 'duet' | 'postcard'>, { label: string; options: string[]; fallback: string }> = {
+const SECONDS: Record<Exclude<LiveType, 'duet' | 'postcard' | 'racing' | 'lagoon'>, { label: string; options: string[]; fallback: string }> = {
   bowl: { label: 'Time per question', options: ['10', '15', '20', '30'], fallback: '20' },
   dilemma: { label: 'Time to choose', options: ['30', '45', '60', '90'], fallback: '45' },
   whot: { label: 'Time per turn', options: ['20', '30', '45'], fallback: '30' },
@@ -36,6 +38,7 @@ function roundOptions(type: LiveType, options: LiveOptions) {
 export function liveRequest(type: LiveType, options: LiveOptions) {
   const choices = roundOptions(type, options);
   const rounds = choices.includes(options.rounds) ? options.rounds : ROUNDS[type].fallback;
+  if (type === 'lagoon' || type === 'racing') return { totalRounds: Number(rounds), answerSeconds: null, mode: 'classic', difficulty: 'mixed', setup: type === 'lagoon' ? { breeze: !!options.breeze } : {} };
   if (type === 'postcard') return { totalRounds: Number(rounds), answerSeconds: null, mode: 'classic', difficulty: 'mixed', setup: {} };
   if (type === 'duet') return { totalRounds: Number(rounds), answerSeconds: null, mode: 'classic', difficulty: 'mixed', setup: { mode: options.duetMode ?? 'sync' } };
   const seconds = SECONDS[type].options.includes(options.seconds) ? options.seconds : SECONDS[type].fallback;
@@ -49,6 +52,8 @@ export function liveRequest(type: LiveType, options: LiveOptions) {
 }
 
 export const LIVE_PLAYER_NOTE: Record<LiveType, string> = {
+  lagoon: 'Two players, one shot each per scene. Both players get the same towers and wind.',
+  racing: 'Two drivers, one race. Both players must be ready before the countdown begins.',
   postcard: 'Take turns adding a line to your shared postcard.',
   duet: 'Picks stay private until the reveal. Take your time.',
   bowl: 'Play solo or use one phone per player.',
@@ -59,6 +64,18 @@ export const LIVE_PLAYER_NOTE: Record<LiveType, string> = {
 export default function LiveRoomOptions({ type, value, onChange }: { type: LiveType; value: LiveOptions; onChange: (next: LiveOptions) => void }) {
   const set = (patch: Partial<LiveOptions>) => onChange({ ...value, ...patch });
   const request = liveRequest(type, value);
+  if (type === 'racing') return <p className="mt-2 text-sm">{LIVE_PLAYER_NOTE.racing}</p>;
+  if (type === 'lagoon') return <>
+    <p className="mt-2 text-sm">{LIVE_PLAYER_NOTE.lagoon}</p>
+    <label className="field-label" htmlFor="rounds">Match length</label>
+    <select id="rounds" className="input" value={request.totalRounds} onChange={e => set({ rounds: e.target.value })}>
+      {ROUNDS.lagoon.options.map(n => <option value={n} key={n}>{n} shuffled scenes</option>)}
+    </select>
+    <label className="field-label" htmlFor="wind">Wind</label>
+    <select id="wind" className="input" value={value.breeze ? 'breeze' : 'calm'} onChange={e => set({ breeze: e.target.value === 'breeze' })}>
+      <option value="calm">Calm</option><option value="breeze">Sea breeze</option>
+    </select>
+  </>;
   return (
     <>
       <p className="mt-2 text-xs text-indigo-200">{LIVE_PLAYER_NOTE[type]}</p>

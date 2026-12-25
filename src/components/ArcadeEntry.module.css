@@ -1,0 +1,17 @@
+.choices { display: grid; gap: .8rem; }
+.choices h2 { margin-bottom: .25rem; }
+.choices > a {
+  display: flex; align-items: center; justify-content: space-between;
+  color: var(--ink); border-color: rgb(var(--ink-rgb)/.21); gap: 1rem;
+}
+.choices > a:nth-of-type(2) { background: color-mix(in srgb, var(--accent-cool) 12%, var(--surface)); border: 1px solid var(--accent-cool); }
+.choices small { display: block; font-size: .88rem; line-height: 1.4; padding-top: .2rem; color: rgb(var(--ink-rgb)/.77); font-weight: 500; }
+.choices > a span:last-child { font-size: 1.3rem; }
+.join { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: -.45rem 0; }
+.join a { color: var(--accent-cool); display: flex; align-items: center; min-height: 44px; font-size: .88rem; font-weight: 700; }
+.join a:hover { text-decoration: underline; }
+@media (max-width: 440px) {
+  .choices > a { padding: .75rem; }
+  .join { gap: 0 .65rem; }
+  .join a { font-size: .8rem; }
+}

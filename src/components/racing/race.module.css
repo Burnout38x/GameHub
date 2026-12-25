@@ -1,7 +1,4 @@
 .game { max-width:64rem; margin:auto; }
-.head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-size:.875rem; font-weight:650; margin-bottom:.7rem; }
-.head a { padding:.85rem 0; }
-.head span { color:var(--accent-cool); font-variant-numeric:tabular-nums; }
 .card { background:#23203b; color:#fff4e5; border-radius:1.65rem; display:grid; grid-template-columns:53% minmax(0,1fr); overflow:hidden; }
 .cover { position:relative; background:#422743; min-height:24rem; overflow:hidden; }
 .cover img { position:absolute; width:100%; height:100%; object-fit:cover; object-position:56% 50%; }
@@ -17,8 +14,8 @@
 .details input { font-size:.9rem; font-weight:470; background:#161628; }
 .finish { display:flex; align-items:center; gap:1rem; font-variant-numeric:tabular-nums; }
 .finish b { color:#ffcb8c; font-size:1.9rem; }
-.how { display:grid; gap:.35rem; padding-top:1rem; border-top:1px solid #ffffff2f; }
-.how p { font-size:.86rem; }
+.how { display:grid; gap:.6rem; padding-top:.85rem; }
+.how p { font-size:.92rem; color:rgb(var(--ink-rgb)/.83); }
 .how strong { font-size:.9rem; }
 @media (max-width:760px) {
   .card { grid-template-columns:1fr; }
@@ -88,4 +85,27 @@
   .hud .clock { display:none; }
   .hud div { width:min(30vw,9.2rem); }
   .hud span { font-size:.56rem; }
+}
+.hud > * { flex:none; white-space:nowrap; }
+.hud div { flex:0 1 18rem; min-width:0; }
+.hud span { display:flex; gap:.25rem; min-width:0; letter-spacing:.035em; }
+.hud span b { min-width:0; text-overflow:ellipsis; overflow:hidden; }
+.hud .leave,.pause .leave { color:#ffe9df; background:#64273a; border:1px solid #ffa98b; margin-left:0; font-size:.88rem; }
+.hud[inert],.steering[inert],.pedals[inert] { visibility:hidden; }
+.pause { overflow-wrap:anywhere; align-self:safe center; }
+.pause button:disabled { opacity:.65; }
+.results { display:grid; gap:.75rem; }
+.results ol { display:grid; gap:.5rem; }
+.results li { display:flex; justify-content:space-between; align-items:center; padding:.9rem 1rem; gap:.8rem;
+  background:rgb(var(--ink-rgb)/.06); border-radius:.9rem; text-align:left; }
+.results li span { min-width:0; overflow-wrap:anywhere; font-weight:650; }
+.results li b { flex:none; font-variant-numeric:tabular-nums; }
+.results p { color:var(--accent-cool); font-weight:700; }
+@media (max-width:685px) {
+  .hud > * { padding-inline:.48rem; }
+  .hud .leave { font-size:.77rem; }
+  .hud { gap:.3rem; }
+}
+@media (max-width:495px) {
+  .hud > strong { display:none; }
 }

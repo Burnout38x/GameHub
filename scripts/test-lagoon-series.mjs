@@ -9,7 +9,7 @@ import { tsImport } from 'tsx/esm/api';
 
 const { decodeChallenge } = await tsImport('../src/lib/lagoon/challenge.ts', import.meta.url);
 const { SCENES, validSeries } = await tsImport('../src/lib/lagoon/series.ts', import.meta.url);
-const url = new URL('/games/local/lagoon-launch', process.env.GAMEHUB_URL || 'http://127.0.0.1:3000');
+const url = new URL('/games/local/lagoon-launch?mode=local', process.env.GAMEHUB_URL || 'http://127.0.0.1:3000');
 const shots = process.env.GAMEHUB_SHOTS;
 const fallback = process.env.GAMEHUB_NO_GL === '1';
 const crossBrowser = process.env.GAMEHUB_WEBKIT === '1';
@@ -109,14 +109,15 @@ async function duel(phone, partner) {
     }
     const bird = orders[seat][pick];
     await button(page, new RegExp('^' + birds[bird])).click();
+    const sling = page.getByRole('application', { name: /^Slingshot/ });
     if (linked && seat) {
-      await page.getByRole('slider', { name: 'Angle' }).press('End');
-      await page.getByRole('slider', { name: 'Power' }).press('Home');
+      for (let step = 0; step < 10; step++) await sling.press('Shift+ArrowUp');
+      for (let step = 0; step < 8; step++) await sling.press('Shift+ArrowLeft');
     }
-    const angle = Number(await page.getByLabel('Angle', { exact: true }).inputValue());
-    const power = Number(await page.getByLabel('Power', { exact: true }).inputValue()) / 100;
+    const angle = !linked ? 35 : seat ? 85 : 39;
+    const power = !linked ? .45 : seat ? 0 : .39;
     if (!seat) await capture(page, `${mode}-scene-${round + 1}`);
-    await button(page, /^Launch/).click();
+    await sling.press('Enter');
     if (linked && turn === 1) await button(page, 'Use Gust').click();
     else await button(page, 'Skip to result').click();
     await phase(page, nextPhase);

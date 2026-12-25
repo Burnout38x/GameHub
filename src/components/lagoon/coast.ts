@@ -202,11 +202,11 @@ function waterfront(s: Scenery, lights: Scenery) {
   }
 
   // The fan of ivory cables and a single split pylon evoke Lekki–Ikoyi.
-  const span = -87, road = 7.85, mast = 30;
+  const span = -87, road = 7.85, mast = 5;
   s.box(55, road, span, 234, .6, 2.2, 0x3d6393);
   s.box(55, road + .41, span, 234, .25, 2.25, 0xffc170);
   for (let i = -48; i < 170; i += 13) {
-    if (i < -3 || i > 62) {
+    if (Math.abs(i-mast) > 31) {
       s.box(i, road / 2, span, .72, road, 1.3, 0x4c7899);
       s.box(i, road - .58, span, 1.9, .54, 1.6, 0x587496);
     }
@@ -255,7 +255,7 @@ function palette() {
     halo: { value: new THREE.Color() }, glint: { value: new THREE.Color() },
     waterColor: { value: new THREE.Color() }, deep: { value: new THREE.Color() },
     sandbar: { value: new THREE.Color() }, night: { value: false },
-    sun: { value: point(93, 12, -174) },
+    sun: { value: point(177, 13, -174) },
   };
 }
 
@@ -358,7 +358,7 @@ function sea(scene: THREE.Scene, colors: ReturnType<typeof palette>) {
         float depth = smoothstep(0., 113., -p.y);
         float range = distance(cameraPosition.xz, p);
         if (range > 205.) discard;
-        float shoreDist = min(shore(p - vec2(13.2,-15.)), shore(p - vec2(101.,-15.)));
+        float shoreDist = min(shore(p - vec2(20.,-15.)), shore(p - vec2(114.,-11.)));
         float shallows = 1. - smoothstep(.98, 1.82, shoreDist);
         vec3 color = mix(waterColor,deep,smoothstep(-8., 72., max(-p.y,(range-80.) * .78)));
         color *= .61 + .39 * smoothstep(0.,18.,abs(p.y - 2.));
@@ -428,14 +428,15 @@ export function coast(scene: THREE.Scene): (time: number, course?: Course) => vo
   scene.fog = fog;
   skyDome(scene, colors);
   const land = new Scenery();
-  island(land, 13.2, -15, 1);
-  island(land, 101, -15, -1);
+  island(land, 20, -15, 1);
+  island(land, 114, -11, -1);
   land.add(scene);
 
   const buildings = new Scenery(), lamps = new Scenery();
   waterfront(buildings,lamps);
   const city = buildings.add(scene,true);
   const windows = lamps.add(scene,true);
+  city.position.x = windows.position.x = 54;
   windows.material.fog = false;
   const sky = new Scenery();
   for (const [x, y, z, size] of [[-4, 18, -107, 1.26], [43, 18.5, -110, .81], [117, 16, -111, 1.21],
@@ -461,16 +462,16 @@ export function coast(scene: THREE.Scene): (time: number, course?: Course) => vo
       city.material.color.setHex(look.city);
       windows.material.color.setHex(look.windows);
       colors.night.value = course === 'spire';
-      colors.sun.value.y = course === 'arches' ? 9.5 : 12;
+      colors.sun.value.y = course === 'arches' ? 10.8 : 13;
       colors.waterColor.value.setHex(look.water);
       for (const key of ['sky','zenith','haze','halo','horizon','deep','glint','sandbar'] as const) {
         colors[key].value.setHex(look[key]);
       }
     }
     clouds.position.x = Math.sin(time * .032) * 5;
-    near.position.set(44 + 1.8 * Math.sin(time * .09), tide + .09 * Math.sin(time * 1.4), -24);
+    near.position.set(57 + 1.8 * Math.sin(time * .09), tide + .09 * Math.sin(time * 1.4), -24);
     near.rotation.z = .047 * Math.cos(time * 1.2);
-    far.position.set(54 + 2.2 * Math.cos(time * .075), tide + .07 * Math.cos(time * 1.17), -47);
+    far.position.set(79 + 2.2 * Math.cos(time * .075), tide + .07 * Math.cos(time * 1.17), -47);
     far.rotation.z = .064 * Math.sin(time * 1.3);
     ocean.clock.value = time;
     ocean.firstBoat.value.set(near.position.x, near.position.z);

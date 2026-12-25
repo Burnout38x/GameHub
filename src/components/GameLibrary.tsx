@@ -32,10 +32,10 @@ function catalog(online: OnlineGame[], local: LocalGame[]) {
     const racing = game.slug === 'eko-circuit';
     const byLink = game.slug === 'lagoon-launch' || racing;
     entry.launches.push({
-      mode: 'local', href: `/games/local/${game.slug}`, label: racing ? 'Start racing' : byLink ? 'Play a duel' : 'Pass & play',
-      accessibleName: `Play ${game.name} on one device${byLink ? ' or by link' : ''}`, meta: game.meta,
+      mode: 'local', href: `/games/local/${game.slug}${byLink ? '?mode=local' : ''}`, label: 'Pass & play',
+      accessibleName: `Play ${game.name} on one device${byLink ? ' or by link' : ''}`, meta: byLink ? '2 players · one device or a challenge link' : game.meta,
     });
-    if (racing) entry.launches.push({ mode: 'solo', href: '/games/local/eko-circuit', label: 'Solo sprint', accessibleName: 'Race five rivals in Eko Circuit' });
+    if (byLink) entry.launches.push({ mode: 'solo', href: `/games/local/${game.slug}?mode=solo`, label: 'Play solo', accessibleName: racing ? 'Race five rivals in Eko Circuit' : 'Play Lagoon Launch solo' });
     games.set(game.slug, { ...entry, local: game });
   }
   return [...games.values()];
@@ -43,7 +43,7 @@ function catalog(online: OnlineGame[], local: LocalGame[]) {
 
 function LibraryCard({ game, mode, showCategory }: { game: Entry; mode: GameMode; showCategory?: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const actions = game.launches.filter(action => mode === 'all' ? !(game.slug === 'eko-circuit' && action.mode === 'solo') : action.mode === mode);
+  const actions = game.launches.filter(action => mode === 'all' || action.mode === mode);
   const cover = gameCover(game.slug);
   const { name, description } = mode === 'local' && game.local ? game.local : game;
   const summary = description.match(/^.*?[.!?](?:\s|$)/u)?.[0].trim() || description;
@@ -118,7 +118,7 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
   const visible = forMode.filter(game => category === 'all' || gameCategory(game) === category);
   const featureWhot = mode === 'all' && category === 'all' && !search.trim() && online.some(game => game.slug === 'whot' && game.type !== 'solo');
   const filtered = mode !== 'all' || !!search.trim();
-  const compact = filtered && category === 'all' && visible.length > 0 && visible.length <= 4;
+  const compact = filtered && category === 'all' && visible.length > 0 && visible.length <= 5;
   const categoryChoices = ([{ id: 'all', label: 'All games' }, ...GAME_CATEGORIES] as const)
     .map(item => ({ ...item, count: item.id === 'all' ? forMode.length : forMode.filter(game => gameCategory(game) === item.id).length }))
     .filter(item => !filtered || item.count > 0 || item.id === 'all' || item.id === category);

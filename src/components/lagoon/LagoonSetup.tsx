@@ -12,13 +12,13 @@ export const ammo = [
   ['bomb', 'Sunbird', 'Burst on impact'],
 ] as const;
 export const sides = ['Coral', 'Teal'];
-export type Settings = { count: 1 | 3 | 6; course: Course; breeze: boolean; mode: 'local' | 'link'; names: string[] };
+export type Settings = { count: 1 | 3 | 6; course: Course; breeze: boolean; mode: 'solo' | 'local' | 'link'; names: string[] };
 
-export function Guide({ count }: Pick<Settings, 'count'>) {
+export function Guide({ count, solo = false }: Pick<Settings, 'count'> & { solo?: boolean }) {
   return <>
-    {count === 1 ? 'Each player gets three shots at their own towers. Damage carries over until you clear the course.' :
+    {solo ? (count === 1 ? 'Use all three birds to clear the towers.' : 'Take one shot per scene and try to beat your best total.') : count === 1 ? 'Each player gets three shots at their own towers. Damage carries over until you clear the course.' :
       'Both players get one shot at each scene. The towers and wind are identical for both of you.'}
-    {' '}Score damage plus {PIG_BONUS} per pig knocked out. Highest total wins.
+    {' '}Score damage plus {PIG_BONUS} per pig knocked out.{!solo && ' Highest total wins.'}
     <span className={styles.flock}>
       {ammo.map(([id, name]) => <span key={id}>
         <Portrait ammo={id} /><b>{name}</b><small>{BIRD_ABILITIES[id].name}</small>
@@ -28,15 +28,17 @@ export function Guide({ count }: Pick<Settings, 'count'>) {
   </>;
 }
 
-export default function LagoonSetup({ settings, update, error, start }: {
-  settings: Settings; update: (settings: Settings) => void; error: string; start: () => void;
+export default function LagoonSetup({ settings, update, error, start, onBack }: {
+  settings: Settings; update: (settings: Settings) => void; error: string; start: () => void; onBack?: () => void;
 }) {
   const { course, count, breeze, mode, names } = settings;
+  const solo = mode === 'solo';
   const players = sides.map((side, i) => names[i].trim() || side);
   const duplicate = mode === 'local' && players[0].toLowerCase() === players[1].toLowerCase();
-  return <LocalSetup slug="lagoon-launch" caption="2 players · Slingshot duel" action="Start duel"
-    rules={<Guide count={count} />} disabled={duplicate} error={duplicate ? 'Choose different player names.' : error}
-    onStart={start} summary={count === 1 ? `${courses[course]} · Three shots each` : `${count} shuffled scenes · ${count} shots each · Highest total wins`}>
+  return <LocalSetup slug="lagoon-launch" caption={solo ? 'Single player' : '2 players · Slingshot duel'} action={solo ? 'Start game' : 'Start duel'}
+    extra={onBack && <button type="button" className={styles.back} onClick={onBack}>← Change play mode</button>}
+    rules={<Guide count={count} solo={solo} />} disabled={duplicate} error={duplicate ? 'Choose different player names.' : error}
+    onStart={start} summary={solo ? (count === 1 ? courses[course] + ' · Three shots' : count + ' shuffled scenes · One shot per scene') : count === 1 ? `${courses[course]} · Three shots each` : `${count} shuffled scenes · ${count} shots each · Highest total wins`}>
     <h3 className="field-label">Match length</h3>
     <div className={styles.options}>
       {([3, 6, 1] as const).map(n => <button type="button" key={n} className="option-btn"
@@ -59,6 +61,7 @@ export default function LagoonSetup({ settings, update, error, start }: {
         {value ? 'Sea breeze' : 'Calm'}
       </button>)}
     </div>
+    {!solo && <>
     <h3 className="field-label">How are you playing?</h3>
     <div className={styles.options}>
       {(['local','link'] as const).map(key => <button key={key} type="button" className="option-btn"
@@ -74,5 +77,6 @@ export default function LagoonSetup({ settings, update, error, start }: {
           onChange={e => update({ ...settings, names: names.map((name, j) => i === j ? e.target.value : name) })} />
       </label>)}
     </div> : <p className={styles.tip}>Coral starts. Send the latest link after each shot. Anyone with it can replay the turn.</p>}
+    </>}
   </LocalSetup>;
 }

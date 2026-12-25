@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
 const base = process.env.GAMEHUB_URL || 'http://127.0.0.1:3000';
-const url = new URL('/games/local/lagoon-launch', base).href;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
+const url = new URL('/games/local/lagoon-launch?mode=local', base).href;
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--disable-webgl'] });
 const errors = [];
 
 async function open(width) {
@@ -32,8 +32,8 @@ try {
       await button(player, 'Take your shot').click();
     }
     if (i === 1) await button(player, /Burst/).click();
-    if (i === 4) await player.getByLabel('Angle', { exact: true }).press('ArrowRight');
-    await button(player, /^Launch/).click();
+    if (i === 4) await player.getByRole('application', { name: /^Slingshot/ }).press('ArrowUp');
+    await player.getByRole('application', { name: /^Slingshot/ }).press('Enter');
     link = await player.getByLabel(i === 5 ? 'Result link' : 'Turn link').inputValue();
     assert.equal(new URL(link).hash.split('-').length, i + 3);
     assert.equal(await player.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
@@ -53,7 +53,7 @@ try {
   await phone.getByLabel('Player 2').fill('Tobi');
   await button(phone, 'Start duel').click();
   for (let i = 0; i < 6; i++) {
-    await button(phone, /^Launch/).click();
+    await phone.getByRole('application', { name: /^Slingshot/ }).press('Enter');
     if (i < 5) await button(phone, /Pass to/).click();
   }
   await phone.getByText('A draw!', { exact: true }).waitFor();
@@ -65,8 +65,10 @@ try {
   await desktop.goto(url + '#v2-b-s-s39039');
   await button(desktop, 'Take your shot').click();
   await desktop.getByText('Tailwind → 1.0 m/s²').waitFor();
-  assert.equal(await desktop.getByLabel('Angle', { exact: true }).inputValue(), '39');
-  await button(desktop, /^Launch/).click();
+  await desktop.getByRole('application', { name: /^Slingshot/ }).press('ArrowUp');
+  await desktop.getByText('40° · ←→ 39%').waitFor();
+  await desktop.getByRole('application', { name: /^Slingshot/ }).press('ArrowDown');
+  await desktop.getByRole('application', { name: /^Slingshot/ }).press('Enter');
   const second = await desktop.getByLabel('Turn link').inputValue();
   assert.equal(new URL(second).hash, '#v2-b-s-s39039-s39039');
   await phone.goto(second);
