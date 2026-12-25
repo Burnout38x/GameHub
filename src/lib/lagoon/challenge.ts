@@ -1,14 +1,14 @@
-import type { Replay } from '../fortress/physics';
-import { createLagoon, isCourse, isThrow, throwBall, type Ball, type Course, type LagoonMatch, type Throw } from './engine';
+import { createLagoon, isCourse, isThrow, throwBall, type Ball, type Course, type LagoonMatch, type LagoonReplay, type Throw } from './engine';
 
 export interface Challenge { course: Course; breeze?: boolean; throws: Throw[] }
 
 // v1 carries a course and up to six moves in calm weather. v2-b uses the
-// course's fixed sea breeze. Neither format trusts a score, wind value or winner.
+// course's fixed sea breeze. v3 adds an optional three-digit activation frame
+// per shot. No format trusts a submitted score, wind value or winner.
 const courses: Course[] = ['jetty', 'arches', 'spire'];
 const balls: Ball[] = ['stone', 'iron', 'bomb'];
 const limit = 6;
-const maxLength = '#v2-b-j'.length + limit * '-s35045'.length;
+const maxLength = '#v3-b-j'.length + limit * '-s35045.000'.length;
 
 function valid({ course, throws, breeze }: Challenge) {
   if (breeze !== undefined && typeof breeze !== 'boolean') return false;
@@ -25,24 +25,33 @@ function valid({ course, throws, breeze }: Challenge) {
 
 export function encodeChallenge(challenge: Challenge): string {
   if (!valid(challenge)) throw new Error('Invalid Lagoon Launch challenge.');
-  const moves = challenge.throws.map(({ ammo, angle, power }) =>
-    `${ammo[0]}${String(angle).padStart(2, '0')}${String(Math.round(power * 100)).padStart(3, '0')}`);
-  return [challenge.breeze ? '#v2-b' : '#v1', challenge.course[0], ...moves].join('-');
+  const timed = challenge.throws.some(move => move.abilityFrame !== undefined);
+  const version = timed ? (challenge.breeze ? '#v3-b' : '#v3-c') : (challenge.breeze ? '#v2-b' : '#v1');
+  const moves = challenge.throws.map(({ ammo, angle, power, abilityFrame }) => {
+    const activation = abilityFrame === undefined ? '' : '.' + String(abilityFrame).padStart(3, '0');
+    return `${ammo[0]}${String(angle).padStart(2, '0')}${String(Math.round(power * 100)).padStart(3, '0')}${activation}`;
+  });
+  return [version, challenge.course[0], ...moves].join('-');
 }
 
 export function decodeChallenge(hash: string): Challenge | null {
   if (typeof hash !== 'string' || hash.length > maxLength) return null;
-  const breeze = hash.startsWith('#v2-b-');
-  if (!breeze && !hash.startsWith('#v1-')) return null;
-  const [code, ...moves] = hash.slice(breeze ? 6 : 4).split('-');
+  const timed = hash.startsWith('#v3-b-') || hash.startsWith('#v3-c-');
+  const breeze = hash.startsWith('#v2-b-') || hash.startsWith('#v3-b-');
+  if (!timed && !breeze && !hash.startsWith('#v1-')) return null;
+  const [code, ...moves] = hash.slice(timed || breeze ? 6 : 4).split('-');
   const course = courses.find(c => c[0] === code);
   if (!course || moves.length > limit) return null;
   const throws: Throw[] = [];
   for (const move of moves) {
-    if (move.length !== 6 || !/^[sib][0-9]{5}$/.test(move)) return null;
+    if (!/^[sib][0-9]{5}(?:\.[0-9]{3})?$/.test(move)) return null;
     const ammo = balls.find(ball => ball[0] === move[0])!;
-    throws.push({ ammo, angle: Number(move.slice(1, 3)), power: Number(move.slice(3)) / 100 });
+    throws.push({
+      ammo, angle: Number(move.slice(1, 3)), power: Number(move.slice(3, 6)) / 100,
+      ...(move.length === 10 ? { abilityFrame: Number(move.slice(7)) } : {}),
+    });
   }
+  if (timed !== throws.some(move => move.abilityFrame !== undefined)) return null;
   const challenge = breeze ? { course, breeze, throws } : { course, throws };
   return valid(challenge) ? challenge : null;
 }
@@ -50,7 +59,7 @@ export function decodeChallenge(hash: string): Challenge | null {
 export function replayChallenge(challenge: Challenge) {
   if (!valid(challenge)) throw new Error('Invalid Lagoon Launch challenge.');
   let match = createLagoon(challenge.course, challenge.breeze);
-  let last: { before: LagoonMatch; replay: Replay; points: number } | null = null;
+  let last: { before: LagoonMatch; replay: LagoonReplay; points: number } | null = null;
   for (const move of challenge.throws) {
     const result = throwBall(match, move);
     last = { before: match, replay: result.replay, points: result.points };

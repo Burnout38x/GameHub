@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { GRAVITY, MAX_ANGLE, MIN_ANGLE } from '@/lib/fortress/content';
+import { MAX_ANGLE, MIN_ANGLE } from '@/lib/fortress/content';
 import { launcherPosition, type BodyState, type WorldState } from '@/lib/fortress/world';
-import type { FramePose, Replay } from '@/lib/fortress/physics';
-import { PIG_BONUS, lagoonVelocity, type Ball, type Throw } from '@/lib/lagoon/engine';
+import type { FramePose } from '@/lib/fortress/physics';
+import { PIG_BONUS, lagoonPosition, type Ball, type Throw, type LagoonReplay } from '@/lib/lagoon/engine';
 import styles from './lagoon.module.css';
 import { BirdArt, PigArt } from './Flock';
 import type { LagoonFrame } from './arena3d';
@@ -42,7 +42,6 @@ function BallSprite({ ammo, x, y, size }: { ammo: Ball; x: number; y: number; si
 }
 
 function Sling({ aim, ready, wind }: { aim: Throw; ready: boolean; wind: number }) {
-  const velocity = lagoonVelocity(aim);
   const distance = ready ? 22 + 48 * aim.power : 0;
   const angle = aim.angle * Math.PI / 180;
   const x = X(origin.x) - distance * Math.cos(angle);
@@ -60,15 +59,16 @@ function Sling({ aim, ready, wind }: { aim: Throw; ready: boolean; wind: number 
       <BallSprite ammo={aim.ammo} x={x} y={y} size={12} />
       {Array.from({ length: 16 }, (_, i) => {
         const t = (i + 1) * .095;
-        const py = Y(origin.y + velocity.y * t - GRAVITY * t * t / 2);
-        return py < 301 && <circle key={i} cx={X(origin.x + velocity.x * t + .5 * wind * t * t)} cy={py} r={3.7 - i * .102} fill="#fffdea" stroke="#5f3131" strokeWidth="1" opacity={1 - i * .035}/>;
+        const point = lagoonPosition(aim,wind,t);
+        const py = Y(point.y);
+        return py < 301 && <circle key={i} cx={X(point.x)} cy={py} r={3.7 - i * .102} fill="#fffdea" stroke="#5f3131" strokeWidth="1" opacity={1 - i * .035}/>;
       })}
     </>}
   </>;
 }
 
 // Sleeping bodies stop producing poses. Carry their last transform forward.
-function readReplay(replay: Replay) {
+function readReplay(replay: LagoonReplay) {
   let poses = new Map<number, FramePose>();
   const projectile = replay.events.find(event => event.t === 'spawn')?.id;
   return replay.frames.map(frame => {
@@ -79,13 +79,16 @@ function readReplay(replay: Replay) {
 }
 
 interface SceneProps {
-  wind: number; world: WorldState; aim: Throw; replay?: Replay; frame: number; ready: boolean; preview: boolean;
+  wind: number; world: WorldState; aim: Throw; replay?: LagoonReplay; frame: number; ready: boolean; preview: boolean;
+  onAbility?: () => void;
   onAim: (aim: Throw) => void; onLaunch: (aim: Throw) => void;
 }
 
-export default function LagoonScene({ wind, world, aim, replay, frame, ready, preview, onAim, onLaunch }: SceneProps) {
+export default function LagoonScene({ wind, world, aim, replay, frame, ready, preview, onAbility, onAim, onLaunch }: SceneProps) {
   const [closeup, setCloseup] = useState<WorldState | null>(null);
   const inspect = (ready || preview) && closeup === world;
+  const [orbit, setOrbit] = useState(0);
+  const pan = useRef<{id:number; x:number; start:number} | null>(null);
   const [rendered, setRendered] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef<LagoonFrame | null>(null);
@@ -124,7 +127,7 @@ export default function LagoonScene({ wind, world, aim, replay, frame, ready, pr
   const pigs = world.bodies.filter(b => b.kind === 'royal' && !removed.has(b.id)).length;
   useLayoutEffect(() => {
     latest.current = {
-      world, aim, wind, frame, inspect, fps: replay?.fps ?? 30, loaded:ready || preview,
+      world, aim, wind, frame, inspect, orbit, abilityFrame:replay?.abilityFrame, fps: replay?.fps ?? 30, loaded:ready || preview,
       flying:!!replay, ball, poses:pose?.poses, removed, events,
       trail: timeline.slice(Math.max(0,frame-10),frame).reverse().flatMap(item=>item.ball?[item.ball]:[]),
     };
@@ -153,15 +156,28 @@ export default function LagoonScene({ wind, world, aim, replay, frame, ready, pr
   }, []);
   return <div className={styles.stage} data-inspect={inspect} data-renderer={rendered?'3d':'illustrated'}>
     <canvas ref={canvas} aria-hidden="true" className={styles.view} />
-    <svg viewBox={inspect && !rendered ? '390 125 270 198' : '0 0 700 350'} className={styles.scene} data-active={ready}
+    <svg viewBox={inspect && !rendered ? '390 125 270 198' : '0 0 700 350'} className={styles.scene} data-active={ready || (inspect && rendered) || !!onAbility}
     role="img" aria-label={`Slingshot on the left. ${pigs} sailor pigs remaining on the right.`}
     onPointerDown={e => {
-      if (!ready || !e.isPrimary || e.button !== 0) return;
+      if (!e.isPrimary || e.button !== 0) return;
+      if (onAbility) { onAbility(); return; }
+      if (inspect && rendered) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pan.current = { id:e.pointerId, x:e.clientX, start:orbit };
+        return;
+      }
+      if (!ready) return;
       if (inspect) { setCloseup(null); return; }
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, start: aim };
     }}
-    onPointerMove={e => pull(e, false)} onPointerUp={e => pull(e, true)}
+    onPointerMove={e => {
+      const p = pan.current;
+      if (p && p.id === e.pointerId && inspect) {
+        setOrbit(Math.min(.85, Math.max(-.85,p.start + (p.x - e.clientX)*3.2/e.currentTarget.clientWidth)));
+      } else pull(e,false);
+    }} onPointerUp={e => { pan.current = null; pull(e,true); }}
+    onLostPointerCapture={() => { pan.current = null; drag.current = null; }}
     onPointerCancel={() => { if (drag.current) onAim(drag.current.start); drag.current = null; }}>
     {!rendered && <>
     <defs>
@@ -185,6 +201,9 @@ export default function LagoonScene({ wind, world, aim, replay, frame, ready, pr
       {world.bodies.map(body => !removed.has(body.id) && <Piece key={body.id} body={body} pose={pose?.poses.get(body.id)} />)}
       {ball && <>
         {timeline.slice(Math.max(0, frame - 12), frame).reverse().map(({ball: b}, i) => b && <circle key={i} cx={X(b[1]/100)} cy={Y(b[2]/100)} r={5.6 - i * .36} fill="#fff9c9" stroke="#8e391f" strokeWidth="1.1" opacity={.9 - i * .055} />)}
+        {replay?.abilityFrame !== undefined && frame >= replay.abilityFrame && frame - replay.abilityFrame < 12 &&
+          <circle cx={X(ball[1]/100)} cy={Y(ball[2]/100)} r={12+(frame-replay.abilityFrame)*2}
+            fill="none" stroke="#fff09c" strokeWidth="3" opacity={1-(frame-replay.abilityFrame)/12}/>}
         <BallSprite ammo={aim.ammo} x={X(ball[1]/100)} y={Y(ball[2]/100)} size={8} />
       </>}
       {events.map((e, index) => {
@@ -203,12 +222,13 @@ export default function LagoonScene({ wind, world, aim, replay, frame, ready, pr
     </>}
     </svg>
     {(ready || preview) && <button type="button" className={styles.inspect} aria-pressed={inspect}
-      aria-label={inspect ? 'Return to the slingshot' : 'Inspect pig towers'} onClick={() => setCloseup(inspect ? null : world)}>
+      aria-label={inspect ? 'Return to the slingshot' : 'Inspect pig towers'} onClick={() => { setOrbit(0); setCloseup(inspect ? null : world); }}>
       <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9">
         <circle cx="8" cy="8" r="6"/><path d="M13 13l5 5M5 8h6"/>{!inspect && <path d="M8 5v6"/>}
       </svg>
       {inspect ? 'Aim' : 'Towers'}
     </button>}
+    {inspect && rendered && <span className={styles.orbit}>↔ Drag to look around</span>}
     {replay && <span aria-live="polite" className={styles.hits}>
       {hits > 0 && `+${hits * PIG_BONUS} · ${hits === 1 ? '1 pig' : hits + ' pigs'} out`}
     </span>}

@@ -30,6 +30,7 @@ export interface ShotResult {
 }
 
 const FRAME_EVERY = 2;
+export const REPLAY_FPS = 1 / (STEP * FRAME_EVERY);
 const OUT_OF_BOUNDS = 25;
 const REST_SPEED = 0.6;
 const REST_FRAMES = 40;
@@ -71,15 +72,26 @@ export function trajectory(side: Side, angleDeg: number, power: number, wind: nu
   });
 }
 
+interface ShotOptions {
+  record?: boolean;
+  maxSeconds?: number;
+  /** Optional one-shot control for a single projectile. Receives the last
+   * displayed frame, only while airborne before first contact. Returning a
+   * change consumes the control and takes effect on the next replay frame. */
+  onFlightFrame?: (frame: number, velocity: { x: number; y: number }) =>
+    { x: number; y: number } | { blast: NonNullable<Ammo['blast']> } | undefined;
+}
+
 /**
  * Runs one shot to rest on a fresh physics world built from `world`. The server is the
  * authority online, so the result is stored rather than re-simulated on each phone.
  * With `input` null nothing is fired: the world just settles, without damage, so a newly
  * built fortress finds its feet before battle.
  */
-export function simulateShot(world: WorldState, input: ShotInput | null, wind: number, options: { record?: boolean; maxSeconds?: number } = {}): ShotResult {
+export function simulateShot(world: WorldState, input: ShotInput | null, wind: number, options: ShotOptions = {}): ShotResult {
   const settling = input === null;
   const record = options.record ?? true;
+  let onFlightFrame = options.onFlightFrame;
   const maxSteps = Math.round((options.maxSeconds ?? (settling ? SETTLE_SECONDS : MAX_SHOT_SECONDS)) / STEP);
   const next: WorldState = structuredClone(world);
   const physics = new World({ gravity: new Vec2(0, -GRAVITY) });
@@ -113,7 +125,7 @@ export function simulateShot(world: WorldState, input: ShotInput | null, wind: n
     bodies.set(state.id, body);
   }
 
-  const replay: Replay | null = record ? { fps: 1 / (STEP * FRAME_EVERY), frames: [], events: [] } : null;
+  const replay: Replay | null = record ? { fps: REPLAY_FPS, frames: [], events: [] } : null;
   const damage: [number, number] = [0, 0];
   const knockouts: Side[] = [];
   const pending = new Map<number, number>();
@@ -184,6 +196,7 @@ export function simulateShot(world: WorldState, input: ShotInput | null, wind: n
     for (const [mine, other] of [['A', 'B'], ['B', 'A']] as const) {
       const entity = entityOf(contact, mine);
       if (entity?.type !== 'shot') continue;
+      onFlightFrame = undefined;
       const shot = entity.shot;
       if (shot.ammo.blast && !shot.detonate) { shot.detonate = true; continue; }
       // A heavy ball slamming into the earth leaves a dent.
@@ -293,6 +306,22 @@ export function simulateShot(world: WorldState, input: ShotInput | null, wind: n
 
   settleDamage();
   for (let step = 0; step < maxSteps; step++) {
+    if (onFlightFrame && step > 0 && step % FRAME_EVERY === 0 && shots.length === 1) {
+      const shot = shots[0];
+      const { x, y } = shot.body.getLinearVelocity();
+      const change = onFlightFrame(frame, { x, y });
+      if (change) {
+        onFlightFrame = undefined;
+        if ('blast' in change) {
+          frame = step / FRAME_EVERY;
+          const { x, y } = shot.body.getPosition();
+          removeShot(shot);
+          explode(x, y, { ...shot.ammo, blast: change.blast });
+        } else {
+          shot.body.setLinearVelocity(new Vec2(change.x, change.y));
+        }
+      }
+    }
     for (const shot of shots) {
       // Wind is a steady sideways push on everything in flight.
       shot.body.applyForceToCenter(new Vec2(wind * shot.body.getMass(), 0), true);

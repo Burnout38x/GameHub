@@ -1,9 +1,9 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { GRAVITY, PLATEAU_Y } from '@/lib/fortress/content';
+import { PLATEAU_Y } from '@/lib/fortress/content';
 import { launcherPosition, type WorldState } from '@/lib/fortress/world';
 import type { FramePose, ShotEvent } from '@/lib/fortress/physics';
-import { lagoonVelocity, type Throw } from '@/lib/lagoon/engine';
+import { lagoonPosition, type Throw } from '@/lib/lagoon/engine';
 import { animateAnimal, bird, pig } from './animals';
 import { coast } from './coast';
 
@@ -13,6 +13,8 @@ export interface LagoonFrame {
   flying: boolean;
   loaded: boolean;
   inspect: boolean;
+  orbit: number;
+  abilityFrame?: number;
   wind: number;
   frame: number;
   fps: number;
@@ -78,16 +80,19 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
   }
   // Timber landing, held above the water on painted piles.
   const floor = PLATEAU_Y;
-  for (let i=0; i<37; i++) {
-    const x = 20+i*2;
-    box(scene, ['#cd814c','#e09858','#d38c55','#df9a65'][i%4],1.97,.42,4.6,x,floor-.21,0);
-    if (i%2 === 0) {
-      const post = solid(scene, tube, '#663c30',x,floor-2.3,1.6);
-      post.scale.set(.37,3.8,.37);
-      const cap = solid(scene,tube,'#e2b45f',x,floor-.99,1.6);
-      cap.scale.set(.39,.24,.39);
+  // Three draw calls for the whole pier, independent of plank count.
+  function row(geometry:T.BufferGeometry, count:number, start:number, stride:number, y:number, z:number, size:T.Vector3, tint:string[]) {
+    const mesh = new T.InstancedMesh(geometry, material('#ffffff'), count);
+    const transform = new T.Matrix4();
+    for(let i=0;i<count;i++) {
+      mesh.setMatrixAt(i,transform.makeScale(size.x,size.y,size.z).setPosition(start+i*stride,y,z));
+      mesh.setColorAt(i,new T.Color(tint[i%tint.length]));
     }
+    scene.add(mesh);
   }
+  row(cube,37,20,2,floor-.21,0,new T.Vector3(1.97,.42,4.6),['#cd814c','#e09858','#d38c55','#df9a65']);
+  row(tube,19,20,4,floor-2.3,1.6,new T.Vector3(.37,3.8,.37),['#663c30']);
+  row(tube,19,20,4,floor-.99,1.6,new T.Vector3(.39,.24,.39),['#e2b45f']);
   box(scene,'#7d3c2a',74,.6,3.9,56,floor-.72,0);
   box(scene,'#f1bb7c',74,.12,.2,56,floor-.55,2);
   shadow(36,floor+.03,0,2.6);
@@ -155,14 +160,29 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
       } else {
         for (const s of [-1,1]) solid(details,metal,edge,(span/2-.3)*s,0,.839).rotation.x=Math.PI/2;
       }
+      const crack = new T.Group();
+      crack.name = 'crack';
+      details.add(crack);
+      const split = [-.4,-.15,-.25,.17,.02,.38];
+      for (let i=0;i<split.length-1;i++) {
+        const a=new T.Vector3(split[i]*width,(.5-i*.2)*width,.87);
+        const b=new T.Vector3(split[i+1]*width,(.3-i*.2)*width,.87);
+        connect(solid(crack,tube,edge),a,b,.048);
+      }
       templates.set(key,original);
     }
     return original.clone();
   }
+  const cracks = new Map<number,T.Object3D>();
+  const footing = Array.from({length:3},()=>solid(scene,disk,unitShadow));
+  const skillRing = solid(scene,new T.RingGeometry(.92,1,36),gold);
+  const flare = new T.PointLight(0xffa32a,0,13,2);
+  scene.add(flare);
   let lastWorld: WorldState | undefined;
   function rebuild(world:WorldState) {
     pieces.forEach(m=>scene.remove(m));
     pieces.clear();
+    cracks.clear();
     targets.forEach(m=>{m.visible=false;});
     let slot=0;
     for(const body of world.bodies) {
@@ -170,6 +190,8 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
       if (!piece) continue;
       scene.add(piece);
       pieces.set(body.id,piece);
+      const crack = piece.getObjectByName('crack');
+      if (crack) cracks.set(body.id,crack);
     }
     lastWorld=world;
   }
@@ -179,6 +201,7 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
   const rings = Array.from({length:6},()=>solid(scene,new T.RingGeometry(.91,1,28),plain));
   function impact(state:LagoonFrame) {
     let n=0, k=0;
+    flare.intensity=0;
     for (let index=state.events.length-1;index>=0;index--) {
       const e=state.events[index];
       const t=(state.frame-e.f)/state.fps;
@@ -186,6 +209,10 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
       if (k>=rings.length) break;
       const burst=e.t==='boom', size=burst ? 5.5 : 2.6;
       const mat=e.t==='break'?material(palette[e.m][0]):gold;
+      if (burst && t<.38 && !reduce.matches) {
+        flare.position.set(e.x,e.y,3);
+        flare.intensity=94*(1-t/.38)**2;
+      }
       const ring=rings[k++];
       ring.position.set(e.x,e.y,1.1);
       ring.visible=t<.32;
@@ -206,6 +233,8 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
 
   const focus=new T.Vector3();
   let width=0,height=0,inspect=0,first=true,prev=0,raf=0;
+  let track=0, altitude=0, center=56.5;
+  const shotPoint = new T.Vector3();
   let painted: LagoonFrame | undefined;
   let onScreen = true;
   const observer = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; });
@@ -233,7 +262,9 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
     flag.scale.x=wind>0?1:-1;
     flag.rotation.z=.05*Math.sin(time*4)-.16/Math.max(.5,Math.abs(wind))*Math.sign(wind);
     const theta=aim.angle*Math.PI/180;
-    const draw=state.loaded?Math.min(4.9,1.5+aim.power*3.5):0;
+    const release = state.flying && !reduce.matches ? state.frame/state.fps : 1;
+    const tension = release<.35 ? Math.cos(release*42)*Math.exp(-release*13) : 0;
+    const draw=(state.loaded ? 1 : tension)*Math.min(4.9,1.5+aim.power*3.5);
     const pos=new T.Vector3(origin.x-draw*Math.cos(theta),origin.y-draw*Math.sin(theta),0);
     for(const [i,tip] of tips.entries()) connect(straps[i],tip,pos,.13);
     for(const b of Object.values(birds)) b.visible=false;
@@ -241,15 +272,32 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
     animal.visible=state.loaded||!!ball;
     if(ball) {
       animal.position.set(ball[1]/100,ball[2]/100,0);
+      if (release < .055) animal.position.lerp(pos, 1-ease(release/.055));
       const before=state.trail[0];
       animal.rotation.z=before?Math.atan2(ball[2]-before[2],Math.max(10,ball[1]-before[1]))*.6:theta;
-      animal.scale.setScalar(1.07);
+      animal.scale.setScalar(1.07+.44*(1-ease(release/.15)));
     } else {
       animal.position.copy(pos);
       animal.rotation.z=theta*.35;
       animal.scale.setScalar(1.51);
     }
     animateAnimal(animal,time,!!ball);
+    const fired = state.abilityFrame ?? -100;
+    const phase = (state.frame-fired) / state.fps;
+    const empowered = phase >= 0 && phase < .66;
+    skillRing.visible = empowered && !reduce.matches;
+    if (skillRing.visible) {
+      if(ball) shotPoint.set(ball[1]/100,ball[2]/100,1.35);
+      else {
+        const burst = state.events.find(e=>e.t==='boom');
+        if (burst?.t==='boom') shotPoint.set(burst.x,burst.y,1.35);
+        else skillRing.visible=false;
+      }
+      skillRing.position.copy(shotPoint);
+      skillRing.scale.setScalar(1.25+phase*5);
+      skillRing.rotation.y=aim.ammo==='bomb'?0:1.04;
+    }
+    let pigIndex=0;
     for(const [id,obj] of pieces) {
       obj.visible=!state.removed.has(id);
       if(!obj.visible)continue;
@@ -258,21 +306,30 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
       obj.position.set(pose?pose[1]/100:body.x,pose?pose[2]/100:body.y,0);
       obj.rotation.z=pose?pose[3]/1000:body.a;
       if(body.kind==='royal') {
+        const shade=footing[pigIndex++];
+        shade.visible=true;
+        shade.rotation.set(-Math.PI/2,0,0);
+        shade.position.set(obj.position.x,obj.position.y-body.r+.025,0);
+        shade.scale.set(1.1,.74,1);
         obj.scale.setScalar(1.19);
         animateAnimal(obj,time?time+id*.73:0,false);
+      } else {
+        const crack=cracks.get(id);
+        if (crack) crack.visible=body.hp<body.maxHp || state.events.some(e=>e.t==='hit'&&e.id===id);
       }
     }
-    const velocity=lagoonVelocity(aim);
+    for(;pigIndex<footing.length;pigIndex++) footing[pigIndex].visible=false;
     dots.forEach((dot,i)=>{
       const t=(i+1)*.09;
-      const y=origin.y+velocity.y*t-GRAVITY*t*t/2;
+      const {x,y}=lagoonPosition(aim,wind,t);
       dot.visible=state.loaded&&y>floor+.2;
-      dot.position.set(origin.x+velocity.x*t+wind*t*t/2,y,0);
+      dot.position.set(x,y,0);
       dot.scale.setScalar(.26-i*.008);
     });
     plume.forEach((dot,i)=>{
       const last=state.trail[i];
       dot.visible=!!ball&&!!last;
+      dot.material=empowered && i%2===0 ? plain : gold;
       if(last) dot.position.set(last[1]/100,last[2]/100,0);
       dot.scale.setScalar(.32-i*.024);
     });
@@ -284,16 +341,25 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
     const traveled=ball?ball[1]/100:0;
     const approach=state.flying&&!reduce.matches ? ease((traveled-42)/28) : 0;
     const struck=state.events.some(e=>(e.t==='hit'||e.t==='ko'||e.t==='break'||e.t==='boom') && e.x>62);
-    const close=state.flying&&struck&&!reduce.matches?1:approach;
-    const zoom=Math.max(inspect,close*.88);
-    const span=Math.max(22.5,66/camera.aspect);
+    // Follow the projectile until contact, then ease into the collapse. Keeping
+    // the whole tower in the frustum matters for low shots under the high deck.
+    const close=state.flying && !reduce.matches && struck ? 1 : approach;
+    const damping=1-Math.exp(-elapsed*11);
+    const follow=inspect>.01 || struck ? 76 : T.MathUtils.clamp(traveled,56.5,79);
     const high=ball ? Math.max(0,ball[2]/100-15) : 0;
-    const framing=span*(1-zoom*.54);
-    const viewHeight=Math.max(framing,high+17.8);
-    const follow=inspect > .01 || struck ? 76:Math.min(76,traveled);
-    focus.set(56.5+(follow-56.5)*zoom, floor+(viewHeight*.30+high*.28)+zoom*1.6, 0);
-    const distance=76-zoom*43;
-    const pitch=.17+.07*zoom, yaw=-.058+.22*zoom;
+    if(!state.flying || reduce.matches) { track=0; altitude=high; center=follow; }
+    else {
+      track+=(close-track)*damping;
+      altitude+=(high-altitude)*damping;
+      center+=(follow-center)*damping;
+    }
+    const zoom=Math.max(inspect,track*.94);
+    const span=Math.max(23,66/camera.aspect);
+    const crop=Math.max(18.6,25/camera.aspect);
+    const viewHeight=Math.max(T.MathUtils.lerp(span,crop,zoom),altitude+18);
+    focus.set(56.5+(center-56.5)*zoom, floor+viewHeight*(.30+zoom*.098)+altitude*.28,0);
+    const distance=76-zoom*44;
+    const pitch=.17+.07*zoom, yaw=-.058+.22*zoom+inspect*state.orbit;
     camera.position.set(focus.x+distance*Math.sin(yaw)*Math.cos(pitch),focus.y+distance*Math.sin(pitch),distance*Math.cos(yaw)*Math.cos(pitch));
     camera.fov=2*Math.atan(viewHeight/(2*distance))*180/Math.PI;
     camera.lookAt(focus);
@@ -310,6 +376,7 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
     const shapes=new Set<T.BufferGeometry>([metal]);
     const gather=(object:T.Object3D)=>{
       if(!(object instanceof T.Mesh))return;
+      if(object instanceof T.InstancedMesh) object.dispose();
       shapes.add(object.geometry);
       for(const mat of [object.material].flat())materials.add(mat);
     };
