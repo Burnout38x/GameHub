@@ -34,8 +34,8 @@ function inspect(duel) {
   const scoreboard = duel.querySelector('[aria-label="Scoreboard"]');
   for (const points of scoreboard.querySelectorAll('strong')) {
     const box = points.getBoundingClientRect();
-    if (box.height > parseFloat(getComputedStyle(points).fontSize) * 1.8 || box.bottom > duel.querySelector('[data-renderer]').getBoundingClientRect().top) {
-      issues.push('Score wraps or clips under the stage');
+    if (box.height > parseFloat(getComputedStyle(points).fontSize) * 1.8 || box.bottom > Math.max(62,innerHeight*.2) || box.bottom > scoreboard.getBoundingClientRect().bottom) {
+      issues.push('Score wraps or clips outside the top HUD');
     }
   }
   for (const el of duel.querySelectorAll('button, a, input, [aria-label="Scoreboard"], [data-renderer]')) {
@@ -81,14 +81,14 @@ async function check(page, renderer, width, height, mobile) {
   const response = await page.goto(url.href, { timeout: 60000 });
   assert.ok(response?.ok(), `HTTP ${response?.status()}`);
   assert.equal(new URL(page.url()).pathname, url.pathname);
-  await page.locator(`[data-renderer="${renderer}"]`).waitFor({ timeout: 30000 });
-  await page.evaluate(() => document.fonts.ready);
-  assert.equal(await stage.locator('canvas').evaluate(el => !!el.getContext('webgl2')), renderer === '3d');
   await activate(button(/^The Arches/));
   await activate(button(/^Sea breeze/));
   if (mobile) await page.getByPlaceholder('Coral').fill('Oluwafunmilayomi');
   await activate(button(/^Start duel/));
   await page.locator('[data-phase="aim"]').waitFor();
+  await page.locator(`[data-renderer="${renderer}"]`).waitFor({ timeout: 30000 });
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(await stage.locator('canvas').evaluate(el => !!el.getContext('webgl2')), renderer === '3d');
   if (mobile) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await page.setViewportSize({ width, height });

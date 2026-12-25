@@ -41,7 +41,7 @@ export default function HomePage() {
     </Link>
     <Link href="/games/local/lagoon-launch" className="night-duel">
       <Image src="/covers/lagoon-launch.jpg" alt="" width={1024} height={576} unoptimized />
-      <span><small>New · Two players</small><strong>Lagoon Launch</strong>Launch three birds at the sailor pigs in a 3D duel. Pass the phone or send a link.</span>
+      <span><small>New · Two players</small><strong>Lagoon Launch</strong>Take turns across the lagoon in a 3D slingshot duel. Highest total wins.</span>
       <b>Play a duel <span aria-hidden="true">↗</span></b>
     </Link>
     <GamePicker />

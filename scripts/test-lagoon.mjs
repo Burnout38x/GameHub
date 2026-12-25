@@ -21,6 +21,7 @@ const button = (page, name) => page.getByRole('button', { name });
 try {
   const phone = await open(320);
   const desktop = await open(1280);
+  await button(phone, /The Jetty/).click();
   await button(phone, 'Play by link').click();
   await button(phone, 'Start duel').click();
   let link;

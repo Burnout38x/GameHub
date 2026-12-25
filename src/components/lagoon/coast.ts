@@ -1,12 +1,33 @@
 import * as THREE from 'three';
+import type { Course } from '@/lib/lagoon/engine';
 
 const tide = 2.3;
 const tau = Math.PI * 2;
 const point = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 type Point = THREE.Vector3;
 
-// Bake the scenery into a single vertex-coloured mesh. Only the boats, clouds
-// and sea move independently. No textures, depth passes or mirror cameras.
+// From bright morning on the jetty to the blue hour on the spire. Colours
+// are authored in sRGB and converted to linear once when the course changes.
+const light = {
+  jetty: {
+    zenith: 0x1361bf, sky: 0x43c0f1, haze: 0x8fdcea, horizon: 0xffecc4, halo: 0xffda77,
+    deep: 0x067ab7, water: 0x04bec4, sandbar: 0x57f5cb, glint: 0xffeda3,
+    cloud: 0xfffaf2, city: 0xffffff, windows: 0xcfe1ca,
+  },
+  arches: {
+    zenith: 0x60459d, sky: 0xf48591, haze: 0xffad80, horizon: 0xffdf83, halo: 0xff952d,
+    deep: 0x594ba5, water: 0x1472a2, sandbar: 0x58cac5, glint: 0xffb34b,
+    cloud: 0xffcd97, city: 0xf6b2cc, windows: 0xffd776,
+  },
+  spire: {
+    zenith: 0x101146, sky: 0x4047a3, haze: 0x7669bb, horizon: 0xf58caf, halo: 0x9abaff,
+    deep: 0x263885, water: 0x086598, sandbar: 0x24c6c1, glint: 0x87eaff,
+    cloud: 0x8d8ac1, city: 0x9182c4, windows: 0xffe7a4,
+  },
+};
+
+// Each batch can have its own atmospheric tint or motion. No textures,
+// depth passes or mirror cameras.
 const cube = new THREE.BoxGeometry().toNonIndexed();
 const pebble = new THREE.IcosahedronGeometry(1);
 const puff = new THREE.IcosahedronGeometry(1, 1);
@@ -47,7 +68,14 @@ class Scenery {
   }
 
   cloud(p: Point, w: number, h: number) {
-    this.shape(puff, p, point(w, h, .72 * w), 0xfff2e0);
+    const start = this.colors.length;
+    this.shape(puff, p, point(w, h, .72 * w), 0xffffff);
+    const white = new THREE.Color(0xffffff);
+    for (let i = start; i < this.colors.length; i += 3) {
+      const y = (this.vertices[i+1] - p.y) / h;
+      this.ink.setHex(0x9bbce8).lerp(white, THREE.MathUtils.smoothstep(y, -.96, .46));
+      this.ink.toArray(this.colors, i);
+    }
   }
 
   beam(a: Point, b: Point, width: number, color: number) {
@@ -56,12 +84,13 @@ class Scenery {
     this.shape(cube, a.clone().lerp(b, .5), scale, color, new THREE.Quaternion().setFromUnitVectors(up, delta.normalize()));
   }
 
-  add(scene: THREE.Scene) {
+  add(scene: THREE.Scene, unlit = false) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.vertices, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-    geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    const options = { vertexColors: true, side: THREE.DoubleSide };
+    if (!unlit) geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, unlit ? new THREE.MeshBasicMaterial(options) : new THREE.MeshLambertMaterial(options));
     scene.add(mesh);
     return mesh;
   }
@@ -78,10 +107,10 @@ function frond(s: Scenery, origin: Point, angle: number, length: number, lift: n
     const a = vein(t), b = vein(end);
     for (const side of [-1, 1]) {
       const rim = (f: number) => {
-        const width = .212 * length * Math.sin(Math.PI * f);
-        return vein(f).addScaledVector(v, side * width).addScaledVector(up, -width * .52).addScaledVector(u, width * .26);
+        const width = .217 * length * Math.sin(Math.PI * f);
+        return vein(f).addScaledVector(v, side * width).addScaledVector(up, -width * .63).addScaledVector(u, width * .26);
       };
-      s.quad(a, b, rim(end), rim(t + (i > 1 ? .024 : 0)), side > 0 ? color : 0x20945c);
+      s.quad(a, b, rim(end), rim(t + (i > 1 ? .024 : 0)), side > 0 ? color : i < 3 ? 0x08745a : 0x16ae6c);
     }
   }
 }
@@ -100,7 +129,7 @@ function palm(s: Scenery, base: Point, height: number, lean: number) {
     const high = j >= 7;
     frond(s, crown, j * tau / 7 + (high ? .4 : 0), height * (high ? .38 : .5),
       high ? 1.62 : .93, high ? 1.03 : 1.37 + .18 * Math.sin(j * 5),
-      [0x85c43d, 0x45bc55, 0x38ad55, 0xb4d843][j % 4]);
+      [0x83da31, 0x35d559, 0x37bf4e, 0xc4e84b][j % 4]);
   }
   const r = height * .049;
   for (let i = 0; i < 3; i++) {
@@ -120,14 +149,20 @@ function island(s: Scenery, x: number, z: number, side: number) {
     }
   }
   const local = (dx: number, h: number, dz: number) => point(x + side * dx, tide + h, z + dz);
-  palm(s, local(side > 0 ? 6.5 : 3.1, 1.75, 1), side > 0 ? 13.6 : 15.5, side * .21);
-  palm(s, local(side > 0 ? 7.3 : 5.5, 1.2, -2), 8.3, side * .18);
-  palm(s, local(1.1, 1.65, -3), 10, -side * .25);
+  palm(s, local(side > 0 ? 6.1 : 4.15, 1.65, 1), side > 0 ? 12.4 : 12.9, side * .23);
+  palm(s, local(side > 0 ? 6.8 : 5.6, 1.2, -2), 7.9, side * .245);
+  palm(s, local(2.1, 1.65, -3), 9.2, -side * .28);
   for (let j = 0; j < 6; j++) {
     const p = local(1.25 + j * 1.63, 1.68 - j * .14, 3.4 - Math.cos(j));
     s.rock(p, 1.7, 1.35, 1.4, j % 2 ? 0x198857 : 0x68b941);
     for (let k = 0; k < 6; k++) frond(s, p, k * tau / 6, 2.05 + .48 * Math.cos(j), 2.7, 1.7, k % 2 ? 0x99ce3b : 0x31b866);
-    if (j % 2) s.rock(p.clone().add(point(0, 1.64, 1)), .43, .52, .46, 0xff5734);
+    // Little hibiscus clusters in the understorey.
+    const bud = p.clone().add(point(0, 1.64 + .34 * Math.cos(j), 1.6));
+    for (let k = 0; k < 5; k++) {
+      const a = k * tau / 5;
+      s.rock(bud.clone().add(point(.33 * Math.cos(a),.32 * Math.sin(a),0)), .31,.36,.21,j % 2 ? 0xff384b : 0xff8614);
+    }
+    s.rock(bud.clone().add(point(0, 0, .24)), .19, .19, .21, 0xffdb44);
   }
   for (let i = 0; i < 5; i++) {
     const scale = 1 + .45 * Math.cos(i * 2);
@@ -135,41 +170,57 @@ function island(s: Scenery, x: number, z: number, side: number) {
   }
 }
 
-function waterfront(s: Scenery) {
-  // A stepped coastal skyline with painted balconies and glazed towers.
-  const colors = [0x4279aa, 0xef8466, 0x3389ad, 0xffad58, 0x5275a1, 0x57b7be, 0xd77672];
-  s.box(56, tide + .6, -129, 240, 1.6, 16, 0x547e85);
-  for (let i = 0; i < 40; i++) {
-    const x = -55 + i * 5.8, z = -128 + 3 * Math.cos(i * 1.3);
-    const low = Math.abs(x - 85) < 15 || Math.abs(x - 23) < 21;
-    const h = 4.2 + (1 + Math.sin(22.9 * i) * .76 + Math.cos(7.45 * i) * .24) * (low ? 2 : 9.1);
-    const w = 5 + Math.sin(i);
-    s.box(x, tide + h / 2, z, w, h, 5, colors[i % colors.length]);
-    if (h > 12) {
-      s.box(x, tide + h, z, w * .78, 1.5, 4, 0x5b7395);
-      if (i % 2) s.box(x, tide + h + 1.7, z, .27, 3.4, .27, 0x4f587a);
-      else s.box(x, tide + h + 1.3, z, w * .52, 1.2, 3, 0x467696);
+function waterfront(s: Scenery, lights: Scenery) {
+  // Keep the tallest clusters off the shot line. The low central bay lets
+  // the sun meet the water between the two halves of the skyline.
+  const colors = [0x4487aa, 0x817da5, 0x3a96ba, 0x4770a1, 0x528ab8, 0x47acbc];
+  const z = -123;
+  s.box(56, tide + .4, z, 480, 1.2, 6, 0x368da0);
+  for (let i = -22; i < 44; i++) {
+    const x = i * 5.1;
+    const cluster = Math.min(1, Math.abs(x-85)/17) * (.5 + .5 * Math.cos((x-55) * .115));
+    const h = 2 + (.24 + .76 * cluster) * (8 + 5 * Math.cos(2.47*i));
+    const w = 4.4 + Math.cos(i * 1.3);
+    const y = tide + h, front = z + Math.sin(i) * 1.6;
+    const color = colors[Math.abs(i) % colors.length];
+    s.box(x + 3, tide + h * .64, z - 11, 7.8, h * 1.28, 4, 0x5697bf);
+    s.box(x, tide + h / 2, front - 2, w, h, 4, color);
+    s.box(x - w * .39, tide + h / 2, front + .05, w * .22, h, .14, 0x36598d);
+    if (h > 7) {
+      s.box(x, y + .5, front - 2, w * .78, 1, 3, 0x4c83a1);
+      if (i % 2) s.box(x, y + 1.65, front - 2, .18, 2.4, .18, 0x355579);
+      else s.box(x, y + 1.2, front - 2, w * .5, 1.2, 2, 0x417391);
     }
-    for (let j = 3; j < h - 1; j += 2.1) {
-      s.box(x, tide + j, z + 2.54, w * (i % 3 ? .76 : 1.08), .69, .16, (j < 6 && i % 2) ? 0xffdc85 : 0x316284);
+    // Facade panels face the bay and only need a single quad each.
+    for (let j = 3; j < h - .5; j += 1.55) {
+      const t = tide + j, left = x - w * .24, right = x + w * .4;
+      const pane = (u: number, y: number) => point(u, y, front + .1);
+      const lit = Math.cos(i * 39.2 + j * 1.42) > .42;
+      (lit ? lights : s).quad(pane(left,t),pane(right,t),pane(right,t+.36),pane(left,t+.36),lit ? 0xfff3e1 : 0x68b2c0);
     }
-    s.rock(point(x, tide + 1.5, -120), 5.5, 2 + Math.sin(i), 2.1, 0x168b77);
+    s.rock(point(x, tide + .8, z + 4), 5.4, 1.4 + Math.cos(i) * .6, 2.1, 0x138278);
   }
 
-  // Single-pylon cable-stayed span, inspired by the Lekki–Ikoyi bridge.
-  const z = -87, road = 9.5;
-  s.box(55, road, z, 230, .92, 2.2, 0x566285);
-  s.box(55, road + .57, z, 230, .25, 2.25, 0xffc170);
+  // The fan of ivory cables and a single split pylon evoke Lekki–Ikoyi.
+  const span = -87, road = 7.85, mast = 30;
+  s.box(55, road, span, 234, .6, 2.2, 0x3d6393);
+  s.box(55, road + .41, span, 234, .25, 2.25, 0xffc170);
   for (let i = -48; i < 170; i += 13) {
-    if (i > -4 && i < 63) continue;
-    s.box(i, road / 2, z, 1, road, 1.5, 0x657a94);
+    if (i < -3 || i > 62) {
+      s.box(i, road / 2, span, .72, road, 1.3, 0x4c7899);
+      s.box(i, road - .58, span, 1.9, .54, 1.6, 0x587496);
+    }
+    for (let j = 0; j < 3; j++) lights.box(i+j*4.33,road+.58,span+1.1,.36,.2,.15,0xfff5cc);
   }
   for (const sign of [-1, 1]) {
-    s.beam(point(30 + sign * 2.25, 2, z), point(30, 24, z), 1.25, 0xffe2b7);
+    s.beam(point(mast + sign*2.22, 2, span),point(mast, 17.7, span),.91,0xffefd7);
+    s.beam(point(mast + sign*2.27, 2, span+.44),point(mast, 17.7, span+.44),.21,0xffc378);
     for (let k = 0; k < 7; k++) {
-      s.beam(point(30 + sign * k * .085, 23 - k * .83, z), point(30 + sign * (36 - k * 4.6), road + .5, z), .21, 0xffedc6);
+      s.beam(point(mast + sign*k*.085, 17.2 - k*.68, span),
+        point(mast + sign*(32 - k*4.1), road+.5, span),.12,0xffedcf);
     }
   }
+  lights.box(mast,17.8,span,.54,.24,.56,0xff9065);
 }
 
 function sailboat(scene: THREE.Scene, scale: number, paint: number) {
@@ -180,7 +231,8 @@ function sailboat(scene: THREE.Scene, scale: number, paint: number) {
     s.beam(point(-3, .88, .26 * d), point(3.4, .88, .26 * d), .21, 0xffdf92);
   }
   s.beam(point(.3, .65, 0), point(.3, 7.3, 0), .095, 0x654757);
-  s.triangle(point(.3, 7.3, 0), point(.3, 6.52, 0), point(-1.3, 7.15, 0), paint);
+  s.triangle(point(.3, 7.3, 0), point(.3, 6.52, 0), point(-1.3, 7.15, 0), 0x00a363);
+  s.quad(point(-.18,7.255,.02),point(-.18,6.709,.02),point(-.72,6.92,.02),point(-.72,7.204,.02),0xffffff);
   for (const d of [-1, 1]) {
     const a = point(.3 + d * .18, 1.32, 0);
     const b = point(3 * d, 1.21, 0);
@@ -196,10 +248,74 @@ function sailboat(scene: THREE.Scene, scale: number, paint: number) {
   return boat;
 }
 
+function palette() {
+  return {
+    zenith: { value: new THREE.Color() }, sky: { value: new THREE.Color() },
+    haze: { value: new THREE.Color() }, horizon: { value: new THREE.Color() },
+    halo: { value: new THREE.Color() }, glint: { value: new THREE.Color() },
+    waterColor: { value: new THREE.Color() }, deep: { value: new THREE.Color() },
+    sandbar: { value: new THREE.Color() }, night: { value: false },
+    sun: { value: point(93, 12, -174) },
+  };
+}
+
+// A screen-filling triangle pair, drawn only where opaque geometry leaves
+// the sky visible. The sun stays in the same bay when the camera swings.
+function skyDome(scene: THREE.Scene, uniforms: ReturnType<typeof palette>) {
+  const material = new THREE.ShaderMaterial({
+    uniforms, depthWrite: false,
+    vertexShader: `
+      varying vec3 look;
+      void main() {
+        vec3 ray = vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.);
+        look = (vec4(ray, 0.) * viewMatrix).xyz;
+        gl_Position = vec4(position.xy, 1., 1.);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 look;
+      uniform vec3 zenith, sky, haze, horizon, halo, sun;
+      uniform bool night;
+      void main() {
+        vec3 ray = normalize(look);
+        // Both sides of the horizon meet in the same band of haze, even
+        // above a high shot or while orbiting the towers.
+        float altitude = cameraPosition.y - 2.3;
+        float height = ray.y + altitude * inversesqrt(altitude * altitude + 205. * 205.);
+        vec3 color = mix(horizon, sky, smoothstep(-.02, .083, height));
+        color = mix(color, zenith, smoothstep(.043, .206, height));
+        vec3 delta = ray - normalize(sun - cameraPosition);
+        float d = length(delta);
+        float glow = 1. - smoothstep(.012, .18, d);
+        color = mix(color, halo, glow * glow * .67);
+        color += halo * .46 * (1. - smoothstep(.016,.059,d));
+        float disk = 1. - smoothstep(.022, .0235, d);
+        if (night) {
+          disk *= smoothstep(.0175,.019,length(delta.xy - vec2(.008,.007)));
+          vec2 cell = ray.xy * 33.;
+          float seed = fract(dot(floor(cell), vec2(.3231,.719)) * 61.371);
+          vec2 local = abs(fract(cell) - .5);
+          float star = 1. - smoothstep(.014,.093, min(local.x,local.y) * 2. + max(local.x,local.y) * .54);
+          color += star * smoothstep(.91,1.,seed) * smoothstep(.022,.11,height);
+        }
+        color = mix(color, night ? vec3(.94,1.,1.) : vec3(1.,.99,.78), disk);
+        gl_FragColor = vec4(mix(haze,color,smoothstep(0.,.026,height)),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2,2), material);
+  sky.frustumCulled = false;
+  sky.renderOrder = 2;
+  scene.add(sky);
+}
+
 // Shallow aquamarine shelves, a path of golden sunlight and broken reflections.
 // All ripples are in world units, so they stay put during a camera move.
-function sea(scene: THREE.Scene) {
+function sea(scene: THREE.Scene, colors: ReturnType<typeof palette>) {
   const uniforms = {
+    ...colors,
     clock: { value: 0 },
     firstBoat: { value: new THREE.Vector2() },
     secondBoat: { value: new THREE.Vector2() },
@@ -220,6 +336,7 @@ function sea(scene: THREE.Scene) {
     fragmentShader: `
       uniform float clock;
       uniform vec2 firstBoat, secondBoat;
+      uniform vec3 deep, waterColor, sandbar, haze, glint, sun;
       varying vec3 water;
       float noise21(vec2 p) {
         vec3 a = fract(p.xyx * vec3(.1051,.1327,.0973));
@@ -238,75 +355,122 @@ function sea(scene: THREE.Scene) {
       }
       void main() {
         vec2 p = water.xz;
-        float depth = smoothstep(12., 140., -p.y);
+        float depth = smoothstep(0., 113., -p.y);
+        float range = distance(cameraPosition.xz, p);
+        if (range > 205.) discard;
         float shoreDist = min(shore(p - vec2(13.2,-15.)), shore(p - vec2(101.,-15.)));
         float shallows = 1. - smoothstep(.98, 1.82, shoreDist);
-        vec3 color = mix(vec3(.007,.54,.63), vec3(.037,.34,.6), smoothstep(0., 75., -p.y));
-        color = mix(color, vec3(.18,.87,.64), shallows);
+        vec3 color = mix(waterColor,deep,smoothstep(-8., 72., max(-p.y,(range-80.) * .78)));
+        color *= .61 + .39 * smoothstep(0.,18.,abs(p.y - 2.));
+        color = mix(color,sandbar,shallows);
         vec2 tile = floor(p * vec2(.19,.48));
         float facet = noise21(tile + step(fract(p.x*.19), fract(p.y*.48)) * .48);
-        color *= .96 + facet * .08 + (water.y - 2.3) * .59;
+        color *= .93 + facet * .14 + (water.y - 2.3) * .98;
 
         float swell = p.y * 1.4 + sin(p.x * .32 + p.y * .61 + clock) * .61 - clock * .74;
         float ribbon = sin(swell * 1.69);
         float ripple = .57 * ribbon + .43 * sin(swell * 4. + p.x * .94 + clock);
         float glitter = noise21(floor(vec2(p.x * .51 + clock * .14, swell * 1.26)));
-        float spark = smoothstep(.81, .96, ripple) * smoothstep(.55, .88, glitter);
-        color = mix(color, vec3(.65,1.,.95), spark * .75);
+        float spark = smoothstep(.72, .97, ripple) * smoothstep(.51, .92, glitter);
+        float grazing = smoothstep(.48,.96,abs(p.x - cameraPosition.x)/range);
+        color = mix(color, sandbar + .36, spark * (.72 - .65 * grazing));
         // Reflected silhouette of the distant waterfront and its low causeway.
         float skyline = -120. + 24. * noise21(vec2(floor((p.x + ripple) * .2), .3));
-        color = mix(color, vec3(.18,.32,.47), .51 * (1. - smoothstep(skyline, skyline + 11., p.y)));
+        color = mix(color, deep * .54, .78 * (1. - smoothstep(skyline, skyline + 11., p.y)));
+        float bridge = abs(p.y + 87. + ripple * 1.3);
+        color *= .63 + .37 * smoothstep(.2,3.5,bridge);
         color = reflection(color, firstBoat, vec3(1.,.32,.13), 1., ripple);
         color = reflection(color, secondBoat, vec3(1.,.72,.3), .72, ripple);
 
-        float sunlight = abs((p.x - 52.) / (82. - p.y) - .19 + ripple * .023);
-        float glow = 1. - smoothstep(.0, .12 + depth * .07, sunlight);
-        color = mix(color, vec3(1.,.65,.24), glow * (.085 + .47 * depth));
-        float glint = smoothstep(.78, .97, ripple * .47 + glitter * .32 + glow * .59);
-        color = mix(color, vec3(1.,.95,.68), glint * glow * (1. - smoothstep(56., 119., -p.y)));
+        float sunlight = distance(normalize(p-cameraPosition.xz), normalize(sun.xz-cameraPosition.xz));
+        float glow = 1. - smoothstep(.0, .097 + depth * .05, abs(sunlight + ripple * .018));
+        color = mix(color,glint, glow * (.042 + .43 * depth));
+        float reflection = smoothstep(.8, 1.06, ripple * .45 + glitter * .38 + glow * .52);
+        color = mix(color, glint + .28, reflection * glow * (1. - smoothstep(75.,125.,-p.y)));
 
         float foam = shoreDist + .017 * ripple;
         float edge = 1. - smoothstep(.97, 1.015, foam);
         float wave = 1. - smoothstep(.005,.029,abs(foam - 1.08 - .03 * sin(clock * 1.23)));
         color = mix(color, vec3(.81,1.,.95), max(edge, wave * smoothstep(-.47,.07,ribbon)));
-        color = mix(color, vec3(1.,.72,.48), .6 * smoothstep(25., 151., -p.y));
+        // Contact shade connects the timber piles to the water. Broken
+        // reflections extend past the deck on the side facing the viewer.
+        float pier = 1. - smoothstep(36.6,37.4,abs(p.x-56.));
+        float post = abs(mod(p.x + ripple * .32 + 2., 4.) - 2.);
+        float postShadow = (1. - smoothstep(.19,.48,post)) * (1. - smoothstep(2.36,8.,p.y));
+        float shadow = 1. - smoothstep(2.56,4.6,abs(p.y - .32 + ripple * .15));
+        color *= 1. - pier * max(shadow * .66,postShadow * smoothstep(1.7,2.36,p.y) * .68);
+        color = mix(color, haze, .41 * smoothstep(54.,140.,-p.y));
+        color = mix(color, haze, smoothstep(168.,205.,range));
         gl_FragColor = vec4(color, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `,
   });
-  const surface = new THREE.Mesh(new THREE.PlaneGeometry(360, 176, 90, 72).rotateX(-Math.PI / 2), material);
+  const area = new THREE.PlaneGeometry(360, 176, 90, 72).rotateX(-Math.PI / 2);
+  // Only the outermost rows extend to the horizon. Keep the more densely
+  // tessellated patch of animated water where the player can see the swells.
+  const positions = area.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    if (Math.abs(positions.getX(i)) > 179) positions.setX(i, positions.getX(i) * 2);
+    if (Math.abs(positions.getZ(i)) > 87) positions.setZ(i, positions.getZ(i) * 4);
+  }
+  const surface = new THREE.Mesh(area, material);
   surface.position.set(55, tide, -38);
   scene.add(surface);
   return uniforms;
 }
 
 /** Build the lagoon once. Advance its gentle motion with elapsed seconds. */
-export function coast(scene: THREE.Scene): (time: number) => void {
+export function coast(scene: THREE.Scene): (time: number, course?: Course) => void {
+  const colors = palette();
+  const fog = new THREE.Fog(0xffffff, 101, 278);
+  scene.fog = fog;
+  skyDome(scene, colors);
   const land = new Scenery();
   island(land, 13.2, -15, 1);
   island(land, 101, -15, -1);
-  waterfront(land);
   land.add(scene);
 
+  const buildings = new Scenery(), lamps = new Scenery();
+  waterfront(buildings,lamps);
+  const city = buildings.add(scene,true);
+  const windows = lamps.add(scene,true);
+  windows.material.fog = false;
   const sky = new Scenery();
-  for (const [x, y, z, size] of [[-4, 29, -87, 1.3], [41, 30, -106, .8], [117, 27, -94, 1.32]]) {
+  for (const [x, y, z, size] of [[-4, 18, -107, 1.26], [43, 18.5, -110, .81], [117, 16, -111, 1.21],
+    [21, 34, -92, 1.11], [123, 34, -106, 1.6], [73, 24, -93, .54]]) {
     for (let i = -3; i <= 3; i++) {
-      const h = (1.3 + (3 - Math.abs(i)) ** 2 * .35) * size;
-      sky.cloud(point(x + i * size * 3, y + h * .36, z + Math.cos(i * 4)), 4.3 * size, h);
+      const h = (1.23 + (3 - Math.abs(i)) * (1.17 + .69 * Math.sin(i + x))) * size;
+      sky.cloud(point(x + i * size * 3.5, y + h * .72, z + Math.cos(i * 4)), (3.3 + h * .23) * size, h);
     }
   }
-  const clouds = sky.add(scene);
-  const ocean = sea(scene);
+  const clouds = sky.add(scene, true);
+  clouds.material.fog = false;
+  const ocean = sea(scene,colors);
   const near = sailboat(scene, 1, 0xff553b);
   const far = sailboat(scene, .72, 0xffae2a);
   far.rotation.y = Math.PI;
-  const animate = (time: number) => {
+  let previous: Course | undefined;
+  const animate = (time: number, course: Course = 'jetty') => {
+    if (previous !== course) {
+      previous = course;
+      const look = light[course];
+      fog.color.setHex(look.haze);
+      clouds.material.color.setHex(look.cloud);
+      city.material.color.setHex(look.city);
+      windows.material.color.setHex(look.windows);
+      colors.night.value = course === 'spire';
+      colors.sun.value.y = course === 'arches' ? 9.5 : 12;
+      colors.waterColor.value.setHex(look.water);
+      for (const key of ['sky','zenith','haze','halo','horizon','deep','glint','sandbar'] as const) {
+        colors[key].value.setHex(look[key]);
+      }
+    }
     clouds.position.x = Math.sin(time * .032) * 5;
-    near.position.set(46 + 3 * Math.sin(time * .09), tide + .09 * Math.sin(time * 1.4), -24);
+    near.position.set(44 + 1.8 * Math.sin(time * .09), tide + .09 * Math.sin(time * 1.4), -24);
     near.rotation.z = .047 * Math.cos(time * 1.2);
-    far.position.set(64 + 4 * Math.cos(time * .075), tide + .07 * Math.cos(time * 1.17), -47);
+    far.position.set(54 + 2.2 * Math.cos(time * .075), tide + .07 * Math.cos(time * 1.17), -47);
     far.rotation.z = .064 * Math.sin(time * 1.3);
     ocean.clock.value = time;
     ocean.firstBoat.value.set(near.position.x, near.position.z);

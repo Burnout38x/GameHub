@@ -5,7 +5,7 @@ import RoomHeading from '@/components/room/RoomHeading';
 import styles from './LocalSetup.module.css';
 
 /** All same-device setups share one form, with the rules and options supplied by each game. */
-export default function LocalSetup({ slug, rules, children, summary, error, onStart, action = 'Start game', disabled, extra }: {
+export default function LocalSetup({ slug, rules, children, summary, error, onStart, action = 'Start game', caption = 'Pass & play', disabled, extra }: {
   slug: string;
   rules: ReactNode;
   children: ReactNode;
@@ -13,6 +13,7 @@ export default function LocalSetup({ slug, rules, children, summary, error, onSt
   error: string;
   onStart: () => void;
   action?: string;
+  caption?: string;
   disabled?: boolean;
   extra?: ReactNode;
 }) {
@@ -20,7 +21,7 @@ export default function LocalSetup({ slug, rules, children, summary, error, onSt
   return (
     <section aria-labelledby="local-title" className={styles.setup} data-game={slug}>
       <div className={styles.intro}>
-        <RoomHeading game={game} caption="Pass & play" id="local-title" />
+        <RoomHeading game={game} caption={caption} id="local-title" />
         <p>{rules}</p>
         <Link href="/games#local" className={styles.back}>← Back to games</Link>
       </div>
