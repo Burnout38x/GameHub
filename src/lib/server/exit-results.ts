@@ -10,6 +10,10 @@ export function finalCardResolved(type: GameType, room: Pick<Room, 'status' | 'r
 
 /** A result already shown to players takes precedence over normal forfeit rules. */
 export function resolvedLiveResult({ engine, state }: LiveContext): LiveBase | null {
+  if (state.kind === 'racing' && !state.ended) {
+    const update = engine.advance(state, Date.now());
+    return 'state' in update && update.state.ended ? update.state : null;
+  }
   if (state.ended || !('phase' in state)) return null;
   // Both predictions have been compared. The two remaining Next presses only dismiss the reveal.
   if (state.kind === 'duet' && state.phase === 'reveal' && 'mode' in state && state.mode === 'predict' &&

@@ -22,6 +22,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(url);
+  await page.getByRole('link', { name: /Pass & play/i }).click();
+  await page.waitForURL(url + '?mode=local');
   await btn(page, 'Start sprint').waitFor();
   await shot(page, 'grid');
   await btn(page, 'Start sprint').tap();
@@ -31,6 +33,7 @@ try {
   await page.setViewportSize({ width: 568, height: 320 });
   await btn(page, 'Start countdown').tap();
   await page.getByText('GO!', { exact: true }).waitFor();
+  await btn(page, 'Leave race').waitFor();
   assert.equal(await page.locator('dialog canvas[aria-hidden="true"]').isVisible(),!canvasOnly);
   const box = await btn(page, 'Steer right').boundingBox();
   const nitro = await btn(page, 'Nitro').boundingBox();
@@ -44,7 +47,7 @@ try {
   await shot(page, 'sprint');
   await btn(page, 'Pause race').tap();
   await btn(page, 'Resume race').waitFor();
-  const clock = page.getByRole('progressbar');
+  const clock = page.locator('dialog progress');
   const mark = await clock.getAttribute('value');
   await page.waitForTimeout(250);
   assert.equal(await clock.getAttribute('value'), mark);
@@ -69,7 +72,7 @@ try {
   for (const marker of [300, 900, 1500, 2100]) {
     await page.waitForFunction(m=> {
       const progress = document.querySelector('dialog progress');
-      return !progress || progress.value >= m || !!document.querySelector('dialog h2');
+      return (progress && progress.value >= m) || !!document.querySelector('dialog h2,input[aria-label="Race link"]');
     }, marker, { timeout:40000 });
     if (await page.locator('dialog h2').count()) {
       await shot(page,'unexpected-stop');
@@ -84,16 +87,22 @@ try {
   const time = await page.locator('main b').first().innerText();
   await shot(page, 'result');
   await btn(page, 'Pass to the next driver').tap();
-  await page.getByText(/Last run ·/).waitFor();
+  await page.getByText('Last run', { exact: true }).waitFor();
   await btn(page, 'Pause race').tap();
   await btn(page, 'Back to grid').tap();
-  await page.reload();
+  await btn(page, 'Change game mode').tap();
+  await page.getByRole('link', { name: /Single player/i }).click();
+  await page.waitForURL(url + '?mode=solo');
   await btn(page, 'Chase your best').waitFor();
+  await btn(page, 'Start sprint').tap();
+  await page.getByText('/ 6', { exact: true }).waitFor();
+  await btn(page, 'Leave race').tap();
+  await btn(page, 'Start sprint').waitFor();
   const friend = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   friend.on('pageerror', error => errors.push(error.message));
   await friend.goto(href);
   await btn(friend, 'Race a friend · ' + time).click();
-  await friend.getByText(/Friend ·/).waitFor();
+  await friend.getByText('Friend', { exact: true }).waitFor();
   await friend.getByText('GO!', { exact: true }).waitFor();
   await friend.waitForTimeout(1750);
   await shot(friend, 'friend');

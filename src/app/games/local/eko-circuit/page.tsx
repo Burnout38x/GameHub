@@ -1,10 +1,10 @@
-import EkoCircuit from '@/components/racing/EkoCircuit';
+import ArcadeEntry from '@/components/ArcadeEntry';
 
 export const metadata = {
   title: 'Eko Circuit · GameHub',
-  description: 'A landscape car race along the Lagos waterfront. Beat five rivals or challenge a friend with your fastest run.',
+  description: 'Race five rivals solo or create a room for a two-player race along the Lagos waterfront.',
 };
 
-export default function CircuitPage() {
-  return <EkoCircuit />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
+  return <ArcadeEntry slug="eko-circuit" mode={(await searchParams).mode} />;
 }

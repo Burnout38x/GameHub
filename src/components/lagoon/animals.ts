@@ -195,11 +195,11 @@ function makeBird(ammo: Ball) {
   body.oval(c.scarf, [-.699,-.016,.243], [.183,.159,.17]);
   body.oval(0xffd660, [-.82,.011,.293], [.064,.069,.067]);
 
-  const face = eyes(.366,.745,.528,.258,c.iris,.126);
+  const face = eyes(.366,.696,.528,.258,c.iris,.126);
   face.position.y = .489;
   flock.add(body.mesh('body'), face, wing(ammo, -1), wing(ammo, 1));
   flock.name = 'bird';
-  flock.rotation.y = .834;
+  flock.rotation.y = .69;
   return flock;
 }
 
@@ -327,6 +327,9 @@ export function animateAnimal(group: THREE.Group, time: number, flying: boolean)
     face.position.y = Math.sin(t * 3) * .018;
   } else {
     const beat = Math.sin(t * 21);
+    // The eye nearest the camera stays visible when the view swings behind
+    // the launcher. Unfold into a forward-facing glide once airborne.
+    model.rotation.y = flying ? .96 + .04 * beat : .69 + .065 * Math.sin(t * 1.83);
     model.rotation.x = flying ? -.096 : .044 * Math.sin(t * 2.65);
     for (const side of sides) {
       const vane = model.getObjectByName(side > 0 ? 'right' : 'left')!;

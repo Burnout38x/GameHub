@@ -24,6 +24,7 @@ export interface LagoonMatch {
   scores: [number, number];
   /** Series scene indices, one per pair of shots. Omitted for a classic duel. */
   series?: number[];
+  solo?: boolean;
   pointsByTurn: number[];
   used: [Ball[], Ball[]];
   /** Number of completed throws across both players. */
@@ -104,7 +105,7 @@ const PIG_HP = 8;
 // Planck keeps a small skin around polygon fixtures at rest.
 const GAP = 0.015;
 
-function buildCourse(course: Course, variant: 0 | 1 | 2 = 0): WorldState {
+export function buildCourse(course: Course, variant: 0 | 1 | 2 = 0): WorldState {
   const world: WorldState = { terrain: [], bodies: [], nextId: 1 };
   for (let x = 0; x <= WORLD_WIDTH; x++) world.terrain.push(x, PLATEAU_Y);
 
@@ -257,7 +258,7 @@ export function throwBall(match: LagoonMatch, input: Throw): {
   });
   const points = shot.damage[1] + PIG_BONUS * knockouts;
   const next: LagoonMatch = {
-    ...match, turn: match.turn + 1, seat: seat === 0 ? 1 : 0,
+    ...match, turn: match.turn + (match.solo ? 2 : 1), seat: !match.solo && seat === 0 ? 1 : 0,
     worlds: [...match.worlds], scores: [...match.scores], used: [...match.used],
     pointsByTurn: [...match.pointsByTurn, points],
   };
@@ -266,7 +267,7 @@ export function throwBall(match: LagoonMatch, input: Throw): {
   next.used[seat] = [...match.used[seat], input.ammo];
   if (next.turn === (next.series?.length ?? 3) * 2) {
     next.ended = true;
-    next.winner = next.scores[0] === next.scores[1] ? null : next.scores[0] > next.scores[1] ? 0 : 1;
+    next.winner = match.solo ? null : next.scores[0] === next.scores[1] ? null : next.scores[0] > next.scores[1] ? 0 : 1;
   } else if (next.series) {
     if (next.seat === 0) {
       const scene = SCENES[next.series[next.turn / 2]];

@@ -58,6 +58,7 @@ export default function EndScreen({ room, game, players, userId, controlsOnly = 
           isPublic: room.is_public,
           answerSeconds: room.answer_seconds,
           setup: game.type === 'memory' ? { theme: room.round_state.theme }
+            : game.type === 'lagoon' ? { breeze: room.round_state.view?.breeze }
             : game.type === 'duet' ? { mode: room.round_state.view?.mode }
             : game.type === 'bowl' ? { section: room.round_state.view?.section }
             : game.type === 'dilemma' ? { topic: room.round_state.view?.topic } : undefined,
@@ -91,7 +92,9 @@ export default function EndScreen({ room, game, players, userId, controlsOnly = 
           {podium}
           <p className="mt-3 text-sm text-white/70">
             You earned {myScore} leaderboard {myScore === 1 ? 'point' : 'points'}.
-            {game.type === 'bowl' ? ' Each correct answer counts once.' : game.type === 'dilemma' ? ' Match points are divided by 100 and rounded.' : ' Each hand won counts once.'}
+            {game.type === 'racing' ? ' One point for finishing, plus one for a win.'
+              : game.type === 'lagoon' ? ' Match points are divided by 100 and rounded.'
+              : game.type === 'bowl' ? ' Each correct answer counts once.' : game.type === 'dilemma' ? ' Match points are divided by 100 and rounded.' : ' Each hand won counts once.'}
           </p>
         </div> : <section className="w-full min-w-0" aria-labelledby="final-scores-title">
           <h2 id="final-scores-title" className="mb-3 text-left text-sm font-bold text-white/70">{shared ? 'Shared points' : battle ? 'Leaderboard points' : 'Final scores'}</h2>

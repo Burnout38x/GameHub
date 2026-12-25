@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 
-const url = new URL('/games/local/lagoon-launch', process.env.GAMEHUB_URL || 'http://127.0.0.1:3000');
+const url = new URL('/games/local/lagoon-launch?mode=local', process.env.GAMEHUB_URL || 'http://127.0.0.1:3000');
 const failures = [];
 
 // A scene can keep reporting three pigs after the first rebuild accidentally
@@ -62,7 +62,7 @@ async function check(page, renderer, width, height, mobile) {
   const button = name => page.getByRole('button', { name });
   const activate = locator => mobile ? locator.tap() : locator.click();
   const stage = page.locator('[data-renderer]');
-  const image = stage.getByRole('img', { name: /Slingshot.*3 sailor pigs/i });
+  const image = stage.getByRole('application', { name: /3 sailor pigs/i });
   const duel = page.locator('[data-phase]');
   async function checkPhase(phase) {
     await page.locator(`[data-phase="${phase}"]`).waitFor();
@@ -100,21 +100,18 @@ async function check(page, renderer, width, height, mobile) {
   const kingfisher = button(/^Kingfisher/);
   const hornbill = button(/^Hornbill/);
   const sunbird = button(/^Sunbird/);
-  const angle = page.getByRole('slider', { name: 'Angle' });
-  const power = page.getByRole('slider', { name: 'Power' });
+  assert.equal(await page.getByRole('slider').count(), 0);
   assert.equal(await kingfisher.getAttribute('aria-pressed'), 'true');
   await activate(sunbird);
   assert.equal(await sunbird.getAttribute('aria-pressed'), 'true');
   await activate(hornbill);
   assert.equal(await hornbill.getAttribute('aria-pressed'), 'true');
   assert.equal(await sunbird.getAttribute('aria-pressed'), 'false');
-  const start = Number(await angle.inputValue());
-  await angle.press('ArrowRight');
-  assert.equal(Number(await angle.inputValue()), start + 1);
-  const previous = await power.inputValue();
-  await activate(power);
-  assert.notEqual(await power.inputValue(), previous, 'Power slider ignored the press');
-
+  await image.press('ArrowUp');
+  await image.press('ArrowRight');
+  await page.getByText('40° · ←→ 40%').waitFor();
+  await image.press('Escape');
+  assert.equal(await stage.getAttribute('data-pulling'), 'false');
   const wide = await image.getAttribute('viewBox');
   await activate(button('Inspect pig towers'));
   const back = button('Return to the slingshot');
@@ -126,18 +123,30 @@ async function check(page, renderer, width, height, mobile) {
   await activate(back);
   assert.equal(await button('Inspect pig towers').getAttribute('aria-pressed'), 'false');
   assert.equal(await image.getAttribute('viewBox'), wide);
-  assert.equal(Number(await angle.inputValue()), start + 1);
   assert.equal(await hornbill.getAttribute('aria-pressed'), 'true');
 
-  await activate(button(/^Launch/));
+  const x = Math.round(width * .21), y = Math.round(height * .55);
+  const pull = async () => {
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x-43,y+25,{steps:3});
+    await page.locator('[data-pulling=true]').waitFor();
+  };
+  await pull();
+  await page.mouse.move(x,y);
+  await page.mouse.up();
+  await checkPhase('aim');
+  assert.equal(await stage.getAttribute('data-pulling'), 'false');
+  await pull();
+  await page.mouse.up();
   await checkPhase('handoff');
   await activate(button(/^Pass to Teal/));
   await checkPhase('aim');
   assert.equal(await kingfisher.getAttribute('aria-pressed'), 'true');
-  await activate(button('New game'));
+  await activate(button('Exit duel'));
   await activate(button('Keep playing'));
   await checkPhase('aim');
-  await activate(button('New game'));
+  await activate(button('Exit duel'));
   await activate(button('Leave duel'));
   await button(/^Start duel/).waitFor();
   assert.equal(await duel.count(), 0);

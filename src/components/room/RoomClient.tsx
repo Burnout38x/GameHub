@@ -110,7 +110,7 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
   // Kick players back to /games when the room closes under them (host left / too few players).
   useEffect(() => {
     if (!bundle) return;
-    battleLiveRef.current = (bundle.game.type === 'battle' || (isLiveType(bundle.game.type) && !isUntimedPairGame(bundle.game.type))) && bundle.room.status === 'playing';
+    battleLiveRef.current = (bundle.game.type === 'battle' || (isLiveType(bundle.game.type) && bundle.game.type !== 'lagoon' && !isUntimedPairGame(bundle.game.type))) && bundle.room.status === 'playing';
     const { room, players } = bundle;
     const amIn = players.some((p) => p.profile_id === userId);
     const closedReason = room.status === 'finished' ? room.round_state?.closedReason : null;
@@ -172,7 +172,7 @@ function RoomStage({ full, code, inRoom, connectionNotice }: {
     <div className={`mx-auto flex w-full ${game.type === 'whot' ? 'max-w-4xl' : 'max-w-2xl'} flex-col gap-4`}>
       {connectionNotice}
       <LivePlay key={room.id} code={code} view={room.round_state?.view} userId={userId} refresh={refresh} />
-      <LeaveButton code={code} status={room.status} isHost={room.host_id === userId} concedes={!isUntimedPairGame(game.type)} />
+      {game.type !== 'lagoon' && game.type !== 'racing' && <LeaveButton code={code} status={room.status} isHost={room.host_id === userId} concedes={!isUntimedPairGame(game.type)} />}
     </div>
   );
   if (room.status === 'finished' && game.type === 'battle') return <>{connectionNotice}<BattleResultBanner room={room} players={players} /><EndScreen {...full} /></>;

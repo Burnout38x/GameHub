@@ -1,10 +1,10 @@
-import LagoonLaunch from '@/components/lagoon/LagoonLaunch';
+import ArcadeEntry from '@/components/ArcadeEntry';
 
 export const metadata = {
   title: 'Lagoon Launch · GameHub',
-  description: 'A two-player slingshot duel over the Lagos lagoon. Play on one device or send each other a turn link.',
+  description: 'Pull back and release to play a solo challenge or host a two-player slingshot room.',
 };
 
-export default function LagoonPage() {
-  return <LagoonLaunch />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
+  return <ArcadeEntry slug="lagoon-launch" mode={(await searchParams).mode} />;
 }

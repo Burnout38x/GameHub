@@ -36,13 +36,13 @@ export default function HomePage() {
     </section>
     <Link href="/games/local/eko-circuit" className="night-duel night-circuit">
       <Image src="/covers/eko-circuit.webp" alt="" width={960} height={540} />
-      <span><small>New · Landscape racing</small><strong>Eko Circuit</strong>Outrun five rivals on the Lagos waterfront. Send your fastest run to a friend.</span>
+      <span><small>New · Landscape racing</small><strong>Eko Circuit</strong>Race a friend live on the Lagos waterfront or take on five rivals solo.</span>
       <b>Race now <span aria-hidden="true">↗</span></b>
     </Link>
     <Link href="/games/local/lagoon-launch" className="night-duel">
       <Image src="/covers/lagoon-launch.jpg" alt="" width={1024} height={576} unoptimized />
-      <span><small>New · Two players</small><strong>Lagoon Launch</strong>Take turns across the lagoon in a 3D slingshot duel. Highest total wins.</span>
-      <b>Play a duel <span aria-hidden="true">↗</span></b>
+      <span><small>New · 3D slingshot</small><strong>Lagoon Launch</strong>Pull back and release to topple the towers. Beat your best or challenge a friend.</span>
+      <b>Play now <span aria-hidden="true">↗</span></b>
     </Link>
     <GamePicker />
   </div>;

@@ -2,7 +2,7 @@
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
-const url = new URL('/games/local/lagoon-launch',process.env.GAMEHUB_URL || 'http://127.0.0.1:3000');
+const url = new URL('/games/local/lagoon-launch?mode=local',process.env.GAMEHUB_URL || 'http://127.0.0.1:3000');
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
   args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
@@ -39,7 +39,7 @@ try {
   await capture(player,'towers',550);
   await button(player,'Return to the slingshot').tap();
   await capture(player,'lagoon',650);
-  await button(player,/^Launch/).tap();
+  await player.getByRole('application', { name: /^Slingshot/ }).press('Enter');
   await abilityButton(player).waitFor();
   await capture(player,'flight',220);
   await player.locator('[data-renderer]').tap({position:{x:310,y:150}});
@@ -57,7 +57,7 @@ try {
   await button(partner,'Skip replay').tap();
   await button(partner, 'Take your shot').tap();
   await button(partner,/^Sunbird/).tap();
-  await button(partner,/^Launch/).tap();
+  await partner.getByRole('application', { name: /^Slingshot/ }).press('Enter');
   await button(partner,'Use Sun flare').tap();
   const second=await partner.getByLabel('Turn link').inputValue();
   assert.ok(second.startsWith(link+'-b'));

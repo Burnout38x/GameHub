@@ -52,7 +52,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
     if (!inRoom) return players.length >= capacity ? 'All seats are taken. Try a different room.' : 'Join to play when the host starts.';
     if (isBattle) return room.mode === 'coop' ? 'Exactly two players, side by side against the Machine.' : 'Exactly two players. May the best fortress win.';
     if (isPredict) return game.config?.freeText ? 'Both players answer privately before comparing memories.' : 'Exactly two players. You’ll take turns answering and predicting.';
-    if (isUntimedPairGame(game.type)) return canStart ? 'Both players are here.' : 'Exactly two players. Invite your partner to join.';
+    if (game.type === 'lagoon' || game.type === 'racing' || isUntimedPairGame(game.type)) return canStart ? 'Both players are here.' : 'Exactly two players. Invite your partner to join.';
     if (game.type === 'whot') return 'Two to four players around the table.';
     if (needsPartner) return 'At least two players are needed to start.';
     return isHost ? 'Invite your group or start a solo game.' : 'Play together on your own devices.';

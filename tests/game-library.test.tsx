@@ -118,14 +118,14 @@ test('new strategy games retain distinct solo and online launch flows', () => {
   cleanup();
 });
 
-test('a catalog outage preserves all four solo routes without offering offline rooms', async t => {
+test('a catalog outage preserves all five solo routes without offering offline rooms', async t => {
   const { SOLO_FALLBACK } = await import('../src/lib/game-library');
   const view = render(<GameLibrary online={SOLO_FALLBACK} local={LOCAL_GAMES} />);
   t.after(cleanup);
   assert.equal(view.queryByRole('link', { name: /Create .* room/ }), null);
-  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 4' }));
+  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 5' }));
   assert.equal(window.location.hash, '#solo');
-  assert.equal(view.getByRole('link', { name: 'Race five rivals in Eko Circuit' }).getAttribute('href'), '/games/local/eko-circuit');
+  assert.equal(view.getByRole('link', { name: 'Race five rivals in Eko Circuit' }).getAttribute('href'), '/games/local/eko-circuit?mode=solo');
   for (const { slug } of SOLO_FALLBACK) assert.ok(view.container.querySelector(`a[href="/play/${slug}"]`));
   fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
   assert.equal(window.location.hash, '');
@@ -158,12 +158,12 @@ test('a small solo selection shares one grid with per-game categories and no emp
   const { SOLO_FALLBACK } = await import('../src/lib/game-library');
   const view = render(<GameLibrary online={SOLO_FALLBACK} local={LOCAL_GAMES} />);
   t.after(cleanup);
-  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 4' }));
+  fireEvent.click(view.getByRole('button', { name: 'Solo adventures 5' }));
   const shelf = view.getByRole('region', { name: 'Solo adventures' });
   assert.equal(shelf.querySelectorAll('.library-grid').length, 1);
-  assert.equal(shelf.querySelectorAll('article').length, 4);
+  assert.equal(shelf.querySelectorAll('article').length, 5);
   const labels = [...shelf.querySelectorAll('.library-category')].map(label => label.textContent);
-  assert.deepEqual(labels.sort(), ['Action & strategy', 'Action & strategy', 'Board games', 'Card games']);
+  assert.deepEqual(labels.sort(), ['Action & strategy', 'Action & strategy', 'Action & strategy', 'Board games', 'Card games']);
   fireEvent.click(view.getByText('Categories · All games'));
   const categoryChoices = view.getByRole('group', { name: 'Game categories' });
   assert.equal(categoryChoices.querySelectorAll('button').length, 4);
@@ -189,5 +189,5 @@ test('a local-only search hit does not advertise that mechanic in online rooms',
   assert.ok(view.getByRole('button', { name: 'Online rooms 0' }));
   assert.equal(view.queryByRole('link', { name: 'Create Brain Bowl room' }), null);
   fireEvent.click(view.getByRole('button', { name: 'Reset filters' }));
-  assert.equal(view.getByRole('link', { name: 'Play Lagoon Launch on one device or by link' }).getAttribute('href'), '/games/local/lagoon-launch');
+  assert.equal(view.getByRole('link', { name: 'Play Lagoon Launch on one device or by link' }).getAttribute('href'), '/games/local/lagoon-launch?mode=local');
 });

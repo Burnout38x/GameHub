@@ -42,11 +42,11 @@ export function deadlinePassed(deadline: string | null | undefined, now: number 
 /** Most players a room of this game type can hold. Mirrored by the social invitation SQL. */
 export function minimumRoomPlayers(type: string, slug?: string): number {
   if (slug === 'would-you-rather' || slug === 'two-minute-challenge') return 2;
-  return ['predict', 'battle', 'market', 'rule', 'chain', 'dilemma', 'whot', 'duet', 'postcard'].includes(type) ? 2 : 1;
+  return ['predict', 'battle', 'market', 'rule', 'chain', 'dilemma', 'whot', 'duet', 'postcard', 'lagoon', 'racing'].includes(type) ? 2 : 1;
 }
 
 export function roomCapacity(gameType: string | null | undefined): number {
-  if (gameType === 'predict' || gameType === 'battle' || gameType === 'duet' || gameType === 'postcard') return 2;
+  if (gameType === 'predict' || gameType === 'battle' || gameType === 'duet' || gameType === 'postcard' || gameType === 'lagoon' || gameType === 'racing') return 2;
   return gameType === 'market' || gameType === 'whot' ? 4 : 10;
 }
 

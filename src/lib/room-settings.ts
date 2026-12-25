@@ -22,6 +22,8 @@ export function roundUnit(game: GameKey) {
   if (game.type === 'chain' || (game.type === 'prompt' && isTurnBased(game.slug, game.type))) return 'turn';
   if (game.type === 'predict' || game.type === 'quiz' || game.type === 'bowl') return 'question';
   if (game.type === 'prompt') return 'prompt';
+  if (game.type === 'racing') return 'race';
+  if (game.type === 'lagoon') return 'scene';
   if (game.type === 'whot') return 'hand';
   if (game.type === 'duet') return 'card';
   if (game.type === 'postcard') return 'stop';
@@ -34,6 +36,8 @@ export function roomLength(game: GameKey, rounds: number) {
 }
 
 const instructions: Record<string, string> = {
+  'lagoon-launch': 'Pull the bird back and release. Tap in flight for a special move. Take one shot each per scene. Highest total wins.',
+  'eko-circuit': 'Race head to head on the Lagos waterfront. Turn your phone sideways, get ready and beat your opponent to the finish.',
   'doctor-dash': 'Choose the correct answer for a point. Check the medical fact after the reveal.',
   'emoji-movie': 'Read the emoji clue and pick the film. You can ask for a hint before locking in.',
   'riddle-rush': 'Solve the riddle and lock in one answer. Each correct choice earns a point.',
@@ -67,6 +71,8 @@ export function roomInstructions(game: GameKey & { description: string }) {
 
 export function roomPace(type: Game['type'], rounds: number, seconds: number | null): Pick<Room, 'total_rounds' | 'answer_seconds'> {
   switch (type) {
+    case 'lagoon': return { total_rounds: rounds === 6 ? 6 : 3, answer_seconds: null };
+    case 'racing': return { total_rounds: 1, answer_seconds: null };
     case 'duet': return { total_rounds: gameLength(rounds), answer_seconds: null };
     case 'postcard': return { total_rounds: tripLength(rounds), answer_seconds: null };
     case 'bowl': return { total_rounds: Math.max(MIN_QUESTIONS, Math.min(MAX_QUESTIONS, rounds)), answer_seconds: Math.max(8, Math.min(60, seconds ?? DEFAULT_SECONDS)) };
