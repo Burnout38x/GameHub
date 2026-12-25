@@ -44,7 +44,7 @@ try {
   await capture(player,'flight',220);
   await player.locator('[data-renderer]').tap({position:{x:310,y:150}});
   await abilityButton(player).waitFor({state:'detached'});
-  await button(player,'Skip replay').tap();
+  await button(player,'Skip to result').tap();
   const link=await player.getByLabel('Turn link').inputValue();
   assert.match(new URL(link).hash,/^#v3-c-j-s35045/);
   await partner.goto(link);

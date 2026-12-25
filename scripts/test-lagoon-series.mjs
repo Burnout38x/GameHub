@@ -118,7 +118,7 @@ async function duel(phone, partner) {
     if (!seat) await capture(page, `${mode}-scene-${round + 1}`);
     await button(page, /^Launch/).click();
     if (linked && turn === 1) await button(page, 'Use Gust').click();
-    else await button(page, 'Skip replay').click();
+    else await button(page, 'Skip to result').click();
     await phase(page, nextPhase);
     const before = totals;
     totals = await scores(page);

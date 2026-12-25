@@ -298,7 +298,7 @@ export default function LagoonLaunch() {
         <Portrait ammo={aim.ammo}/><span>{ability.name}<small>{ability.hint}</small></span>
         <i style={{ transform: 'scaleX(' + (1 - frame/(until+1)) + ')' }}/>
       </button> : <p>{!live ? players[seat] + ' · Replay' : playing.replay.abilityFrame !== undefined ? ability.name + ' activated' : 'Shot landed'}</p>}
-      <button className={styles.skip} onClick={stopReplay}>Skip replay</button>
+      <button className={styles.skip} onClick={stopReplay}>{live ? 'Skip to result' : 'Skip replay'}</button>
     </div>}
 
     {summary && shot && <div className={styles.shade}>
