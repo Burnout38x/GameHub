@@ -74,3 +74,18 @@
 @media (orientation:portrait) {
   .hud,.steering,.pedals { display:none; }
 }
+.track:not([data-renderer="3d"]) .camera { display:none; }
+.track[data-renderer="3d"] .hud .camera + button { margin-left:0; }
+.camera[aria-pressed=true] { color:#99ffdf; box-shadow:inset 0 0 0 1px #96f5e1; }
+.pedals button[data-boost] { position:relative; overflow:hidden; }
+.pedals button[data-boost=charging],.pedals button[data-boost=gravel] {
+  background:#17162cec; color:#b5e5e0; border-color:#7eaca9;
+}
+.pedals button[data-boost=active] { background:#ffd575; border-color:#fff2b3; box-shadow:0 0 18px #ff942fa6; }
+.pedals button[data-boost] i { display:none; }
+.pedals button[data-boost=charging] i { display:block; position:absolute; bottom:10%; left:17%; right:17%; height:6%; border-radius:1rem; background:#72f9d5; transform-origin:left; }
+@media (max-width:545px) {
+  .hud .clock { display:none; }
+  .hud div { width:min(30vw,9.2rem); }
+  .hud span { font-size:.56rem; }
+}

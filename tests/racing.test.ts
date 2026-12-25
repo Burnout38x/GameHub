@@ -29,11 +29,50 @@ test('Eko Circuit rewards cornering and boost timing. A clean run can win from l
 test('Shared race replays exactly and rejects invalid, incomplete or extended challenges', () => {
   const { inputs, me } = race(true, true);
   const hash = encodeRun(inputs);
-  assert.deepEqual(decodeRun(hash), { inputs, ms: me.finish });
+  assert.match(hash, /^#eko2-/);
+  assert.deepEqual(decodeRun(hash), { inputs, ms: me.finish, version: 2 });
   assert.equal(startingGrid(true)[0].id, 6);
-  for (const invalid of ['', '#eko1-!', '#eko1-a', '#eko1-' + 'B'.repeat(4001), encodeRun([BRAKE]), encodeRun([...inputs, 0])]) {
+  for (const invalid of ['', '#eko1-!', '#eko1-a', '#eko1-' + 'B'.repeat(4001), '#eko2-?', hash.replace('#eko2-', '#eko3-'),
+    encodeRun([BRAKE]), encodeRun([...inputs, 0]), encodeRun(inputs.slice(0, -1))]) {
     assert.equal(decodeRun(invalid), null);
   }
+});
+
+test('a recorded v1 link keeps its original input sequence, time and head-to-head physics', () => {
+  // Captured before the handling update. A shared start, simultaneous steer
+  // and boost, then a tap of the brake and seven ticks of left steering.
+  const link = '#eko1-OlAEAGHw' + '8PDw'.repeat(36) + '8HA';
+  const run = decodeRun(link);
+  assert.ok(run);
+  assert.equal(run.version, 1);
+  assert.equal(run.ms, 59543);
+  assert.equal(run.inputs.length, 1787);
+  assert.equal(encodeRun(run.inputs, run.version), link);
+  const driver = car(), [ghost] = startingGrid(true);
+  for (const [tick, input] of run.inputs.entries()) {
+    drive(driver, input, tick, run.version);
+    drive(ghost, input, tick, run.version);
+    assert.equal(driver.distance, ghost.distance);
+    assert.equal(driver.x, ghost.x);
+  }
+  assert.equal(driver.finish, run.ms);
+  assert.equal(ghost.finish, run.ms);
+  assert.equal(position(driver, [ghost]), 1);
+});
+
+test('v2 ghost input is independent of the challenger and stops at the original finish', () => {
+  const original = race(true, true);
+  const run = decodeRun(encodeRun(original.inputs));
+  assert.ok(run);
+  const [ghost] = startingGrid(true);
+  const challenger = car();
+  for (const [tick, input] of run.inputs.entries()) {
+    drive(challenger, tick % 2 ? LEFT : BRAKE, tick, run.version);
+    drive(ghost, input, tick, run.version);
+  }
+  drive(ghost, BRAKE, run.inputs.length, run.version);
+  assert.deepEqual(ghost, { ...original.me, id: 6 });
+  assert.equal(position(challenger, [ghost]), 2);
 });
 test('Braking cancels boosts, shoulders lose speed, held steering stays in bounds', () => {
   const me = car();
@@ -61,4 +100,82 @@ test('Holding nitro cannot trigger a second boost without a fresh press', () => 
   drive(me, 0, 2);
   drive(me, NITRO, 3);
   assert.ok(me.boost > 0);
+});
+
+test('a tap makes a small correction, a held turn builds smoothly, braking at rest cannot move sideways', () => {
+  const tap = { ...car(), speed: 65 }, hold = { ...tap }, stopped = { ...car(), charge: 0 };
+  for (let i = 0; i < HZ; i++) {
+    drive(tap, i === 0 ? RIGHT : 0, i);
+    drive(hold, i < 9 ? RIGHT : 0, i);
+    drive(stopped, BRAKE | LEFT, i);
+  }
+  assert.ok(tap.x > .02 && tap.x < .1);
+  assert.ok(hold.x > .4 && hold.x < .65);
+  assert.ok(Math.abs(hold.lateral) < .01);
+  assert.equal(stopped.x, 0);
+  assert.equal(stopped.charge, 0);
+  assert.equal(stopped.braking, true);
+});
+
+test('braking into the tight right bend reduces slip and restores steering authority', () => {
+  const hot = { ...car(), distance: 1520, speed: 65 };
+  const careful = { ...hot };
+  for (let i = 0; i < 20; i++) {
+    drive(hot, RIGHT, i);
+    drive(careful, RIGHT | (i < 11 ? BRAKE : 0), i);
+  }
+  assert.ok(careful.speed < hot.speed);
+  assert.ok(careful.slip < .15 && hot.slip > .4);
+  assert.ok(careful.x > hot.x);
+});
+
+test('deep gravel costs more than touching the edge and a driver can steer back out', () => {
+  const edge = { ...car(), speed: 65, x: 1.01 };
+  const deep = { ...edge, x: 1.32 };
+  for (let i = 0; i < HZ; i++) {
+    drive(edge, NITRO, i);
+    drive(deep, NITRO, i);
+  }
+  assert.equal(deep.boost, 0);
+  assert.equal(deep.charge, 100);
+  assert.ok(deep.speed < edge.speed - 10);
+  for (let i = HZ; i < 2 * HZ; i++) drive(deep, deep.x > .3 ? LEFT : 0, i);
+  assert.ok(Math.abs(deep.x) < .5);
+});
+
+test('a driver who makes corrections every 200 ms can beat the pack with well-timed boosts', () => {
+  const me = car();
+  const rivals = startingGrid(false);
+  let steering = 0;
+  for (let tick = 0; tick < MAX_TICKS && !me.finish; tick++) {
+    if (tick % 6 === 0) {
+      const correction = bend(me.distance + 15) * .8 - me.x * 3 - me.steer;
+      steering = correction > .15 ? RIGHT : correction < -.15 ? LEFT : 0;
+    }
+    const exit = Math.abs(bend(me.distance)) < .5 && Math.abs(bend(me.distance + 69)) < .35;
+    drive(me, steering | (me.charge === 100 && exit ? NITRO : 0), tick);
+    rivals.forEach(c => paceCar(c, tick));
+  }
+  assert.ok(me.finish);
+  assert.equal(position(me, rivals), 1);
+  assert.ok(me.finish < race(true, false).me.finish!);
+});
+
+test('five opponents follow distinct continuous lines and finish without clipping through each other', () => {
+  const racers = startingGrid(false);
+  for (let tick = 0; tick < MAX_TICKS && racers.some(c => !c.finish); tick++) {
+    for (const c of racers) {
+      const { x, distance } = c;
+      paceCar(c, tick);
+      assert.ok(Math.abs(c.x) <= 1 && Math.abs(c.x - x) < .08);
+      assert.ok(c.distance >= distance && c.distance <= distance + 82 / HZ + 1e-9);
+    }
+    for (const a of racers) for (const b of racers) {
+      if (a.id >= b.id || a.finish || b.finish) continue;
+      assert.ok(Math.abs(a.distance - b.distance) > 4.4 || Math.abs(a.x - b.x) > .32);
+    }
+  }
+  const times = racers.map(c => c.finish);
+  assert.ok(times.every(ms => ms && ms < MAX_TICKS / HZ * 1000));
+  assert.equal(new Set(times).size, 5);
 });

@@ -50,7 +50,7 @@ function halo(c: Ctx, color: string, x: number, y: number, radius: number) {
 
 // Static artwork is rasterized once, including the hundreds of small windows.
 // All dimensions in this illustration are fractions of the viewport height.
-function waterfront(c: Ctx, width: number) {
+export function waterfront(c: Ctx, width: number) {
   const sun = width * .58;
   c.fillStyle = gradient(c, 0, WATER, '#44367e', '#b85391', '#f9807a', '#ffae6b', '#ffd991');
   c.fillRect(0, 0, width, WATER);
