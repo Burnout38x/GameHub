@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { bend, type Car } from '@/lib/racing/engine';
+import { TRACK, bend, type Car } from '@/lib/racing/engine';
 import { createCourse, ROAD, station, texture } from './course';
 import { makeVehicle } from './vehicles';
 import { waterfront } from './paint';
@@ -38,7 +38,7 @@ function tyreDust(scene:T.Scene) {
 }
 
 /** Rendering never mutates the physics, input stream or clock. */
-export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[]) {
+export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[],length=TRACK) {
   const renderer = new T.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
   const scene = new T.Scene();
   const skyMap = sky();
@@ -51,7 +51,7 @@ export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[]) {
   const rim=new T.DirectionalLight(0xd7ecff,1.32);
   rim.position.set(24,15,20);
   scene.add(ambient,sun,rim);
-  const displayCourse=createCourse(scene);
+  const displayCourse=createCourse(scene,length);
   const smoke=tyreDust(scene);
   const shade=new T.MeshBasicMaterial({
     map:texture(96,96,c=>{
@@ -96,10 +96,21 @@ export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[]) {
   });
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   let width=0,height=0,boost=0,previous=0;
+  let lastPaint=0,slow=0,quality=1;
   function render(w:number,h:number,time:number,low:boolean) {
-    if(w!==width || h!==height){
+    // Downscale only the 3D layer on consistently slow devices. Keep
+    // text, controls and the fixed simulation rate independent of the GPU.
+    const now=performance.now(), interval=now-lastPaint;
+    lastPaint=now;
+    const resized=w!==width || h!==height;
+    if (resized) { slow=0; quality=1; }
+    else if (interval>50 && interval<500) slow++;
+    else slow=Math.max(0,slow-1);
+    const reduce=slow>=10 && quality>.7;
+    if (reduce) { quality*=.8; slow=0; }
+    if(resized || reduce){
       width=w; height=h;
-      renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.6,1680/w,960/h));
+      renderer.setPixelRatio(quality*Math.min(devicePixelRatio||1,1.6,1680/w,960/h));
       renderer.setSize(w,h,false);
       camera.aspect=w/h;
     }
@@ -117,11 +128,11 @@ export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[]) {
       const coast=car.finish===null ? 0 : Math.max(0,time-car.finish/1000)*car.speed;
       const distance=car.distance+coast;
       const delta=distance-me.distance;
-      group.visible=i===0 ? !low : delta> (low?1:-3.9) && delta<240 && coast<90;
+      group.visible=i===0 ? !low : delta> (low?1:-4.8) && delta<240 && coast<90;
       if(!group.visible) continue;
       if(i) {
         const separation=Math.max(Math.abs(delta)/4.7,Math.abs(car.x-me.x)*ROAD/2.45);
-        const fade=clamp((separation-.15)/.85,.09,1)*clamp(1+delta/4,0,1)*clamp((90-coast)/40,0,1);
+        const fade=clamp((separation-.15)/.85,.09,1)*clamp(1+delta/4.8,0,1)*clamp((90-coast)/40,0,1);
         for(const [source,copy] of translucent) copy.opacity=source.opacity*fade;
         if(marker) marker.rotation.y=time*2;
       }
@@ -137,7 +148,7 @@ export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[]) {
     const course=station(me.distance);
     const x=me.x*ROAD;
     const view=station(me.distance+(low?1.2:-7.5));
-    const behind=low?x:clamp(x*.87-(reduced?0:me.lateral*.24),-6.68,6.68);
+    const behind=low?x:clamp(x*.87-(reduced?0:me.lateral*.24),-8.65,8.65);
     camera.position.copy(view.at(behind,low?1.17:3.06+(reduced?0:pace*.12)));
     const look=station(me.distance+19);
     camera.lookAt(look.at(x*(low ? .94 : .75)+bend(me.distance+33)*.53,.07));
@@ -167,6 +178,7 @@ export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[]) {
     });
     geometry.forEach(g=>g.dispose());
     renderer.dispose();
+    if (!canvas.isConnected) renderer.forceContextLoss();
   }
   return {render,dispose};
 }

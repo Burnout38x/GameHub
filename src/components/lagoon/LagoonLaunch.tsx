@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import { SCENES, randomSeries } from '@/lib/lagoon/series';
 import { useEffect, useEffectEvent, useState, useRef } from 'react';
+import { useArcadeSignal } from '@/components/live/useArcadeSignal';
+import { isRecord } from '@/lib/live/types';
 import { boardAt } from '@/lib/lagoon/live';
 import { SaveShot, type Online } from './LagoonLive';
 import LeaveButton from '@/components/room/LeaveButton';
-import { BIRD_ABILITIES, PIG_BONUS, createLagoon, lagoonWind, throwBall, type LagoonMatch, type Throw } from '@/lib/lagoon/engine';
+import { BIRD_ABILITIES, PIG_BONUS, createLagoon, isThrow, lagoonWind, throwBall, type LagoonMatch, type Throw } from '@/lib/lagoon/engine';
 import { decodeChallenge, encodeChallenge, replayChallenge, type Challenge } from '@/lib/lagoon/challenge';
 import CourseArt from './CourseArt';
 import LagoonSetup, { Guide, ammo, courses, sides, type Settings } from './LagoonSetup';
@@ -19,7 +21,8 @@ const opening: Throw = { angle: 35, power: .45, ammo: 'stone' };
 type LastShot = NonNullable<ReturnType<typeof replayChallenge>['last']>;
 type Session = {
   match: LagoonMatch; moves: Throw[]; explicitReplay?: boolean;
-  last: LastShot | null; phase: 'aim' | 'replay' | 'handoff' | 'result' | 'waiting' | 'saving';
+  last: LastShot | null; phase: 'aim' | 'replay' | 'handoff' | 'result' | 'waiting' | 'saving' | 'spectating';
+  remote?: Throw; pulling?: boolean; actor?: string;
   received: boolean;
 };
 function nextAim(match: LagoonMatch): Throw {
@@ -56,9 +59,25 @@ function SendLink({ challenge, finished }: { challenge: Challenge; finished: boo
 }
 
 function onlineTurn({view,userId}: Online): Session {
+  if (view.ended) {
+    const turn = view.shots.length-1;
+    return spectate(boardAt(view,turn),view.shots[turn].move);
+  }
   const match = boardAt(view);
   return { match, moves: [], last: null, received: false,
     phase: view.players[match.seat].id === userId ? 'aim' : 'waiting' };
+}
+
+// A spectator can render the same shot from its inputs alone. Never advance
+// their turn, consume a bird or award points based on this preview.
+function spectate(before: LagoonMatch, move: Throw): Session {
+  const { replay, points, landed } = throwBall(before,move);
+  return { match:before, moves:[], last:{before,replay,points,landed},
+    received:true, phase:'spectating', remote:move };
+}
+
+function sameAim(a: Throw, b: Throw) {
+  return a.angle === b.angle && a.power === b.power && a.ammo === b.ammo;
 }
 
 export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: {
@@ -73,25 +92,89 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   const pause = useRef<HTMLDialogElement>(null);
   const [session, setSession] = useState<Session | null>(() => online ? onlineTurn(online) : null);
   const [shownVersion, setShownVersion] = useState(online?.view.version);
-  const [aim, setAim] = useState<Throw>(() => session ? nextAim(session.match) : opening);
+  const [aim, setAim] = useState<Throw>(() => session ? session.remote ?? nextAim(session.match) : opening);
   const [frame, setFrame] = useState(0);
   const [error, setError] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
-  // Swap turns without recreating the WebGL context or interrupting a pull
-  // on a poll of the same version.
+  const [drawing,setDrawing] = useState(false);
+  const [instance] = useState(() => online ? crypto.randomUUID() : '');
+  // If broadcast was lost, play the verified shot once from the saved inputs.
+  // A matching confirmation must never cut an in-flight animation short.
   if (online && online.view.version !== shownVersion) {
-    const next = onlineTurn(online);
-    setShownVersion(online.view.version);
-    setSession(next);
-    setAim(nextAim(next.match));
-    setFrame(0);
-    setConfirmExit(false);
+    const { view, userId } = online;
+    const turn = view.shots.length - 1;
+    const move = view.shots[turn]?.move;
+    const theirs = move && view.players[turn%2].id !== userId;
+    const seen = theirs && session?.match.turn === turn && session.remote &&
+      sameAim(session.remote,move) && session.remote.abilityFrame === move.abilityFrame;
+    setShownVersion(view.version);
+    if (!(seen && session.phase === 'spectating')) {
+      const next = theirs && !seen ? spectate(boardAt(view,turn),move)
+        : view.ended ? null : onlineTurn(online);
+      setSession(next);
+      if (next) setAim(next.remote ?? nextAim(next.match));
+      setFrame(0);
+      setConfirmExit(false);
+    }
   }
   const phase = session?.phase;
   const shot = session?.last;
-  const playing = phase === 'replay' && shot;
-  const live = !!playing && !session?.explicitReplay && !session?.received;
+  const playing = (phase === 'replay' || phase === 'spectating') && shot;
+  const live = !!playing && phase === 'replay' && !session?.explicitReplay && !session?.received;
+  const complete = useEffectEvent(() => online?.onComplete());
+  useEffect(() => {
+    if (online?.view.ended && phase !== 'spectating') complete();
+  },[online?.view.ended,phase]);
+
+  const signal = useArcadeSignal(online?.view.stream, packet => {
+    if (!online || !session || (session.phase !== 'waiting' && session.phase !== 'spectating') ||
+      !isRecord(packet) || packet.turn !== session.match.turn || packet.turn !== online.view.shots.length ||
+      typeof packet.instance !== 'string' || packet.instance.length !== 36 || !isThrow(packet.move)) return;
+    const { match, remote } = session;
+    const move = packet.move;
+    if (match.used[match.seat].includes(move.ammo)) return;
+    if (packet.type === 'aim' && move.abilityFrame === undefined) {
+      // A reloaded actor can start over if their previous flight was never
+      // saved. Ignore late aim packets from that same flight.
+      if (remote && session.actor === packet.instance) return;
+      if (!sameAim(move,aim)) setAim(move);
+      if (remote || !!session.pulling !== (packet.pulling === true)) {
+        setSession({...onlineTurn(online),pulling:packet.pulling === true});
+        setFrame(0);
+      }
+    } else if (packet.type === 'fly' && (!remote || (remote.abilityFrame === undefined &&
+      move.abilityFrame !== undefined && sameAim(remote,move)))) {
+      const preview = { ...spectate(match,move), actor:packet.instance };
+      setAim(move);
+      // An ability can arrive just after the spectator chose Skip.
+      // Correct the resting board without starting a second animation.
+      if (remote && session.phase === 'waiting') {
+        setSession({...preview,phase:'waiting'});
+        return;
+      }
+      setFrame(remote ? Math.min(frame,move.abilityFrame ?? frame) : 0);
+      setSession(preview);
+    }
+  });
+  const currentDraw = useEffectEvent(() => ({ move:aim, pulling:drawing }));
+  const turnNumber = online?.view.shots.length;
+  const stream = online?.view.stream;
+  useEffect(() => {
+    if (!stream || phase !== 'aim') return;
+    // Sample pointer movement at most 12 times per second. An occasional
+    // heartbeat restores the drawn position for a joining spectator.
+    let last = '', sent = 0;
+    const timer = setInterval(() => {
+      const draw = currentDraw();
+      const key = JSON.stringify(draw);
+      if (last === key && Date.now()-sent < 1000) return;
+      signal({type:'aim',turn:turnNumber,instance,...draw});
+      last = key;
+      sent = Date.now();
+    },85);
+    return () => clearInterval(timer);
+  },[stream,phase,turnNumber,signal,instance]);
   const ability = BIRD_ABILITIES[aim.ammo];
   const until = playing ? playing.replay.abilityUntil : -1;
   const armed = live && frame <= until && !confirmExit;
@@ -139,7 +222,34 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
     } catch { /* A blocked store never prevents play. */ }
   }, [finishedSolo, bestKey]);
 
+  // A disconnected player may close their tab before submitting the shot.
+  // Never strand the spectator on an unconfirmed preview.
+  const stale = useEffectEvent(() => {
+    if (!online || !session || session.match.turn !== online.view.shots.length) return;
+    setSession(onlineTurn(online));
+    setAim(nextAim(session.match));
+    setFrame(0);
+  });
+  useEffect(() => {
+    if (phase !== 'waiting' || !session?.remote) return;
+    const timer = setTimeout(() => stale(), 12000);
+    return () => clearTimeout(timer);
+  },[phase,session?.remote]);
+
   function stopReplay() {
+    if (session?.phase === 'spectating' && online) {
+      if (session.match.turn === online.view.shots.length) {
+        setSession({...session, phase:'waiting'});
+      } else if (online.view.ended) {
+        online.onComplete();
+      } else {
+        const next = onlineTurn(online);
+        setSession(next);
+        setAim(nextAim(next.match));
+        setFrame(0);
+      }
+      return;
+    }
     setSession(prev => {
       if (prev?.phase !== 'replay') return prev;
       if (online && prev.explicitReplay) return { ...prev, last: null, explicitReplay: false, phase: 'aim' };
@@ -151,6 +261,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   function trigger() {
     if (!armed || !playing || !session) return;
     const move = { ...session.moves.at(-1)!, abilityFrame: frame };
+    if (online) signal({ type:'fly', instance, turn:playing.before.turn, move });
     const result = throwBall(playing.before, move);
     setSession({
       ...session, match: result.match, moves: [...session.moves.slice(0,-1), move],
@@ -189,7 +300,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
         // Keep the flight at real speed. Accelerate only the settling debris.
         const contact = replay.abilityFrame ?? replay.abilityUntil;
         cursor += dt * replay.fps * (cursor < contact + replay.fps * .55 ? 1 : 1.95);
-        if (cursor >= replay.frames.length || (reduce && !session?.explicitReplay &&
+        if (cursor >= replay.frames.length || (reduce && !session?.explicitReplay && !session?.remote &&
           (!live || Math.floor(cursor) > replay.abilityUntil))) { finishFlight(); return; }
         setFrame(Math.floor(cursor));
       }
@@ -197,7 +308,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
     }
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, session?.explicitReplay, live, confirmExit]);
+  }, [playing, session?.explicitReplay, session?.remote, live, confirmExit]);
 
   useEffect(() => {
     const update = () => setFullscreen(!!document.fullscreenElement);
@@ -236,6 +347,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   }
   function launch(move: Throw) {
     if (!session || session.phase !== 'aim' || confirmExit) return;
+    if (online) signal({ type:'fly', instance, turn:session.match.turn, move });
     const result = throwBall(session.match, move);
     setFrame(0);
     setSession({
@@ -270,6 +382,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
     setSession(null);
     if (document.fullscreenElement) void document.exitFullscreen();
   }
+  if (!session && online) return null;
   if (!session) return <LagoonSetup onBack={onBack} settings={settings} update={update} start={start} error={error} />;
 
   const { match } = session;
@@ -285,7 +398,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   const needsLink = mode === 'link' && !session.received;
   const result = solo ? match.scores[0] + ' points' : match.winner === null ? 'A draw!' : `${players[match.winner]} wins!`;
   const summary = phase === 'handoff' || phase === 'result';
-  const world = summary && shot?.landed ? shot.landed : display.worlds[seat];
+  const world = (summary || phase === 'waiting') && shot?.landed ? shot.landed : display.worlds[seat];
   const remaining = world.bodies.filter(b => b.kind === 'royal').length;
   const eliminated = shot?.replay.events.filter(event => event.t === 'ko').length ?? 0;
   const nextScene = match.series && !match.ended ? SCENES[match.series[Math.floor(match.turn / 2)]] : null;
@@ -297,10 +410,11 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   const lastOnline = online?.view.shots.at(-1);
   return <div className={styles.duel} data-phase={phase} data-online={!!online} data-solo={solo}>
     <LagoonScene paused={confirmExit || summary} course={scene.course} wind={wind} world={world} replay={playing ? playing.replay : undefined} aim={session.explicitReplay && lastOnline ? lastOnline.move : aim} frame={frame}
+      watchPull={phase === 'waiting' && !session.remote ? !!session.pulling : undefined} onDraw={online ? setDrawing : undefined}
       onAbility={armed ? trigger : undefined} ready={phase === 'aim' && !confirmExit} onAim={setAim} onLaunch={launch} />
 
     <div className={styles.top}>
-      {online ? <div className={styles.roomExit}><LeaveButton code={online.code} status="playing" isHost={false} concedes /></div> :
+      {online?.view.ended ? <span /> : online ? <div className={styles.roomExit}><LeaveButton code={online.code} status="playing" isHost={false} concedes /></div> :
         <button className={styles.exit} aria-label={solo ? 'Exit game' : 'Exit duel'} onClick={() => setConfirmExit(true)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M11 5l-7 7 7 7M4 12h16" /></svg>
           Exit
@@ -322,8 +436,8 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
       </div>
     </div>
     {phase === 'waiting' && <div className={styles.wait} role="status">
-      <strong>{players[seat]} is aiming</strong>
-      <small>{lastOnline ? 'Your last shot · +' + lastOnline.points : 'Your turn is next'}</small>
+      <strong>{session.remote ? 'Confirming shot…' : players[seat] + ' is aiming'}</strong>
+      <small>{session.remote ? players[seat] : lastOnline ? 'Your last shot · +' + lastOnline.points : 'Your turn is next'}</small>
     </div>}
     {phase === 'saving' && online && <SaveShot online={online} move={session.moves.at(-1)!} />}
     {phase === 'aim' && <>
@@ -356,7 +470,9 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
       {armed ? <button className={styles.skill} onClick={trigger} aria-label={'Use ' + ability.name}>
         <Portrait ammo={aim.ammo}/><span>{ability.name}<small>{ability.hint}</small></span>
         <i style={{ transform: 'scaleX(' + (1 - frame/(until+1)) + ')' }}/>
-      </button> : <p>{!live ? players[seat] + ' · Replay' : playing.replay.abilityFrame !== undefined ? ability.name + ' activated' : 'Shot landed'}</p>}
+      </button> : <p>{phase === 'spectating' ? 'Watching ' + players[seat] +
+        (playing.replay.abilityFrame !== undefined && frame >= playing.replay.abilityFrame ? ' · ' + ability.name : '')
+        : !live ? players[seat] + ' · Replay' : playing.replay.abilityFrame !== undefined ? ability.name + ' activated' : 'Shot landed'}</p>}
       <button className={styles.skip} onClick={stopReplay}>{live ? 'Skip to result' : 'Skip replay'}</button>
     </div>}
 

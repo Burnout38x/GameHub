@@ -109,3 +109,7 @@
 @media (max-width:495px) {
   .hud > strong { display:none; }
 }
+.hud div { position:relative; }
+.hud .peer { position:absolute; bottom:.24rem; width:.53rem; height:.53rem; background:#ffc178; border:1px solid #201936; border-radius:50%; translate:-50% 0; box-shadow:0 0 6px #ed9e57; }
+.cue[data-encounter=draft]:not([data-alert=true]) { background:#99f6e1; color:#102535; text-shadow:none; }
+.cue[data-encounter=contact] { background:#ffbb82; color:#291618; text-shadow:none; }

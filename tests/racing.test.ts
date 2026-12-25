@@ -29,10 +29,10 @@ test('Eko Circuit rewards cornering and boost timing. A clean run can win from l
 test('Shared race replays exactly and rejects invalid, incomplete or extended challenges', () => {
   const { inputs, me } = race(true, true);
   const hash = encodeRun(inputs);
-  assert.match(hash, /^#eko2-/);
-  assert.deepEqual(decodeRun(hash), { inputs, ms: me.finish, version: 2 });
+  assert.match(hash, /^#eko3-/);
+  assert.deepEqual(decodeRun(hash), { inputs, ms: me.finish, version: 3 });
   assert.equal(startingGrid(true)[0].id, 6);
-  for (const invalid of ['', '#eko1-!', '#eko1-a', '#eko1-' + 'B'.repeat(4001), '#eko2-?', hash.replace('#eko2-', '#eko3-'),
+  for (const invalid of ['', '#eko1-!', '#eko1-a', '#eko1-' + 'B'.repeat(4001), '#eko2-?', hash.replace('#eko3-', '#eko4-'),
     encodeRun([BRAKE]), encodeRun([...inputs, 0]), encodeRun(inputs.slice(0, -1))]) {
     assert.equal(decodeRun(invalid), null);
   }
@@ -60,7 +60,13 @@ test('a recorded v1 link keeps its original input sequence, time and head-to-hea
   assert.equal(position(driver, [ghost]), 1);
 });
 
-test('v2 ghost input is independent of the challenger and stops at the original finish', () => {
+test('v2 links retain the original 2.4 km finish while new recordings use the extended track', () => {
+  const inputs = Array(1885).fill(0);
+  assert.deepEqual(decodeRun(encodeRun(inputs,2)),{inputs,ms:62813,version:2});
+  assert.equal(decodeRun(encodeRun(inputs,3)),null);
+});
+
+test('v3 ghost input is independent of the challenger and stops at the original finish', () => {
   const original = race(true, true);
   const run = decodeRun(encodeRun(original.inputs));
   assert.ok(run);

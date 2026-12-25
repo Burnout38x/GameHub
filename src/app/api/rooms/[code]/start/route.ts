@@ -66,7 +66,8 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
       seed: randomInt(1, 2147483647), now: Date.now(),
     });
     if ('error' in created) return jsonError(created.error, 409);
-    update.round_state = created;
+    update.round_state = game.type === 'racing' || game.type === 'lagoon'
+      ? { ...created, stream: crypto.randomUUID() } : created;
     update.total_rounds = live.rounds(created);
   } else if (game.type === 'battle') {
     update.total_rounds = 1;

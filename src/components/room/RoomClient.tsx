@@ -58,6 +58,11 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
+    // A hung response must not block every subsequent results poll.
+    const timeout = setTimeout(() => {
+      controller.abort();
+      if (generation === generationRef.current) setError('The room is slow to respond. Retrying…');
+    }, 12000);
     try {
       const last = lastSnapshot.current;
       const response = await fetch(`/api/rooms/${encodeURIComponent(code)}`, {
@@ -84,6 +89,9 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
     } catch (cause) {
       if (controller.signal.aborted || generation !== generationRef.current) return;
       setError(cause instanceof Error ? cause.message : 'Connection interrupted. Please retry.');
+    } finally {
+      clearTimeout(timeout);
+      if (requestRef.current === controller) requestRef.current = null;
     }
   }, [code, userId, router, unavailable]);
 
@@ -92,7 +100,7 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
-      if (document.visibilityState === 'visible') await load();
+      if (document.visibilityState === 'visible' && !requestRef.current) await load();
       // Live battles sync through their own fast order poll; the room snapshot can relax.
       if (!stopped) timer = setTimeout(poll, battleLiveRef.current ? 4000 : 1500);
     }
@@ -103,6 +111,7 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
       stopped = true;
       clearTimeout(timer);
       requestRef.current?.abort();
+      requestRef.current = null;
       document.removeEventListener('visibilitychange', resume);
     };
   }, [load, unavailable]);
@@ -146,7 +155,7 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
       <div><h1>{game.name}</h1><p>Room {code}</p></div>
       <strong>{room.status === 'finished' ? 'Results' : room.status === 'playing' ? 'In play' : 'Lobby'}</strong>
     </div>}
-    <RoomStage full={full} code={code} inRoom={inRoom} connectionNotice={connectionNotice} />
+    <RoomStage key={room.id} full={full} code={code} inRoom={inRoom} connectionNotice={connectionNotice} />
   </div>;
 }
 
@@ -154,12 +163,18 @@ function RoomStage({ full, code, inRoom, connectionNotice }: {
   full: RoomBundle; code: string; inRoom: boolean; connectionNotice: React.ReactNode;
 }) {
   const { room, game, players, userId, refresh } = full;
+  // Let the spectator see the deciding shot. A reload of a finished room
+  // goes directly to the results, as does a forfeit.
+  const [seenFinish, setSeenFinish] = useState(room.status === 'finished');
+  const view = room.round_state?.view;
+  const finalShot = inRoom && !seenFinish && view?.kind === 'lagoon' && view.ended &&
+    !view.forfeited && view.shots.length > 0 && view.players[(view.shots.length-1)%2].id !== userId;
   if (room.status === 'finished' && room.round_state?.closedReason) return <div className="glass mx-auto max-w-xl p-6" role="status">This match has closed. No results were awarded. <Link href="/games" className="btn-secondary mt-4">Back to games</Link></div>;
   if (room.status === 'lobby') return <>{connectionNotice}<Lobby {...full} code={code} inRoom={inRoom} /></>;
   // Battles stay mounted when they finish so the last shot can land before the results.
   if (game.type === 'battle' && (room.status === 'playing' || room.status === 'finished') && inRoom) return <>{connectionNotice}<BattlePlay {...full} /></>;
   const live = isLiveType(game.type);
-  if (live && room.status === 'finished') {
+  if (live && room.status === 'finished' && !finalShot) {
     const results = room.round_state?.view && <LiveResults view={room.round_state.view} players={players} />;
     return <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       {connectionNotice}
@@ -168,10 +183,10 @@ function RoomStage({ full, code, inRoom, connectionNotice }: {
         : <EndScreen {...full} podium={results} />}
     </div>;
   }
-  if (live && room.status === 'playing' && inRoom) return (
+  if (live && (room.status === 'playing' || finalShot) && inRoom) return (
     <div className={`mx-auto flex w-full ${game.type === 'whot' ? 'max-w-4xl' : 'max-w-2xl'} flex-col gap-4`}>
       {connectionNotice}
-      <LivePlay key={room.id} code={code} view={room.round_state?.view} userId={userId} refresh={refresh} />
+      <LivePlay key={room.id} onComplete={() => setSeenFinish(true)} code={code} view={room.round_state?.view} userId={userId} refresh={refresh} />
       {game.type !== 'lagoon' && game.type !== 'racing' && <LeaveButton code={code} status={room.status} isHost={room.host_id === userId} concedes={!isUntimedPairGame(game.type)} />}
     </div>
   );

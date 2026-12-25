@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import LocalSetup from '../local/LocalSetup';
 import Image from 'next/image';
-import { decodeRun, encodeRun, timeLabel, type Run } from '@/lib/racing/engine';
+import { CURRENT, lengthFor, ticksFor, HZ, decodeRun, encodeRun, timeLabel, type Run } from '@/lib/racing/engine';
 import Track, { type Race, type Result } from './Track';
 import styles from './race.module.css';
 
-const BEST = 'gamehub:eko:2';
+const BEST = 'gamehub:eko:3';
 
 export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 'local'; onBack?: () => void }) {
   const local = mode === 'local';
@@ -48,7 +48,7 @@ export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 
   function finish(outcome: Result) {
     setResult(outcome);
     const run = outcome.run;
-    const isBest = !!run && run.version === 2 && (!best || run.ms < best.ms);
+    const isBest = !!run && run.version === CURRENT && (!best || run.ms < best.ms);
     setRecord(isBest);
     if (run) {
       const hash = encodeRun(run.inputs, run.version);
@@ -70,6 +70,9 @@ export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 
     }
   }
   const run = result?.run;
+  const version = race?.against?.version ?? invitation?.version ?? CURRENT;
+  const seconds = ticksFor(version) / HZ;
+  const length = lengthFor(version) / 1000;
   const gap = run && race?.against ? run.ms - race.against.ms : null;
   const title = !run ? 'Time’s up' : gap !== null ?
     gap === 0 ? 'Dead heat' : gap < 0 ? 'You won!' : 'Just behind' : result?.total === 1 ? 'Time to beat' : result?.place === 1 ? 'First place!' : 'Across the line';
@@ -77,10 +80,10 @@ export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 
   if (!result) return <>
     <LocalSetup slug="eko-circuit" caption={local ? 'Pass & play · 2 drivers' : 'Solo · Six-car sprint'}
       rules={local ? 'Set a time, then pass the phone or send your race link. The second driver races a replay of the first. Faster time wins.'
-        : 'Beat five rivals on the Lagos waterfront. Finish in 100 seconds. Each car drives its own line without collisions.'}
-      summary="2.4 km · 100 seconds · Landscape"
+        : 'Beat five rivals on the Lagos waterfront. Finish in 180 seconds. Each car drives its own line without collisions.'}
+      summary={length + ' km · ' + seconds + ' seconds · Landscape'}
       error={notice}
-      action={invitation ? 'Race a friend · ' + timeLabel(invitation.ms) + (invitation.version === 1 ? ' · Classic' : '') : 'Start sprint'}
+      action={invitation ? 'Race a friend · ' + timeLabel(invitation.ms) + (invitation.version !== CURRENT ? ' · Classic' : '') : 'Start sprint'}
       onStart={() => start(invitation)}
       extra={<>
         {invitation && <button type="button" className="btn-secondary mt-3" onClick={() => start(null)}>Set a new time</button>}
@@ -103,7 +106,7 @@ export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 
         <span>Lagos <i/> Waterfront sprint</span>
       </div>
       <div className={styles.details}>
-        <span className={styles.eyebrow}>{run ? 'Race result' : '100 seconds elapsed'}</span>
+        <span className={styles.eyebrow}>{run ? 'Race result' : seconds + ' seconds elapsed'}</span>
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
         {run ? <>
           <div className={styles.finish}><b>{timeLabel(run.ms)}</b> {result.total > 1 && result.place + ' / ' + result.total}</div>

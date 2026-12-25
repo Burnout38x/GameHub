@@ -44,15 +44,16 @@ export function useLiveRoom<V extends LiveViewBase>(code: string, initial: V, on
     if (data.view.version === viewRef.current.version && data.serverNow < lastServerTime.current) return;
     lastServerTime.current = data.serverNow;
     offsetRef.current = data.serverNow - Date.now();
+    const wasEnded = viewRef.current.ended;
     viewRef.current = data.view;
     setView(data.view);
-    if (data.status === 'finished') finishedRef.current();
+    if (!wasEnded && data.status === 'finished') finishedRef.current();
   }, []);
 
   const url = `/api/rooms/${encodeURIComponent(code)}/live`;
 
   const post = useCallback(async (body: Record<string, unknown>) => {
-    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const response = await fetch(url, { method: 'POST', signal: AbortSignal.timeout?.(8000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (data?.view) absorb(data as Payload<V>);
     return { ok: response.ok, error: typeof data?.error === 'string' ? data.error : null };
@@ -82,9 +83,10 @@ export function useLiveRoom<V extends LiveViewBase>(code: string, initial: V, on
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
+      if (viewRef.current.ended) return;
       if (document.visibilityState === 'visible') {
         try {
-          const response = await fetch(url, { cache: 'no-store' });
+          const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout?.(8000) });
           if (response.ok) absorb(await response.json());
         } catch { /* the next poll retries */ }
       }

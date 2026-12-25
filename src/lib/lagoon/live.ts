@@ -5,6 +5,7 @@ import type { LiveBase } from '../live/types';
 
 interface Shot { move: Throw; points: number }
 export interface LagoonView extends LiveBase {
+  stream?: string;
   kind: 'lagoon';
   breeze: boolean;
   series: number[];

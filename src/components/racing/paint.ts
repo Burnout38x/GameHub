@@ -1,10 +1,10 @@
-import { bend, TRACK, type Car } from '@/lib/racing/engine';
+import { bend, ROAD, TRACK, type Car } from '@/lib/racing/engine';
 
 type Ctx = CanvasRenderingContext2D;
 type Ink = string | CanvasGradient;
 const TAU = Math.PI * 2;
 const STEP = 4;
-const ROAD = 6.5;
+
 const BEHIND = 11;
 const HORIZON = .427;
 const WATER = .45;
@@ -270,7 +270,7 @@ function band(c: Ctx, a: Section, b: Section, left: number, right: number, color
 }
 
 function rail(c: Ctx, a: Section, b: Section, side: number, marker: boolean) {
-  const x = a.x + side * 9.95 * a.scale, u = b.x + side * 9.95 * b.scale;
+  const x = a.x + side * 11.95 * a.scale, u = b.x + side * 11.95 * b.scale;
   const y = a.y, v = b.y, s = a.scale, t = b.scale;
   if (s < 5) {
     line(c, '#32223a', s, x, y - .6 * s, u, v - .6 * t);
@@ -291,7 +291,7 @@ function tower(c: Ctx, point: Section, sections: Section[], index: number) {
       if (!ground || i === 0) continue;
       const top = y - s * (25 + Math.abs(i) * .51);
       line(c, '#713852', Math.max(.48, .044 * s), x + side * 9.7 * s, top,
-        ground.x + side * 10.5 * ground.scale, ground.y - ground.scale);
+        ground.x + side * 12.5 * ground.scale, ground.y - ground.scale);
     }
   }
   c.save();
@@ -323,10 +323,10 @@ function lamp(c: Ctx, x: number, y: number, s: number, side: number) {
   ellipse(c, '#fffec1', bulb, top + .08 * s, .41 * s, .1 * s);
 }
 
-function finish(c: Ctx, p: Section) {
+function finish(c: Ctx, p: Section, atEnd: boolean) {
   c.save();
   c.translate(p.x, p.y - p.scale * 1.1);
-  c.scale(p.scale, p.scale);
+  c.scale(p.scale * 1.2, p.scale);
   c.fillStyle = '#212035';
   c.fillRect(-9.95, -8.9, .6, 10); c.fillRect(9.35, -8.9, .6, 10);
   c.fillRect(-10, -9.1, 20, 2.9);
@@ -335,7 +335,7 @@ function finish(c: Ctx, p: Section) {
   c.fillStyle = '#fffadf';
   c.textAlign = 'center';
   c.font = 'italic 900 1.48px sans-serif';
-  c.fillText('EKO CIRCUIT', 0, -7.15);
+  c.fillText(atEnd ? 'FINISH' : 'EKO CIRCUIT', 0, -7.15);
   for (const side of [-1, 1]) {
     for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
       if ((j + i) % 2) c.fillRect(side * (5.9 + i * .58), -8.6 + j * .58, .58 * side, .58);
@@ -344,8 +344,10 @@ function finish(c: Ctx, p: Section) {
   c.restore();
 }
 
-function racer(c: Ctx, sprite: HTMLCanvasElement, car: Car, p: Section, time: number, opacity: number) {
-  const size = p.scale * 2.96;
+function racer(c: Ctx, sprite: HTMLCanvasElement, car: Car, p: Section, time: number, opacity: number, contact: boolean) {
+  // The sprite includes transparent side margins. Keep its painted body
+  // aligned with the 2.12 m collision width when two drivers meet.
+  const size = p.scale * (contact ? 2.31 : 2.96);
   const jitter = Math.min(1, car.speed / 65) * Math.sin(time * 72 + car.id);
   c.save();
   c.translate(p.x + car.x * ROAD * p.scale, p.y);
@@ -377,17 +379,17 @@ function racer(c: Ctx, sprite: HTMLCanvasElement, car: Car, p: Section, time: nu
 }
 
 function onBridge(z: number) {
-  return (z >= 36 && z <= 224) || (z >= 956 && z <= 1144) || (z >= 1856 && z <= 2044);
+  return (z >= 36 && z <= 224) || (z >= 956 && z <= 1144) || (z >= 1856 && z <= 2044) || (z >= 2312 && z <= 2500) || (z >= 3544 && z <= 3736) || (z >= 4520 && z <= 4712);
 }
 
-export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], time: number): void {
+export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], time: number, length=TRACK, contact=false): void {
   if (w <= 0 || h <= 0) return;
   let art = cache.get(ctx);
   if (!art || art.w !== w || art.h !== h) {
     art = artwork(ctx, w, h);
     cache.set(ctx, art);
   }
-  const position = mod(me.distance, TRACK);
+  const position = Math.min(me.distance, length);
   const turn = bend(position);
   const nitro = Math.min(1, me.boost * 3);
   const horizon = h * HORIZON;
@@ -417,7 +419,7 @@ export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], ti
     sections.push({
       x: viewCenter + (lateral - roadOffset) * scale,
       y: horizon + h * 4.64 / depth, scale,
-      station: mod(first + i * STEP, TRACK),
+      station: first + i * STEP,
     });
   }
 
@@ -430,7 +432,7 @@ export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], ti
     const a = sections[i], tile = a.station / STEP;
     if (b.y > h || Math.max(a.x, b.x) + 14 * a.scale < 0 || Math.min(a.x, b.x) - 14 * a.scale > w) continue;
     if (distant) {
-      band(ctx, a, b, -10.05, 10.05, '#794e5b');
+      band(ctx, a, b, -12.05, 12.05, '#794e5b');
       band(ctx, a, b, -ROAD, ROAD, asphalt);
       continue;
     }
@@ -438,23 +440,24 @@ export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], ti
       band(ctx, a, b, -13.7, 13.7, '#9a6159');
       band(ctx, a, b, -13.34, 13.34, tile % 3 ? '#245153' : '#27575a');
     }
-    band(ctx, a, b, -10.05, 10.05, tile % 2 ? '#6d5361' : '#715563');
+    band(ctx, a, b, -12.05, 12.05, tile % 2 ? '#6d5361' : '#715563');
     band(ctx, a, b, -ROAD, ROAD, asphalt);
     if (tile % 2) band(ctx, a, b, -ROAD, ROAD, '#2b15350b');
     for (const side of [-1, 1]) {
-      band(ctx, a, b, side * ROAD, side * 7.06, tile % 2 ? '#f45043' : '#fff1ca');
-      band(ctx, a, b, side * 6.19, side * 6.32, '#ffe6bc');
-      if (tile % 3 === 0) band(ctx, a, b, side * 2.11, side * 2.24, '#fff1cecc');
+      band(ctx, a, b, side * ROAD, side * (ROAD + .5), tile % 2 ? '#f45043' : '#fff1ca');
+      band(ctx, a, b, side * (ROAD-.28), side * (ROAD-.15), '#ffe6bc');
+      if (tile % 3 === 0) band(ctx, a, b, side * 4.03, side * 4.17, '#fff1cecc');
       if (i < 26) {
         band(ctx, a, b, side * 4.1, side * 4.29, '#241d382d');
         band(ctx, a, b, side * 4.68, side * 4.80, '#241d382d');
         band(ctx, a, b, side * 7.29, side * 7.46, '#442b4457');
       }
     }
-    if (tile === 0) {
+    if (tile % 3 === 0) band(ctx,a,b,-.08,.08,'#ffdf95');
+    if (a.station === length) {
       const mid = { ...a, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, scale: (a.scale + b.scale) / 2 };
       const edge = { ...a, x: (a.x + mid.x) / 2, y: (a.y + mid.y) / 2, scale: (a.scale + mid.scale) / 2 };
-      for (let j = -8; j < 8; j++) {
+      for (let j = -10; j < 10; j++) {
         band(ctx, a, edge, j * .78, (j + 1) * .78, j % 2 ? '#201c32' : '#fff1cf');
         band(ctx, edge, mid, j * .78, (j + 1) * .78, j % 2 ? '#fff1cf' : '#201c32');
       }
@@ -462,8 +465,8 @@ export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], ti
   }
 
   const traffic = rivals.map(car => ({
-    car, d: mod(car.distance - me.distance + TRACK / 2, TRACK) - TRACK / 2,
-  })).filter(({ d, car }) => d >= -3.7 && d < 280 && !(me.distance < 40 && car.finish !== null));
+    car, d: car.distance - me.distance + (car.finish === null ? 0 : Math.max(0,time-car.finish/1000)*car.speed),
+  })).filter(({ d, car }) => d >= -3.7 && d < 280 && (car.finish === null || time-car.finish/1000 < 1.5));
   traffic.push({ car: me, d: 0 });
   traffic.sort((a, b) => a.d - b.d || Number(b.car === me) - Number(a.car === me));
 
@@ -471,11 +474,11 @@ export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], ti
     const p = sections[i], next = sections[i + 1], z = p.station;
     const segment = z / STEP;
     const bendHere = bend(z);
-    if ([80, 180, 1000, 1100, 1900, 2000].includes(z)) tower(ctx, p, sections, i);
-    if (z === 0) finish(ctx, p);
+    if ([80,180,1000,1100,1900,2000,2352,2456,3588,3692,4564,4668].includes(z)) tower(ctx, p, sections, i);
+    if (z === length || z === 28) finish(ctx, p, z === length);
     for (const side of [-1, 1]) {
       if (!onBridge(z) && segment % 6 === (side === -1 ? 1 : 4)) {
-        const x = p.x + side * p.scale * (11.6 + fraction(segment) * .85);
+        const x = p.x + side * p.scale * (13.6 + fraction(segment) * .85);
         const size = p.scale * (9.4 + fraction(segment + 121) * 4.6);
         if (x > -size * .5 && x < w + size * .5) {
           ctx.save();
@@ -486,13 +489,13 @@ export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], ti
           ctx.restore();
         }
       }
-      const post = p.x + side * p.scale * 10.25;
+      const post = p.x + side * p.scale * 12.25;
       if (segment % 8 === 0 && post > -3.2 * p.scale && post < w + 3.2 * p.scale) {
         lamp(ctx, post, p.y, p.scale, side);
       }
       if (side * bendHere < -.31 && segment % 5 === 0) {
         ctx.save();
-        ctx.translate(p.x + side * 10.1 * p.scale, p.y - 2.48 * p.scale);
+        ctx.translate(p.x + side * 12.1 * p.scale, p.y - 2.48 * p.scale);
         ctx.scale(-side * p.scale, p.scale);
         ctx.fillStyle = '#231a36';
         ctx.fillRect(-.1, .9, .2, 1.58);
@@ -513,8 +516,8 @@ export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], ti
         y: horizon + h * 4.64 / (BEHIND + item.d), scale, station: 0,
       };
       // Non-contact cars fade as they drop back past the chase camera.
-      const opacity = Math.min(1, 1 + item.d / 3.7) * (item.car.id === 6 ? .73 : 1);
-      racer(ctx, art.cars[item.car.id], item.car, point, time, opacity);
+      const opacity = Math.min(1, 1 + item.d / 3.7) * (!contact && item.car.id === 6 ? .73 : 1);
+      racer(ctx, art.cars[item.car.id], item.car, point, time, opacity, contact);
     }
   }
   if (me.speed > 49) {
