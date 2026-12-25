@@ -1,0 +1,78 @@
+import { BIRD_ABILITIES, PIG_BONUS, type Course } from '@/lib/lagoon/engine';
+import LocalSetup from '../local/LocalSetup';
+import setup from '../local/LocalSetup.module.css';
+import CourseArt from './CourseArt';
+import { Portrait } from './Flock';
+import styles from './lagoon.module.css';
+
+export const courses = { jetty: 'The Jetty', arches: 'The Arches', spire: 'The Spire' };
+export const ammo = [
+  ['stone', 'Kingfisher', 'Swift dive'],
+  ['iron', 'Hornbill', 'Heavy strike'],
+  ['bomb', 'Sunbird', 'Burst on impact'],
+] as const;
+export const sides = ['Coral', 'Teal'];
+export type Settings = { count: 1 | 3 | 6; course: Course; breeze: boolean; mode: 'local' | 'link'; names: string[] };
+
+export function Guide({ count }: Pick<Settings, 'count'>) {
+  return <>
+    {count === 1 ? 'Each player gets three shots at their own towers. Damage carries over until you clear the course.' :
+      'Both players get one shot at each scene. The towers and wind are identical for both of you.'}
+    {' '}Score damage plus {PIG_BONUS} per pig knocked out. Highest total wins.
+    <span className={styles.flock}>
+      {ammo.map(([id, name]) => <span key={id}>
+        <Portrait ammo={id} /><b>{name}</b><small>{BIRD_ABILITIES[id].name}</small>
+      </span>)}
+    </span>
+    <span className={styles.tip}>Tap in flight to use your bird’s skill. {count === 6 ? 'Your flock returns after scene three.' : 'Use each bird once.'}</span>
+  </>;
+}
+
+export default function LagoonSetup({ settings, update, error, start }: {
+  settings: Settings; update: (settings: Settings) => void; error: string; start: () => void;
+}) {
+  const { course, count, breeze, mode, names } = settings;
+  const players = sides.map((side, i) => names[i].trim() || side);
+  const duplicate = mode === 'local' && players[0].toLowerCase() === players[1].toLowerCase();
+  return <LocalSetup slug="lagoon-launch" caption="2 players · Slingshot duel" action="Start duel"
+    rules={<Guide count={count} />} disabled={duplicate} error={duplicate ? 'Choose different player names.' : error}
+    onStart={start} summary={count === 1 ? `${courses[course]} · Three shots each` : `${count} shuffled scenes · ${count} shots each · Highest total wins`}>
+    <h3 className="field-label">Match length</h3>
+    <div className={styles.options}>
+      {([3, 6, 1] as const).map(n => <button type="button" key={n} className="option-btn"
+        aria-pressed={n === count} onClick={() => update({ ...settings, count: n })}>
+        {n === 1 ? 'Single course' : n + ' scenes'}
+      </button>)}
+    </div>
+    <div className={styles.venues}>
+      {(Object.keys(courses) as Course[]).map(key => <button type="button" key={key} className="option-btn"
+        aria-label={courses[key] + ' · Single course'} aria-pressed={count === 1 && course === key}
+        onClick={() => update({ ...settings, course: key, count: 1 })}>
+        <span><CourseArt course={key} /></span>{courses[key]}
+      </button>)}
+    </div>
+    <h3 className="field-label">Wind</h3>
+    <div className={styles.options}>
+      {[false,true].map(value => <button className="option-btn" type="button" key={String(value)} aria-pressed={breeze === value}
+        onClick={() => update({ ...settings, breeze: value })}>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d={value ? 'M2 9h12a3 3 0 1 0-3-3M2 13h17a2.5 2.5 0 1 0-2.5-2.5M5 17h8a2 2 0 1 1-2 2' : 'M3 15h18M6 19h12M6 12a6 6 0 0 1 12 0M12 3V1M3 5l2 2m14 0 2-2'}/></svg>
+        {value ? 'Sea breeze' : 'Calm'}
+      </button>)}
+    </div>
+    <h3 className="field-label">How are you playing?</h3>
+    <div className={styles.options}>
+      {(['local','link'] as const).map(key => <button key={key} type="button" className="option-btn"
+        aria-pressed={mode === key} onClick={() => update({ ...settings, mode: key })}>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d={key === 'local' ? 'M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2M10 18h4' : 'M9 15l6-6M8 10l-3 3a4.24 4.24 0 0 0 6 6l3-3M10 8l3-3a4.24 4.24 0 0 1 6 6l-3 3'}/></svg>
+        {key === 'local' ? 'Pass & play' : 'Play by link'}
+      </button>)}
+    </div>
+    {mode === 'local' ? <div className={`${setup.slots} ${styles.names}`}>
+      {sides.map((side,i) => <label className={setup.slot} key={side}>
+        <span>{i+1}</span>
+        <input aria-label={'Player ' + (i+1)} value={names[i]} maxLength={18} placeholder={side}
+          onChange={e => update({ ...settings, names: names.map((name, j) => i === j ? e.target.value : name) })} />
+      </label>)}
+    </div> : <p className={styles.tip}>Coral starts. Send the latest link after each shot. Anyone with it can replay the turn.</p>}
+  </LocalSetup>;
+}

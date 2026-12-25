@@ -5,8 +5,8 @@ type Point = [number, number, number];
 const sides = [-1, 1];
 const cream = 0xfff4cf;
 const ink = 0x16182e;
-const featherFinish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .66 });
-const eyeFinish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .24 });
+const featherFinish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .52 });
+const eyeFinish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .19 });
 
 // Batch the different colours of a moving part into a single indexed mesh.
 // A whole bird needs four draws, irrespective of the number of feathers.
@@ -195,7 +195,7 @@ function makeBird(ammo: Ball) {
   body.oval(c.scarf, [-.699,-.016,.243], [.183,.159,.17]);
   body.oval(0xffd660, [-.82,.011,.293], [.064,.069,.067]);
 
-  const face = eyes(.366,.745,.528,.231,c.iris,.126);
+  const face = eyes(.366,.745,.528,.258,c.iris,.126);
   face.position.y = .489;
   flock.add(body.mesh('body'), face, wing(ammo, -1), wing(ammo, 1));
   flock.name = 'bird';
@@ -203,15 +203,19 @@ function makeBird(ammo: Ball) {
   return flock;
 }
 
-function makePig() {
+export type Crew = 'sailor' | 'lookout' | 'captain';
+
+function makePig(rank: Crew) {
   const pink = 0xff92a1, rose = 0xd4436d, navy = 0x193e75, gold = 0xffbc32;
+  const captain = rank === 'captain', lookout = rank === 'lookout';
+  const jacket = captain ? 0x22244f : lookout ? 0xb91946 : navy;
   const body = new Sculpt(), piglet = new THREE.Group();
   const head = new Sculpt(), cap = new Sculpt(), face = new THREE.Group();
   body.oval(0xf67990, [0,-.33,-.072], [.871,.602,.77]);
   body.oval(0xffbbc4, [0,-.49,.236], [.661,.423,.57]);
-  body.oval(navy, [0,-.435,.106], [.918,.196,.801], [-.125,0,0]);
-  body.oval(cream, [0,-.508,.106], [.887,.149,.796], [-.125,0,0]);
-  body.oval(navy, [0,-.533,.104], [.854,.15,.78], [-.125,0,0]);
+  body.oval(jacket, [0,-.435,.106], [.918,.196,.801], [-.125,0,0]);
+  body.oval(captain ? gold : cream, [0,-.508,.106], [.887,.149,.796], [-.125,0,0]);
+  body.oval(jacket, [0,-.533,.104], [.854,.15,.78], [-.125,0,0]);
   body.oval(gold, [0,-.604,.87], [.103,.098,.077]);
   const curl: Point[] = [];
   for (let i = 0; i <= 16; i++) {
@@ -226,6 +230,10 @@ function makePig() {
     body.oval(0x843b54, [side * .478,-.848,.425], [.227,.145,.207]);
     body.oval(0x6b2647, [side * .478,-.834,.61], [.022,.094,.022]);
     body.oval(pink, [side * .808,-.391,.173], [.171,.3,.208], [.12,0,side * .43]);
+    if (captain) {
+      body.oval(gold, [side * .847,-.315,.24], [.222,.095,.246], [0,0,side * -.12]);
+      body.oval(jacket, [side * .863,-.446,.239], [.201,.122,.229]);
+    }
     head.plume(0xff869c, [side * .544,.443,.081], [side * 1.007,.971,.051], .222,.256,.076);
     head.plume(rose, [side * .621,.564,.224], [side * .968,.887,.169], .137,.151,.026);
     head.oval(0xff7487,[side * .594,-.046,.803],[.164,.099,.055],[0,side * .655,0]);
@@ -243,18 +251,42 @@ function makePig() {
   }
   head.oval(0xffbbc0,[0,.144,1.135],[.091,.024,.021]);
 
-  // Rolled brim, indigo band, projecting peak, and a small brass stud.
-  cap.oval(navy,[0,.028,.132],[.507,.066,.526]);
-  cap.oval(0xfffcdf,[0,.231,0],[.539,.122,.49]);
-  cap.add(new THREE.CylinderGeometry(.505,.46,.156,24).translate(0,.098,0),navy);
-  cap.oval(0xfffff3,[0,.228,0],[.578,.144,.518]);
-  cap.oval(gold,[0,.118,.493],[.075,.076,.043]);
-  cap.oval(navy,[0,.381,0],[.097,.047,.087]);
+  if (captain) {
+    // A scalloped, brass-edged tricorn with the crew's little anchor badge.
+    cap.oval(0xb62039,[0,.028,.111],[.77,.127,.633]);
+    cap.oval(jacket,[0,.207,.054],[.684,.397,.577]);
+    for (const side of sides) {
+      cap.plume(jacket,[side*.19,.114,.23],[side*1.058,.39,.233],.26,.21);
+      cap.line(gold,.046,[0,.604,.254],[side*.252,.528,.433],[side*.61,.29,.509],[side*1.05,.398,.246]);
+      cap.line(gold,.026,[0,.088,.682],[side*.51,.087,.561],[side*.96,.263,.255]);
+    }
+    cap.oval(0x171c3b,[0,.285,.569],[.254,.25,.124]);
+    cap.add(new THREE.TorusGeometry(.058,.023,5,12).translate(0,.446,.68),cream);
+    cap.line(cream,.028, [0,.39,.686], [0,.275,.713], [0,.132,.691]);
+    cap.line(cream,.031, [-.153,.255,.664],[0,.132,.691],[.153,.255,.664]);
+    cap.plume(0x00d6bb,[.611,.33,.22],[.993,.874,.103],.116,.113,.043);
+    cap.plume(0xa5fff3,[.633,.355,.227],[.988,.867,.146],.027,.035,.039);
+  } else if (lookout) {
+    // Reef-red kerchief tied at the right ear, trimmed with a spotted sash.
+    cap.oval(0xc41336, [0,.063,.065],[.776,.279,.674]);
+    cap.oval(0xff3844, [0,.027,.071],[.832,.158,.707]);
+    for (let i = -2; i<=2; i++) cap.oval(cream,[Math.sin(i*.399)*.815,.034,.077+.691*Math.cos(i*.399)],[.055,.06,.052]);
+    cap.plume(0xd8193f,[.709,.055,.379],[1.239,.46,.345],.145,.126);
+    cap.plume(0xff414a,[.735,.052,.352],[1.318,-.108,.386],.172,.148);
+    cap.oval(0xffb42c,[.758,.031,.435],[.108,.124,.121]);
+    head.add(new THREE.TorusGeometry(.15,.043,6,15).translate(.922,.457,.195),gold);
+  } else {
+    cap.oval(navy,[0,.028,.132],[.59,.074,.587]);
+    cap.add(new THREE.CylinderGeometry(.607,.531,.192,24).translate(0,.106,0),navy);
+    cap.oval(0xfffff3,[0,.255,0],[.688,.172,.592]);
+    cap.oval(gold,[0,.124,.555],[.111,.11,.086]);
+    cap.oval(navy,[0,.433,0],[.115,.055,.097]);
+  }
   const hat = cap.mesh('cap');
-  hat.position.set(.099,.758,.113);
-  hat.rotation.set(.045,-.021,-.17);
+  hat.position.set(lookout ? 0 : .063,.758,.113);
+  hat.rotation.set(.045,-.021,captain ? -.07 : lookout ? .052 : -.17);
 
-  const gaze = eyes(.367,.852,.367,.209,0x633759,-.084);
+  const gaze = eyes(.367,.852,.367,.231,0x633759,-.084);
   gaze.position.y = .305;
   face.add(head.mesh('cheeks'),hat,gaze);
   face.name = 'face';
@@ -265,11 +297,11 @@ function makePig() {
 }
 
 // Only transforms vary between instances. Mesh data stays shared across the piers.
-const templates = new Map<Ball | 'pig', THREE.Group>();
-function animal(kind: Ball | 'pig') {
+const templates = new Map<Ball | Crew, THREE.Group>();
+function animal(kind: Ball | Crew) {
   let template = templates.get(kind);
   if (!template) {
-    template = kind === 'pig' ? makePig() : makeBird(kind);
+    template = kind === 'stone' || kind === 'iron' || kind === 'bomb' ? makeBird(kind) : makePig(kind);
     templates.set(kind, template);
   }
   const group = new THREE.Group();
@@ -278,7 +310,7 @@ function animal(kind: Ball | 'pig') {
 }
 
 export function bird(ammo: Ball): THREE.Group { return animal(ammo); }
-export function pig(): THREE.Group { return animal('pig'); }
+export function pig(rank: Crew = 'sailor'): THREE.Group { return animal(rank); }
 
 /** The caller owns the outer group's trajectory, angle and world scale. */
 export function animateAnimal(group: THREE.Group, time: number, flying: boolean): void {

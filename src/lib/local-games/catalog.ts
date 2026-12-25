@@ -6,7 +6,7 @@ export const LOCAL_GAMES = [
   },
   {
     slug: 'lagoon-launch', emoji: '🌅', name: 'Lagoon Launch',
-    description: 'Aim at the sailor pigs in a 3D slingshot duel. Tap in flight to dive, lift or burst. Pass the phone or play by link.',
+    description: 'Knock sailor pigs off the piers in a 3D slingshot duel. Play the same shuffled scenes and win on total points.',
     meta: 'Exactly 2 players · one phone or share each turn',
   },
   {

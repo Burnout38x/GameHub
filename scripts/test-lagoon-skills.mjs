@@ -26,6 +26,7 @@ try {
   const button=(page,name)=>page.getByRole('button',{name});
   const abilityButton=page=>button(page,/^Use (Reef dive|Gust|Sun flare)$/);
   await player.goto(url.href);
+  await button(player,/The Jetty/).tap();
   await button(player,'Play by link').tap();
   await button(player,'Start duel').tap();
   await player.locator('[data-renderer="3d"]').waitFor();
