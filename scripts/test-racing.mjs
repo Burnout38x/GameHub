@@ -6,7 +6,11 @@ import { chromium } from 'playwright-core';
 const base = process.env.GAMEHUB_URL || 'http://127.0.0.1:3000';
 const url = new URL('/games/local/eko-circuit', base).href;
 const shots = process.env.GAMEHUB_SHOTS;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
+const canvasOnly = process.env.GAMEHUB_CANVAS === '1';
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+  args: canvasOnly ? ['--disable-webgl'] : ['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+});
 const errors = [];
 async function shot(page, label) {
   if (!shots) return;
@@ -22,10 +26,12 @@ try {
   await shot(page, 'grid');
   await btn(page, 'Start sprint').tap();
   await page.getByText('Turn your phone sideways').waitFor();
+  await page.locator('dialog[data-renderer="'+(canvasOnly?'canvas':'3d')+'"]').waitFor();
   await shot(page, 'portrait');
   await page.setViewportSize({ width: 568, height: 320 });
   await btn(page, 'Start countdown').tap();
   await page.getByText('GO!', { exact: true }).waitFor();
+  assert.equal(await page.locator('dialog canvas[aria-hidden="true"]').isVisible(),!canvasOnly);
   const box = await btn(page, 'Steer right').boundingBox();
   const nitro = await btn(page, 'Nitro').boundingBox();
   assert.ok(box.width >= 44 && nitro.x + nitro.width <= 568);
@@ -52,9 +58,29 @@ try {
   await page.keyboard.up('ArrowRight');
   await shot(page, 'bend');
   const link = page.getByLabel('Race link');
-  await link.waitFor({ timeout: 115000 });
+  if(!canvasOnly) {
+    await btn(page, 'Use bumper camera').tap();
+    await btn(page, 'Use chase camera').waitFor();
+    await page.waitForTimeout(650);
+    await shot(page, 'bumper');
+    await page.keyboard.press('c');
+    await btn(page, 'Use bumper camera').waitFor();
+  }
+  for (const marker of [300, 900, 1500, 2100]) {
+    await page.waitForFunction(m=> {
+      const progress = document.querySelector('dialog progress');
+      return !progress || progress.value >= m || !!document.querySelector('dialog h2');
+    }, marker, { timeout:40000 });
+    if (await page.locator('dialog h2').count()) {
+      await shot(page,'unexpected-stop');
+      assert.fail('Unexpected pause before '+marker+' m at '+await clock.getAttribute('value'));
+    }
+    console.log('Crossed '+marker+' metres.');
+    if (marker===300) await shot(page,'turn');
+  }
+  await link.waitFor({ timeout: 26000 });
   const href = await link.inputValue();
-  assert.match(href, /#eko1-/);
+  assert.match(href, /#eko2-/);
   const time = await page.locator('main b').first().innerText();
   await shot(page, 'result');
   await btn(page, 'Pass to the next driver').tap();

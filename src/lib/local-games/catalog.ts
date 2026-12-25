@@ -1,12 +1,12 @@
 export const LOCAL_GAMES = [
   {
     slug: 'eko-circuit', emoji: '🏁', name: 'Eko Circuit',
-    description: 'Race five cars along the Lagos waterfront or challenge a friend to beat your time. Landscape racing with nitro, sharp bends and a shareable replay.',
+    description: 'Race five rivals along the Lagos waterfront in 3D. Switch cameras, time your nitro and send a friend your fastest run.',
     meta: '1–2 players · landscape · pass the phone or share a run',
   },
   {
     slug: 'lagoon-launch', emoji: '🌅', name: 'Lagoon Launch',
-    description: 'Launch three birds at the sailor pigs in a landscape 3D duel. Pass the phone or play by link.',
+    description: 'Aim at the sailor pigs in a 3D slingshot duel. Tap in flight to dive, lift or burst. Pass the phone or play by link.',
     meta: 'Exactly 2 players · one phone or share each turn',
   },
   {

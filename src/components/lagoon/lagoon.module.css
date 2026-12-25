@@ -256,3 +256,35 @@
   .duel .aim label { font-size: .7rem; }
   .duel .aim button { padding-inline: .44rem; font-size: .85rem; }
 }
+
+.skill {
+  display: flex; align-items: center; text-align: left; gap: .52rem; position: absolute;
+  top: max(.65rem, env(safe-area-inset-top)); right: max(.75rem, env(safe-area-inset-right));
+  isolation: isolate; overflow: hidden; border-radius: .95rem; font-weight: 800; line-height: 1.2;
+  background: #092c37f7; color: #fff1c0; padding: .5rem .9rem .6rem .55rem;
+  box-shadow: 0 3px 12px #10354245; touch-action: manipulation;
+}
+.skill svg { width: 2.4rem; height: 2.4rem; }
+.skill small { display: block; margin-top: .15rem; font-weight: 550; color: var(--foam); }
+.skill i { position: absolute; inset: auto 0 0; height: 4px; background: #ffbf55; transform-origin: left; }
+.flightHint { text-align: center; }
+.duel[data-phase=replay] .controls { position: relative; }
+@media (orientation: landscape) and (min-width:480px) {
+  .duel .flightHint { position: absolute; left: 50%; transform: translateX(-50%); max-width: 37%; }
+  .duel[data-phase=replay] .controls { display: block; align-content: center; }
+  .duel .summary { height: 100%; }
+  .duel[data-phase=aim] .summary { height: auto; }
+  .duel .flightHint { top: 50%; transform: translate(-50%,-50%); font-size: .84rem; }
+  .duel[data-phase=replay] .summary h1 { max-width: 32%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width:720px), (max-height:460px) {
+  .skill { font-size: .82rem; top:.35rem; right:max(.4rem,env(safe-area-inset-right)); padding:.35rem .68rem .48rem .4rem; }
+  .skill svg { width: 2rem; height: 2rem; }
+  .duel .flightHint { font-size: .76rem; }
+}
+@media (max-width:550px) {
+  .duel .flightHint { display:none; }
+  .skill { gap:.15rem; font-size:.76rem; }
+  .skill small { max-width: 7.6rem; }
+}
+.orbit { pointer-events:none; position:absolute; bottom:.4rem; left:50%; transform:translateX(-50%); white-space:nowrap; background:#082b39dc; color:#fff; border-radius:2rem; padding:.28rem .75rem; font-size:.78rem; font-weight:650; }

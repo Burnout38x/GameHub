@@ -1,10 +1,21 @@
-import { AMMO, MAX_ANGLE, MIN_ANGLE, PLATEAU_Y, WORLD_WIDTH } from '../fortress/content';
-import { launchVelocity, simulateShot, type Replay } from '../fortress/physics';
-import type { BlockState, WorldState } from '../fortress/world';
+import { AMMO, GRAVITY, MAX_ANGLE, MAX_SHOT_SECONDS, MIN_ANGLE, PLATEAU_Y, STEP, WORLD_WIDTH } from '../fortress/content';
+import { launchVelocity, REPLAY_FPS, simulateShot, type Replay } from '../fortress/physics';
+import { launcherPosition, type BlockState, type WorldState } from '../fortress/world';
 
 export type Course = 'jetty' | 'arches' | 'spire';
 export type Ball = 'stone' | 'iron' | 'bomb';
-export type Throw = { angle: number; power: number; ammo: Ball };
+export type Throw = { angle: number; power: number; ammo: Ball; abilityFrame?: number };
+export interface LagoonReplay extends Replay {
+  /** Inclusive final frame for input before first contact. -1 once activated. */
+  abilityUntil: number;
+  /** Displayed frame when the player tapped. Motion changes on the next frame. */
+  abilityFrame?: number;
+}
+export const BIRD_ABILITIES = {
+  stone: { name: 'Reef dive', hint: 'Dive down just before a target' },
+  iron: { name: 'Gust', hint: 'Lift over a low pier' },
+  bomb: { name: 'Sun flare', hint: 'Burst near a cluster of pigs' },
+} as const;
 export interface LagoonMatch {
   course: Course;
   breeze: boolean;
@@ -38,14 +49,46 @@ export function isCourse(value: unknown): value is Course {
 
 export function isThrow(value: unknown): value is Throw {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const { angle, power, ammo } = value as Partial<Throw>;
+  const { angle, power, ammo, abilityFrame } = value as Partial<Throw>;
   return typeof angle === 'number' && angle >= MIN_ANGLE && angle <= MAX_ANGLE
     && typeof power === 'number' && power >= 0 && power <= 1
+    && (abilityFrame === undefined || (Number.isInteger(abilityFrame)
+      && abilityFrame >= 0 && abilityFrame < MAX_SHOT_SECONDS * REPLAY_FPS - 1))
     && (ammo === 'stone' || ammo === 'iron' || ammo === 'bomb');
 }
 
 export function lagoonVelocity(input: Throw) {
   return launchVelocity(0, input.angle, POWER_SCALE * input.power, AMMO[input.ammo].speedScale);
+}
+
+type Vector = { x: number; y: number };
+
+// The dive trades reach for a downward strike. A gust lifts a low throw at
+// the cost of some forward speed. Airbursts cover more area than an impact,
+// but deliver less force and forgo all direct collision damage.
+function ability(ammo: Ball, velocity: Vector) {
+  switch (ammo) {
+    case 'stone': return { x: velocity.x * 0.62, y: Math.min(-13, velocity.y - 6) };
+    case 'iron': return { x: velocity.x * 0.93, y: velocity.y + 7 };
+    // Piers are 5 m apart. A well-timed flare can reach the next support.
+    case 'bomb': return { blast: { radius: 6.3, damage: 55, force: 44 } };
+  }
+}
+
+/** Free-flight preview in metres. Planck applies gravity and wind before
+ * movement on each fixed step, hence t(t + STEP) instead of t². */
+export function lagoonPosition(input: Throw, wind: number, seconds: number): Vector {
+  const origin = launcherPosition(0);
+  const velocity = lagoonVelocity(input);
+  const advance = (from: Vector, v: Vector, t: number) => ({
+    x: from.x + v.x * t + wind * t * (t + STEP) / 2,
+    y: from.y + v.y * t - GRAVITY * t * (t + STEP) / 2,
+  });
+  const at = input.abilityFrame === undefined ? Infinity : (input.abilityFrame + 1) / REPLAY_FPS;
+  if (seconds <= at) return advance(origin, velocity, seconds);
+  const position = advance(origin, velocity, at);
+  const change = ability(input.ammo, { x: velocity.x + wind * at, y: velocity.y - GRAVITY * at });
+  return change.blast ? position : advance(position, change, seconds - at);
 }
 
 type Material = 'wood' | 'stone' | 'glass';
@@ -119,13 +162,27 @@ export function createLagoon(course: Course, breeze = false): LagoonMatch {
   return { course, breeze, worlds: [world, structuredClone(world)], scores: [0, 0], used: [[], []], turn: 0, seat: 0, ended: false, winner: null };
 }
 
-export function throwBall(match: LagoonMatch, input: Throw): { match: LagoonMatch; replay: Replay; points: number } {
+export function throwBall(match: LagoonMatch, input: Throw): { match: LagoonMatch; replay: LagoonReplay; points: number } {
   if (match.ended) throw new Error('This match is over.');
   if (!isThrow(input)) throw new Error('Choose a valid bird, angle and power.');
   const seat = match.seat;
   if (match.used[seat].includes(input.ammo)) throw new Error('You already used that bird.');
-  const shot = simulateShot(match.worlds[seat], { side: 0, angle: input.angle, power: POWER_SCALE * input.power, ammo: input.ammo }, lagoonWind(match));
-  const replay = shot.replay!;
+  let abilityUntil = -1;
+  let fired = false;
+  const shot = simulateShot(match.worlds[seat], {
+    side: 0, angle: input.angle, power: POWER_SCALE * input.power, ammo: input.ammo,
+  }, lagoonWind(match), {
+    onFlightFrame(frame, velocity) {
+      abilityUntil = frame;
+      if (frame !== input.abilityFrame) return;
+      fired = true;
+      return ability(input.ammo, velocity);
+    },
+  });
+  const replay: LagoonReplay = {
+    ...shot.replay!,
+    ...(fired ? { abilityUntil: -1, abilityFrame: input.abilityFrame } : { abilityUntil }),
+  };
   // A pig that slides into the water or out of the lane is out, even
   // if it survived the impact. Record that ruling in the last replay frame.
   let knockouts = shot.knockouts.length;

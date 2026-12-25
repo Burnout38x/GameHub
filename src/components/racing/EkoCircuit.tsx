@@ -9,7 +9,7 @@ import {
 import { paint } from './paint';
 import styles from './race.module.css';
 
-const BEST = 'gamehub:eko:1';
+const BEST = 'gamehub:eko:2';
 const keys: Record<string, number> = {
   ArrowLeft: LEFT, KeyA: LEFT, ArrowRight: RIGHT, KeyD: RIGHT,
   ArrowDown: BRAKE, KeyS: BRAKE, Space: NITRO, ArrowUp: NITRO, KeyW: NITRO,
@@ -21,7 +21,11 @@ const blankHud = { place: 0, speed: 0, elapsed: 0, distance: 0, charge: 100, boo
 function Track({ race, quit, finish }: { race: Race; quit: () => void; finish: (result: Result) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const view3d = useRef<HTMLCanvasElement>(null);
   const controls = useRef(new Map<string, number>());
+  const lowView = useRef(false);
+  const [lowCam,setLowCam] = useState(false);
+  function switchCamera() { lowView.current=!lowView.current; setLowCam(lowView.current); }
   const [hud, setHud] = useState(blankHud);
   const [paused, setPaused] = useState(false);
   const [rotate, setRotate] = useState(false);
@@ -45,12 +49,59 @@ function Track({ race, quit, finish }: { race: Race; quit: () => void; finish: (
     const el = dialog.current!, surface = canvas.current!, ctx = surface.getContext('2d')!;
     el.showModal();
     const me = car(), others = startingGrid(!!race.against);
+    const version = race.against?.version ?? 2;
     const inputs: number[] = [];
+    const cars = [me,...others];
+    const view = view3d.current!;
+    const visual = cars.map(c => ({ ...c }));
+    const prior = cars.map(c => ({ ...c }));
+    let engine: ReturnType<typeof import('./drive3d').createDriveView> | undefined;
+    let disposed = false;
+    let loaded = false;
+    let renderedLow = false;
+    // A slow or unavailable WebGL chunk must not strand a driver on the grid.
+    const fallbackTimer = window.setTimeout(()=>{ if (!loaded && !disposed) fallback(); }, 8500);
     const pointers = controls.current;
     let raf = 0, width = 0, height = 0, frame = -3 * HZ, previous = 0, rest = 0, ended = false;
-    function draw() {
-      paint(ctx, width, height, me, others, Math.max(0, frame) / HZ);
+    function fallback() {
+      clearTimeout(fallbackTimer);
+      view.hidden = true;
+      engine?.dispose();
+      engine = undefined;
+      el.dataset.renderer = 'canvas';
+      loaded = true;
+      if(!disposed && width && height) paint(ctx,width,height,me,others,Math.max(0,frame)/HZ);
     }
+    function draw() {
+      if (!engine) {
+        paint(ctx, width, height, me, others, Math.max(0, frame) / HZ);
+        return;
+      }
+      // Interpolate two snapshots for high-refresh screens without changing
+      // the fixed driving step or the race time stored in a shared link.
+      const alpha = Math.min(1,rest);
+      for (const [i,car] of cars.entries()) {
+        Object.assign(visual[i],car);
+        for (const key of ['x','distance','steer','lateral','slip'] as const) {
+          visual[i][key] = prior[i][key]+(car[key]-prior[i][key])*alpha;
+        }
+      }
+      renderedLow = lowView.current;
+      engine.render(width,height,Math.max(0,frame-1+alpha)/HZ,renderedLow);
+    }
+    view.addEventListener('webglcontextlost',fallback);
+    if (view.getContext('webgl2',{antialias:true,powerPreference:'high-performance'})) {
+      void import('./drive3d').then(({createDriveView})=>{
+        if(disposed || loaded) return;
+        engine = createDriveView(view,visual);
+        view.hidden = false;
+        if (width && height) draw();
+        clearTimeout(fallbackTimer);
+        el.dataset.renderer = '3d';
+        loaded = true;
+        previous = 0;
+      }).catch(()=>{if(!disposed) fallback();});
+    } else fallback();
     function resize() {
       width = surface.clientWidth;
       height = surface.clientHeight;
@@ -63,6 +114,7 @@ function Track({ race, quit, finish }: { race: Race; quit: () => void; finish: (
       if (width && height) draw();
     }
     function down(e: KeyboardEvent) {
+      if(e.code==='KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && engine && !stopped.current) switchCamera();
       if (e.code === 'KeyP' || e.code === 'Escape') {
         e.preventDefault();
         if (!e.repeat && width >= height) { if (stopped.current) resume(); else pause(); }
@@ -80,29 +132,31 @@ function Track({ race, quit, finish }: { race: Race; quit: () => void; finish: (
       pending.current = 0;
       pointers.forEach(value => { mask |= value; });
       inputs.push(mask);
-      drive(me, mask, frame);
+      if (engine) cars.forEach((c,i)=>Object.assign(prior[i],c));
+      drive(me, mask, frame, version);
       for (const other of others) {
-        if (race.against) drive(other, race.against.inputs[frame] ?? 0, frame);
+        if (race.against) drive(other, race.against.inputs[frame] ?? 0, frame, version);
         else paceCar(other, frame);
       }
       frame++;
       if (me.finish !== null || frame >= MAX_TICKS) {
         ended = true;
-        finish({ run: me.finish ? { inputs, ms: me.finish } : null, place: position(me, others), total: others.length + 1 });
+        finish({ run: me.finish ? { inputs, ms: me.finish, version } : null, place: position(me, others), total: others.length + 1 });
       }
     }
     function tick(now: number) {
       const delta = previous ? (now - previous) / 1000 : 0;
       previous = now;
-      if (!stopped.current) {
-        // Background tabs and orientation changes pause without burning race time.
-        if (delta > 1) pause();
+      if (loaded && !stopped.current) {
+        // Visibility, blur and rotation pause explicitly. A delayed GPU frame
+        // (especially during shader compilation) is not a request to pause.
+        if (document.hidden) pause();
         else {
-          rest += delta * HZ;
+          rest += (delta > 1 ? .1 : delta) * HZ;
           const before = frame;
           while (rest >= 1 && !ended) { step(); rest--; }
+          if ((frame > 0 && (frame !== before || engine)) || (engine && renderedLow !== lowView.current)) draw();
           if (frame !== before) {
-            draw();
             if (frame % 3 === 0 || Math.floor(before / 3) !== Math.floor(frame / 3)) {
               setHud({
                 place: position(me, others), speed: Math.round(me.speed * 3.6),
@@ -127,6 +181,10 @@ function Track({ race, quit, finish }: { race: Race; quit: () => void; finish: (
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
+      disposed = true;
+      clearTimeout(fallbackTimer);
+      view.removeEventListener('webglcontextlost',fallback);
+      engine?.dispose();
       pointers.clear();
       observer.disconnect();
       window.removeEventListener('keydown', down);
@@ -139,6 +197,7 @@ function Track({ race, quit, finish }: { race: Race; quit: () => void; finish: (
 
   function control(mask: number, name: string, label: string) {
     return <button type="button" aria-label={name} data-input={mask} disabled={paused}
+      data-boost={mask===NITRO ? (hud.boost?'active':hud.charge<100?'charging':hud.dirt?'gravel':'ready') : undefined}
       onPointerDown={event => {
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -153,17 +212,27 @@ function Track({ race, quit, finish }: { race: Race; quit: () => void; finish: (
       }}
       onContextMenu={event => event.preventDefault()}>
       {label}
-      {mask === NITRO && <small>{hud.boost ? 'ACTIVE' : hud.charge === 100 ? 'READY' : hud.charge + '%'}</small>}
+      {mask === NITRO && <>
+        <small>{hud.boost ? 'ACTIVE' : hud.charge < 100 ? hud.charge + '%' : hud.dirt ? 'GRAVEL' : 'READY'}</small>
+        <i aria-hidden="true" style={{transform:'scaleX('+hud.charge/100+')'}} />
+      </>}
     </button>;
   }
   return <dialog ref={dialog} className={styles.track} aria-label="Eko Circuit race" onCancel={event => { event.preventDefault(); pause(); }}>
     <canvas ref={canvas} aria-label="Lagos waterfront circuit. Steer with left and right arrows, down to brake and space for nitro." />
+    <canvas ref={view3d} aria-hidden="true" hidden />
     <div className={styles.hud}>
       <strong>{hud.place || total}<small> / {total}</small></strong>
       <div><span>{race.against ? race.opponent + ' · ' + (hud.gap > 0 ? '+' : '') + hud.gap + ' m' : 'LAGOS  /  2.4 KM'}</span>
         <progress value={hud.distance} max={TRACK} aria-label="Course progress"/></div>
       <b>{hud.speed} <small>km/h</small></b>
       <b className={styles.clock}>{timeLabel(hud.elapsed)}</b>
+      <button type="button" className={styles.camera} aria-label={lowCam?'Use chase camera':'Use bumper camera'}
+        disabled={paused} onClick={switchCamera} aria-pressed={lowCam} title="Switch camera (C)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20" className="mx-auto" aria-hidden="true">
+          <path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/>
+        </svg>
+      </button>
       <button type="button" aria-label="Pause race" disabled={paused} onClick={pause}><svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" className="mx-auto" aria-hidden="true"><path d="M3 2H7V16H3ZM11 2H15V16H11Z"/></svg></button>
     </div>
     <div className={styles.steering}>{control(LEFT, 'Steer left', '❮')}{control(RIGHT, 'Steer right', '❯')}</div>
@@ -223,11 +292,12 @@ export default function EkoCircuit() {
   function finish(outcome: Result) {
     setResult(outcome);
     const run = outcome.run;
-    setRecord(!!run && (!best || run.ms < best.ms));
+    const isBest = !!run && run.version === 2 && (!best || run.ms < best.ms);
+    setRecord(isBest);
     if (run) {
-      const hash = encodeRun(run.inputs);
+      const hash = encodeRun(run.inputs, run.version);
       setUrl(location.origin + location.pathname + hash);
-      if (!best || run.ms < best.ms) {
+      if (isBest) {
         setBest(run);
         try { localStorage.setItem(BEST, hash); }
         catch { setNotice('Your best run is available until you close this page.'); }
@@ -270,13 +340,13 @@ export default function EkoCircuit() {
           <button onClick={quit}>Back to grid</button>
         </> : <>
           <p>Beat five rivals to the finish, then pass the phone or send your run to a friend. Fastest time wins.</p>
-          {invitation && <button onClick={() => start(invitation)}>Race a friend · {timeLabel(invitation.ms)}</button>}
+          {invitation && <button onClick={() => start(invitation)}>Race a friend · {timeLabel(invitation.ms)}{invitation.version === 1 && ' · Classic'}</button>}
           <button onClick={() => start(null)}>Start sprint <span aria-hidden="true">↗</span></button>
           {best && <button onClick={() => start(best, 'Best')}>Chase your best</button>}
           <div className={styles.how}>
             <strong>Auto acceleration · Non-contact</strong>
-            <p>Hold the arrows to steer. Brake before bends. Tap Nitro for a burst of speed. Stay central through turns to recharge. Finish in 100 seconds.</p>
-            <p>Keyboard · ← → steer, ↓ brake, Space boost, P pause.</p>
+            <p>Hold the arrows to steer. Brake before bends. Tap Nitro for a burst of speed. Hold a clean line through bends to recharge. Sliding costs speed. Finish in 100 seconds.</p>
+            <p>Keyboard · ← → steer, ↓ brake, Space boost, C camera in 3D, P pause.</p>
           </div>
         </>}
         {notice && <p role="status">{notice}</p>}

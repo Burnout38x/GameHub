@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { MAX_ANGLE, MIN_ANGLE } from '@/lib/fortress/content';
-import { PIG_BONUS, createLagoon, lagoonWind, throwBall, type Course, type LagoonMatch, type Throw } from '@/lib/lagoon/engine';
+import { BIRD_ABILITIES, PIG_BONUS, createLagoon, lagoonWind, throwBall, type Course, type LagoonMatch, type Throw } from '@/lib/lagoon/engine';
 import { decodeChallenge, encodeChallenge, replayChallenge, type Challenge } from '@/lib/lagoon/challenge';
 import LagoonScene from './LagoonScene';
 import { Portrait } from './Flock';
@@ -78,6 +78,10 @@ export default function LagoonLaunch() {
   const phase = session?.phase;
   const shot = session?.last;
   const playing = phase === 'replay' && shot;
+  const live = !!playing && !session?.explicitReplay && !session?.received;
+  const ability = BIRD_ABILITIES[aim.ammo];
+  const until = playing ? playing.replay.abilityUntil : -1;
+  const armed = live && frame <= until && !confirmExit;
   const showPrevious = phase && phase !== 'aim' && shot;
   const seat = showPrevious ? shot.before.seat : match.seat;
   const display = playing ? shot.before : match;
@@ -116,21 +120,57 @@ export default function LagoonLaunch() {
     setSession(prev => prev?.phase === 'replay'
       ? { ...prev, phase: prev.match.ended ? 'result' : 'handoff' } : prev);
   }
+  // Re-simulate from the start of the shot, never from the predicted final
+  // board. Replace the previous outcome so the move and score count only once.
+  function trigger() {
+    if (!armed || !playing || !session) return;
+    const move = { ...session.moves.at(-1)!, abilityFrame: frame };
+    const result = throwBall(playing.before, move);
+    setSession({
+      ...session, match: result.match, moves: [...session.moves.slice(0,-1), move],
+      last: { before: playing.before, replay: result.replay, points: result.points },
+    });
+  }
+  const activateFromKeyboard = useEffectEvent(trigger);
   useEffect(() => {
-    if (!playing) return;
+    if (!armed) return;
+    function press(e: KeyboardEvent) {
+      if (e.code === 'Space' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey &&
+        !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)) {
+        e.preventDefault();
+        activateFromKeyboard();
+      }
+    }
+    window.addEventListener('keydown', press);
+    return () => window.removeEventListener('keydown', press);
+  }, [armed]);
+
+  const currentFrame = useEffectEvent(() => frame);
+  useEffect(() => {
+    if (!playing || confirmExit) return;
     let raf: number;
-    const start = performance.now();
+    let previous = 0;
+    let cursor = currentFrame();
     const { replay } = playing;
-    const skip = !session?.explicitReplay && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Live moves always get the timing window, even with camera motion off.
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function tick(now: number) {
-      const n = Math.floor((now - start) * replay.fps * 1.65 / 1000);
-      if (skip || n >= replay.frames.length) { stopReplay(); return; }
-      setFrame(Math.max(0, n));
+      if (document.hidden) previous = 0;
+      else {
+        const dt = previous ? Math.min((now - previous) / 1000, .15) : 0;
+        previous = now;
+        // Keep the flight at real speed. Accelerate only the settling debris.
+        const contact = replay.abilityFrame ?? replay.abilityUntil;
+        cursor += dt * replay.fps * (cursor < contact + replay.fps * .55 ? 1 : 1.95);
+        if (cursor >= replay.frames.length || (reduce && !session?.explicitReplay &&
+          (!live || Math.floor(cursor) > replay.abilityUntil))) { stopReplay(); return; }
+        setFrame(Math.floor(cursor));
+      }
       raf = requestAnimationFrame(tick);
     }
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, session?.explicitReplay]);
+  }, [playing, session?.explicitReplay, live, confirmExit]);
 
   useEffect(() => {
     const update = () => setFullscreen(!!document.fullscreenElement);
@@ -212,14 +252,18 @@ export default function LagoonLaunch() {
     </div>}
     {!session ? <header className={styles.intro}>
       <h1>Lagoon <em>Launch</em></h1>
-      <p>Launch your flock at the sailor pigs. Three birds each. Turn sideways for the widest view.</p>
+      <p>Launch three birds at the sailor pigs. Tap during flight to dive, lift or burst. Turn sideways for a wider view.</p>
     </header> : <div className={styles.score} aria-label="Scoreboard">
       {players.map((name, i) => <div key={i} data-active={(phase === 'result' ? match.winner : seat) === i}><span>{name}</span><strong>{display.scores[i]}</strong></div>)}
       <span>{courseName}<small>{phase === 'result' ? 'Final' : `Shot ${display.used[seat].length + (phase === 'aim' || playing ? 1 : 0)} of 3`}</small></span>
     </div>}
     <div className={styles.arena}>
       <LagoonScene wind={wind} world={display.worlds[seat]} replay={playing ? shot.replay : undefined} aim={!session && breeze ? windAim : aim} frame={frame}
-        ready={phase === 'aim' && !confirmExit} preview={!session} onAim={setAim} onLaunch={launch} />
+        onAbility={armed ? trigger : undefined} ready={phase === 'aim' && !confirmExit} preview={!session} onAim={setAim} onLaunch={launch} />
+      {armed && <button type="button" className={styles.skill} onClick={trigger} aria-label={'Use ' + ability.name}>
+        <Portrait ammo={aim.ammo}/><span>{ability.name}<small>{ability.hint}</small></span>
+        <i style={{ transform: 'scaleX(' + (1 - frame/(until+1)) + ')' }} />
+      </button>}
       {phase === 'aim' && <div className={styles.pigCount} aria-label={remaining + ' pigs remaining'}><Portrait ammo="pig" /><strong>× {remaining}</strong></div>}
       {!session ? <div className={styles.setup}>
         <div>
@@ -261,18 +305,20 @@ export default function LagoonLaunch() {
           {playing ? <button className={styles.secondary} onClick={stopReplay}>Skip replay</button> :
             phase !== 'aim' && <button className={styles.secondary} onClick={watch}>Watch shot</button>}
         </div>
+        {live && <p className={styles.flightHint}>{armed ? 'Tap the scene or press Space before impact.' :
+          playing && playing.replay.abilityFrame !== undefined ? ability.name + ' activated' : 'Shot landed'}</p>}
         {phase === 'aim' && <>
           {match.breeze && <div className={styles.wind}>
             <strong>{wind > 0 ? 'Tailwind →' : '← Headwind'} {Math.abs(wind).toFixed(1)} m/s²</strong>
             <span>{wind > 0 ? 'Ease off the power' : 'Add a little power'}</span>
           </div>}
-          <p className={styles.guide}>Pull down and left, then release. Or set your aim and tap Launch.<span> Turn sideways for landscape.</span></p>
+          <p className={styles.guide}>Pull down and left to launch. Tap in flight for {ability.name}.</p>
           <div className={styles.row}>
             {ammo.map(([key, name, hint]) => {
               const used = match.used[seat].includes(key);
-              return <button key={key} title={hint} aria-label={name+' · '+(used?'Used':hint)} aria-pressed={aim.ammo === key} disabled={used}
+              return <button key={key} title={hint + ' · ' + BIRD_ABILITIES[key].hint} aria-label={name+' · '+(used?'Used':hint)} aria-pressed={aim.ammo === key} disabled={used}
                 onClick={() => setAim({ ...aim, ammo: key })}>
-                <Portrait ammo={key}/><span>{name}<small>{used ? 'Used' : hint}</small></span>
+                <Portrait ammo={key}/><span>{name}<small>{used ? 'Used' : BIRD_ABILITIES[key].name}</small></span>
               </button>;
             })}
           </div>
@@ -299,6 +345,7 @@ export default function LagoonLaunch() {
     <details className={styles.rules}>
       <summary>Scoring &amp; rules</summary>
       <p>Take turns on identical courses. Use each bird once. The kingfisher flies fast, the hornbill hits hard and the sunbird bursts on impact.</p>
+      <p>Tap the scene or use Space once in flight, before the first impact. Dive onto a deck with the kingfisher, lift over a pier with the hornbill or burst above the pigs with the sunbird. Let the bird fly to keep its natural arc.</p>
       <p>With Sea breeze on, wind changes after each pair of shots. Both players get the same wind and the dots show its effect.</p>
       <p>Score one point for each point of damage, plus {PIG_BONUS} per sailor pig knocked out or dropped into the lagoon. Damage carries over to your next shot. Clear the course and it rebuilds for you.</p>
       <p>After six shots the higher score wins. Equal scores are a draw. Link games are casual. A link records moves only and can be reused. Use the latest one from your partner.</p>
