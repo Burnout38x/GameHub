@@ -17,10 +17,10 @@ const palette = {
   steel: ['#102838', '#546b7a', '#9cb1b7'],
 };
 
-function Piece({ body, pose }: { body: BodyState; pose?: FramePose }) {
+function Piece({ body, pose, fort }: { fort: boolean; body: BodyState; pose?: FramePose }) {
   const [, x, y, angle] = pose ?? [body.id, body.x * 100, body.y * 100, body.a * 1000];
   const position = `translate(${X(x / 100)} ${Y(y / 100)}) rotate(${-angle * 0.18 / Math.PI})`;
-  if (body.kind === 'royal') return <g transform={position}><PigArt/></g>;
+  if (body.kind === 'royal') return <g transform={fort ? position + ' translate(0 -1) scale(.85)' : position}><PigArt/></g>;
   const [edge, fill, light] = palette[body.material];
   const w = Math.max(body.w, body.h) * 10;
   const h = Math.min(body.w, body.h) * 10;
@@ -83,14 +83,14 @@ function readReplay(replay: LagoonReplay) {
 }
 
 interface SceneProps {
-  paused: boolean; course: Course; wind: number; world: WorldState; aim: Throw; replay?: LagoonReplay; frame: number; ready: boolean;
+  fort: boolean; paused: boolean; course: Course; wind: number; world: WorldState; aim: Throw; replay?: LagoonReplay; frame: number; ready: boolean;
   onAbility?: () => void;
   watchPull?: boolean;
   onDraw?: (drawing: boolean) => void;
   onAim: (aim: Throw) => void; onLaunch: (aim: Throw) => void;
 }
 
-export default function LagoonScene({ paused, course, wind, world, aim, replay, frame, ready, watchPull, onDraw, onAbility, onAim, onLaunch }: SceneProps) {
+export default function LagoonScene({ fort, paused, course, wind, world, aim, replay, frame, ready, watchPull, onDraw, onAbility, onAim, onLaunch }: SceneProps) {
   const [closeup, setCloseup] = useState<WorldState | null>(null);
   const inspect = ready && closeup === world;
   const [orbit, setOrbit] = useState(0);
@@ -212,7 +212,7 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
   const pigs = world.bodies.filter(b => b.kind === 'royal' && !removed.has(b.id)).length;
   useLayoutEffect(() => {
     latest.current = {
-      paused, course, world, aim, wind, frame, inspect, orbit, tilt, drawing: pulling, gripping: input === 'grip',
+      fort, paused, course, world, aim, wind, frame, inspect, orbit, tilt, drawing: pulling, gripping: input === 'grip',
       abilityFrame:replay?.abilityFrame, fps: replay?.fps ?? 30, loaded,
       flying:!!replay, ball, poses:pose?.poses, removed, events,
       trail: timeline.slice(Math.max(0,frame-10),frame).reverse().flatMap(item=>item.ball?[item.ball]:[]),
@@ -246,7 +246,7 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
       {inspect ? 'Drag or use the arrow keys to rotate the view. Press Escape to aim.' :
         'Pull down and left, then release. Return to your starting point to cancel. Up and down adjust angle, right and left adjust power. Hold Shift for steps of five. Enter fires. Escape cancels the pull.'}
     </span>
-    <svg viewBox={inspect && !rendered ? '390 125 270 198' : '0 32 700 350'} className={styles.scene} data-active={ready || !!onAbility}
+    <svg viewBox={inspect && !rendered ? (fort ? '382 95 296 238' : '390 125 270 198') : '0 32 700 350'} className={styles.scene} data-active={ready || !!onAbility}
     role={ready ? 'application' : 'img'} tabIndex={ready ? 0 : undefined}
     aria-label={`${inspect ? 'Tower view' : 'Slingshot on the left'}. ${pigs} sailor pigs remaining on the right.`}
     aria-describedby={ready ? help : undefined}
@@ -303,7 +303,7 @@ export default function LagoonScene({ paused, course, wind, world, aim, replay, 
         <path d="M9-15H30L24-20M30-15L24-10" fill="none" stroke="#fff4cf" strokeWidth={3}/>
       </g>}
       <Sling wind={wind} aim={aim} ready={loaded} drawing={pulling}/>
-      {world.bodies.map(body => !removed.has(body.id) && <Piece key={body.id} body={body} pose={pose?.poses.get(body.id)} />)}
+      {world.bodies.map(body => !removed.has(body.id) && <Piece fort={fort} key={body.id} body={body} pose={pose?.poses.get(body.id)} />)}
       {ball && <>
         {timeline.slice(Math.max(0, frame - 12), frame).reverse().map(({ball: b}, i) => b && <circle key={i} cx={X(b[1]/100)} cy={Y(b[2]/100)} r={5.6 - i * .36} fill="#fff9c9" stroke="#8e391f" strokeWidth="1.1" opacity={.9 - i * .055} />)}
         {replay?.abilityFrame !== undefined && frame >= replay.abilityFrame && frame - replay.abilityFrame < 12 &&

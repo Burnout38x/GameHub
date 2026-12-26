@@ -4,6 +4,7 @@
 //   node --env-file=.env.local scripts/test-arcade-rooms.mjs [eko-circuit|lagoon-launch] [--lobbies-only|--interactions-only|--race-recovery]
 // Supply three distinct local players as [{id, cookie}, ...] in Playwright format.
 // Only the first two play. The third tests capacity and player-only reads.
+// Set GAMEHUB_SIX_SCENES=1 for the longer Lagoon series with different second flocks.
 // Optional GAMEHUB_SHOTS saves screenshots. Set GAMEHUB_WEBGL=1 to use 3D.
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -35,6 +36,7 @@ assert.equal(new Set(people.map(player => player.id)).size, 3, 'Three distinct t
 const button = (page, name) => page.getByRole('button', { name });
 const failures = [];
 const images = process.env.GAMEHUB_SHOTS;
+const scenes = process.env.GAMEHUB_SIX_SCENES === '1' ? 6 : 3;
 const webgl = process.env.GAMEHUB_WEBGL === '1';
 
 async function capture(page, name, fullPage = false) {
@@ -91,6 +93,7 @@ async function createRoom([host, guest, third], slug) {
   assert.equal(await host.locator('#visibility').inputValue(), 'private');
   if (slug === 'lagoon-launch') {
     assert.equal(await host.getByLabel('Match length').inputValue(), '3');
+    if (scenes === 6) await host.getByLabel('Match length').selectOption('6');
     await host.getByLabel('Wind', { exact: true }).selectOption('breeze');
   }
   await capture(host, slug + '-setup', true);
@@ -120,7 +123,7 @@ async function createRoom([host, guest, third], slug) {
   assert.equal(room.status, 'lobby');
   assert.equal(room.is_public, false);
   if (slug === 'lagoon-launch') {
-    assert.equal(room.total_rounds, 3);
+    assert.equal(room.total_rounds, scenes);
     assert.equal(room.round_state.setup.breeze, true);
   }
   assert.deepEqual(players.map(p => p.profile_id).sort(), people.slice(0, 2).map(p => p.id).sort());
@@ -344,11 +347,11 @@ async function watchShot(page, turn, skill) {
 async function lagoon(pages, code, signal) {
   const [host, guest] = pages;
   const initial = (await request(host, code, '/live')).view;
-  assert.equal(initial.series.length, 3);
+  assert.equal(initial.series.length, scenes);
   assert.equal(initial.breeze, true);
   assert.deepEqual(initial.shots, []);
   const scores = [0, 0];
-  for (let turn = 0; turn < 6; turn++) {
+  for (let turn = 0; turn < scenes*2; turn++) {
     const actor = pages[turn % 2];
     const other = pages[1 - turn % 2];
     await actor.locator('[data-phase="aim"]').waitFor();
@@ -360,7 +363,8 @@ async function lagoon(pages, code, signal) {
     if (turn === 0) await capture(other, 'lagoon-launch-waiting');
     if (turn === 1) await replayFirstShot(actor, code);
     if (turn % 2 === 0) await capture(actor, 'lagoon-launch-scene-' + (1 + turn / 2));
-    const sling = actor.getByRole('application', { name: /^Slingshot/ });
+    const pigs = (scenes === 6 ? [3,4,4,5,5,6] : [3,4,6])[Math.floor(turn/2)];
+    const sling = actor.getByRole('application', { name: new RegExp('^Slingshot.*' + pigs + ' sailor pigs') });
     await sling.waitFor();
     const testMove = { action: 'move', move: { turn, shot: { ammo: 'stone', angle: 35, power: .45 } } };
     await request(other, code, '/live', 409, testMove);
@@ -368,7 +372,8 @@ async function lagoon(pages, code, signal) {
     const startX = x + width * .35, startY = y + height * .48;
     await actor.mouse.move(startX, startY);
     await actor.mouse.down();
-    await actor.mouse.move(startX - 37, startY + 26, { steps: 5 });
+    const different = turn >= 6 && turn%2 === 1;
+    await actor.mouse.move(startX - (different ? 54 : 37), startY + (different ? 10 : 26), { steps: 5 });
     if (turn === 0 || turn === 1) {
       await other.locator('[data-phase="waiting"] [data-pulling="true"]').waitFor();
       assert.equal(await other.getByRole('application', { name: /^Slingshot/ }).count(), 0);
@@ -385,7 +390,7 @@ async function lagoon(pages, code, signal) {
       const { view } = await request(actor, code, '/live');
       return view.shots.length === turn + 1 && view;
     }, 'Slingshot turn did not advance');
-    assert.equal(result.ended, turn === 5);
+    assert.equal(result.ended, turn === scenes*2 - 1);
     const shot = result.shots[turn];
     if (skill) assert.ok(Number.isInteger(shot.move.abilityFrame), 'Missing confirmed ability');
     if (turn === 0) {
@@ -393,7 +398,7 @@ async function lagoon(pages, code, signal) {
       assert.deepEqual((await request(actor, code, '/live')).view, result, 'A duplicate launch changed the score');
     }
     scores[turn % 2] += shot.points;
-    if (turn % 2 === 1) {
+    if (turn % 2 === 1 && !different) {
       const first = result.shots[turn-1];
       if (!skill || first.move.abilityFrame === shot.move.abilityFrame) {
         assert.deepEqual(first.move, shot.move);
@@ -405,13 +410,13 @@ async function lagoon(pages, code, signal) {
   for (const page of [host, guest]) {
     const table = page.getByRole('table', { name: 'Match scorecard' });
     await table.waitFor();
-    assert.equal(await table.locator('tbody tr').count(), 3);
+    assert.equal(await table.locator('tbody tr').count(), scenes);
     assert.deepEqual((await table.locator('tfoot td').allTextContents()).map(Number), scores);
   }
   const { room } = await request(host, code);
   const winners = people.slice(0, 2).filter((_, i) => scores[i] > 0 && scores[i] === Math.max(...scores)).map(p => p.id);
   assert.deepEqual([...room.winner_ids].sort(), winners.sort(), 'Expected winners by combined score');
-  console.log('PASS lagoon-launch live aim, spectator flight, missing broadcast recovery and final shot');
+  console.log('PASS lagoon-launch live aim, spectator flight, missing broadcast recovery and final shot', scenes, 'scenes', scores);
 }
 
 async function checkExit(pages, slug) {

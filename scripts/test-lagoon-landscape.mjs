@@ -7,7 +7,7 @@ import sharp from 'sharp';
 const url = new URL('/games/local/lagoon-launch?mode=local', process.env.GAMEHUB_URL || 'http://127.0.0.1:3000');
 const failures = [];
 
-// A scene can keep reporting three pigs after the first rebuild accidentally
+// A scene can keep reporting live pigs after the first rebuild accidentally
 // detaches their meshes. Check the stage itself, away from the HUD's pig icon.
 async function checkPigs(stage) {
   const { data, info: { width, height } } = await sharp(await stage.screenshot({ scale: 'css' }))
@@ -62,7 +62,7 @@ async function check(page, renderer, width, height, mobile) {
   const button = name => page.getByRole('button', { name });
   const activate = locator => mobile ? locator.tap() : locator.click();
   const stage = page.locator('[data-renderer]');
-  const image = stage.getByRole('application', { name: /3 sailor pigs/i });
+  const image = stage.getByRole('application', { name: /4 sailor pigs/i });
   const duel = page.locator('[data-phase]');
   async function checkPhase(phase) {
     await page.locator(`[data-phase="${phase}"]`).waitFor();

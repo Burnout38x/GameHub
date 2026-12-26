@@ -15,6 +15,8 @@ test('Shuffle visits every coast per flock with no repeated layout or consecutiv
       let n = seed;
       const series = randomSeries(length, () => (n++ * .61803398875) % 1);
       first.add(series[0]);
+      assert.ok(SCENES[series[0]].variant < 3);
+      assert.deepEqual(series.slice(1).map(id => SCENES[id].variant), length === 3 ? [3,7] : [3,4,5,6,7]);
       assert.ok(validSeries(series));
       assert.equal(new Set(series).size, length);
       for (let i = 0; i < length; i += 3) {
@@ -26,7 +28,7 @@ test('Shuffle visits every coast per flock with no repeated layout or consecutiv
   }
 });
 
-test('All nine towers start stable and distinct, with no automatic points', () => {
+test('All nine opening layouts start stable and distinct, with no automatic points', () => {
   const layouts = new Set<string>();
   for (let variant = 0; variant < 3; variant++) {
     let match = createLagoon('jetty', false, [variant, variant+3, variant+6]);

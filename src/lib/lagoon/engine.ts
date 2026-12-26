@@ -1,7 +1,8 @@
 import { AMMO, GRAVITY, MAX_ANGLE, MAX_SHOT_SECONDS, MIN_ANGLE, PLATEAU_Y, STEP, WORLD_WIDTH } from '../fortress/content';
 import { launchVelocity, REPLAY_FPS, simulateShot, type Replay } from '../fortress/physics';
 import { launcherPosition, type BlockState, type WorldState } from '../fortress/world';
-import { SCENES, validSeries } from './series';
+import { buildFort, forts } from './forts';
+import { SCENES, progressive, validSeries, type Variant } from './series';
 
 export type Course = 'jetty' | 'arches' | 'spire';
 export type Ball = 'stone' | 'iron' | 'bomb';
@@ -24,6 +25,7 @@ export interface LagoonMatch {
   scores: [number, number];
   /** Series scene indices, one per pair of shots. Omitted for a classic duel. */
   series?: number[];
+  fortified?: boolean;
   solo?: boolean;
   pointsByTurn: number[];
   used: [Ball[], Ball[]];
@@ -105,7 +107,7 @@ const PIG_HP = 8;
 // Planck keeps a small skin around polygon fixtures at rest.
 const GAP = 0.015;
 
-export function buildCourse(course: Course, variant: 0 | 1 | 2 = 0): WorldState {
+export function buildCourse(course: Course, variant: Variant = 0): WorldState {
   const world: WorldState = { terrain: [], bodies: [], nextId: 1 };
   for (let x = 0; x <= WORLD_WIDTH; x++) world.terrain.push(x, PLATEAU_Y);
 
@@ -143,7 +145,9 @@ export function buildCourse(course: Course, variant: 0 | 1 | 2 = 0): WorldState 
     pig(x, y);
   }
 
-  if (course === 'jetty' && variant === 1) {
+  if (variant !== 0 && variant !== 1 && variant !== 2) {
+    buildFort(forts[variant][course],floor,GAP,block,pig);
+  } else if (course === 'jetty' && variant === 1) {
     // Harbour Steps. Approach the tallest stack first or lob over it.
     tower(71, ['stone', 4.8, 3.2], ['wood', 4.3, 2.8], ['glass', 3.8, 2.6]);
     tower(76, ['wood', 4.5, 3.1], ['glass', 4, 2.7]);
@@ -209,15 +213,21 @@ export function buildCourse(course: Course, variant: 0 | 1 | 2 = 0): WorldState 
   return world;
 }
 
-export function createLagoon(course: Course, breeze = false, series?: number[]): LagoonMatch {
+// Single-course games keep damage between turns. Preserve the layouts
+// in earlier links while giving the second and third courses real forts.
+export function singleVariant(course: Course): Variant {
+  return course === 'jetty' ? 0 : course === 'arches' ? 4 : 7;
+}
+
+export function createLagoon(course: Course, breeze = false, series?: number[], fortified = false): LagoonMatch {
   if (!isCourse(course)) throw new Error('Choose a lagoon course.');
   if (typeof breeze !== 'boolean') throw new Error('Choose a valid breeze setting.');
   if (series !== undefined && (!validSeries(series) || SCENES[series[0]].course !== course)) {
     throw new Error('Choose a valid series starting on this course.');
   }
-  const world = buildCourse(course, series && SCENES[series[0]].variant);
+  const world = buildCourse(course, series ? SCENES[series[0]].variant : fortified ? singleVariant(course) : 0);
   return {
-    course, breeze, ...(series && { series: [...series] }),
+    course, breeze, ...(series && { series: [...series] }), ...(!series && fortified && { fortified }),
     worlds: [world, structuredClone(world)], scores: [0, 0], pointsByTurn: [], used: [[], []],
     turn: 0, seat: 0, ended: false, winner: null,
   };
@@ -232,9 +242,12 @@ export function throwBall(match: LagoonMatch, input: Throw): {
   if (match.used[seat].includes(input.ammo)) throw new Error('You already used that bird.');
   let abilityUntil = -1;
   let fired = false;
+  const fort = match.series ? SCENES[match.series[Math.floor(match.turn/2)]].variant >= 3 : match.fortified;
   const shot = simulateShot(match.worlds[seat], {
     side: 0, angle: input.angle, power: POWER_SCALE * input.power, ammo: input.ammo,
   }, lagoonWind(match), {
+    minImpactSpeed: fort ? 1.1 : 0,
+    landingDrag: match.fortified || (match.series && progressive(match.series)) ? .95 : 0,
     onFlightFrame(frame, velocity) {
       abilityUntil = frame;
       if (frame !== input.abilityFrame) return;
@@ -278,7 +291,7 @@ export function throwBall(match: LagoonMatch, input: Throw): {
     }
   } else if (!next.worlds[next.seat].bodies.some(body => body.kind === 'royal')) {
     // Rebuild only as that player steps up again, keeping the last replay intact.
-    next.worlds[next.seat] = buildCourse(match.course);
+    next.worlds[next.seat] = buildCourse(match.course, match.fortified ? singleVariant(match.course) : 0);
   }
   return { match: next, replay, points, landed: shot.world };
 }

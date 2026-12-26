@@ -1,4 +1,4 @@
-import { BIRD_ABILITIES, PIG_BONUS, type Course } from '@/lib/lagoon/engine';
+import { BIRD_ABILITIES, PIG_BONUS, singleVariant, type Course } from '@/lib/lagoon/engine';
 import LocalSetup from '../local/LocalSetup';
 import setup from '../local/LocalSetup.module.css';
 import CourseArt from './CourseArt';
@@ -16,9 +16,12 @@ export type Settings = { count: 1 | 3 | 6; course: Course; breeze: boolean; mode
 
 export function Guide({ count, solo = false }: Pick<Settings, 'count'> & { solo?: boolean }) {
   return <>
-    {solo ? (count === 1 ? 'Use all three birds to clear the towers.' : 'Take one shot per scene and try to beat your best total.') : count === 1 ? 'Each player gets three shots at their own towers. Damage carries over until you clear the course.' :
-      'Both players get one shot at each scene. The towers and wind are identical for both of you.'}
+    {count === 1 ? <>
+      {solo ? 'You get three shots.' : 'Each player gets three shots at their own towers.'} Damage carries over. Clear all pigs to rebuild the towers for your next shot.
+    </> : solo ? 'Take one shot per scene and try to beat your best total.' :
+      'Take one shot each per scene. Both players face the same towers and wind.'}
     {' '}Score damage plus {PIG_BONUS} per pig knocked out.{!solo && ' Highest total wins.'}
+    {count !== 1 && ' Forts get tougher after scene one.'} Hit glass supports to bring down the floors above.
     <span className={styles.flock}>
       {ammo.map(([id, name]) => <span key={id}>
         <Portrait ammo={id} /><b>{name}</b><small>{BIRD_ABILITIES[id].name}</small>
@@ -46,11 +49,13 @@ export default function LagoonSetup({ settings, update, error, start, onBack }: 
         {n === 1 ? 'Single course' : n + ' scenes'}
       </button>)}
     </div>
+    <h3 className="field-label">Choose a single course</h3>
     <div className={styles.venues}>
       {(Object.keys(courses) as Course[]).map(key => <button type="button" key={key} className="option-btn"
         aria-label={courses[key] + ' · Single course'} aria-pressed={count === 1 && course === key}
         onClick={() => update({ ...settings, course: key, count: 1 })}>
-        <span><CourseArt course={key} /></span>{courses[key]}
+        <span><CourseArt course={key} variant={singleVariant(key)} /></span>{courses[key]}
+        <small>{key === 'jetty' ? '3 pigs' : key === 'arches' ? '4 pigs' : '6 pigs'}</small>
       </button>)}
     </div>
     <h3 className="field-label">Wind</h3>
