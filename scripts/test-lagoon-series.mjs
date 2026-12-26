@@ -126,6 +126,7 @@ async function duel(phone, partner) {
     assert.equal(totals[1 - seat], before[1 - seat], 'Inactive seat gained points');
     const earned = totals[seat] - before[seat];
     assert.ok(Number.isInteger(earned) && earned >= 0);
+    if (linked && seat && turn > 1) assert.equal(earned, 0, 'A short shot drifted into the fort');
     turns.push(earned);
     if (!final) {
       await page.getByText('+' + earned, { exact: true }).waitFor();
@@ -134,7 +135,7 @@ async function duel(phone, partner) {
     if (linked) {
       const link = new URL(await page.getByLabel(final ? 'Result link' : 'Turn link').inputValue());
       assert.equal(link.origin + link.pathname, url.origin + url.pathname);
-      assert.match(link.hash, /^#v4-b-[0-8]{6}-/);
+      assert.match(link.hash, /^#v5-b-[0-9a-n]{6}-/);
       if (hash) assert.ok(link.hash.startsWith(hash + '-'), 'Turn link rewrote earlier moves');
       hash = link.hash;
       const challenge = decodeChallenge(hash);
@@ -191,7 +192,7 @@ try {
   await duel(phone);
   await duel(phone, desktop);
   assert.deepEqual(errors, []);
-  console.log('Lagoon series passed scorecards, flock resets, paired scenes and wind, v4 transfers and read-only replays.');
+  console.log('Lagoon series passed scorecards, flock resets, paired scenes and wind, v5 transfers and read-only replays.');
 } finally {
   if (partnerBrowser !== browser) await partnerBrowser.close();
   await browser.close();

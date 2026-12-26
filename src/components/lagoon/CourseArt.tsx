@@ -1,5 +1,7 @@
 import { useId } from 'react';
-import type { Course } from '@/lib/lagoon/engine';
+import type { Variant } from '@/lib/lagoon/series';
+import { PLATEAU_Y } from '@/lib/fortress/content';
+import { buildCourse, type Course } from '@/lib/lagoon/engine';
 import type { Crew } from './animals';
 
 // The three times of day in coast.ts, framed to leave the towers in silhouette.
@@ -167,7 +169,24 @@ function Palm() {
   </>;
 }
 
-export default function CourseArt({ course }: { course: Course }) {
+// Use the actual beams, supports and target positions in the next-stage preview.
+function FortArt({ course, variant, pig }: { course: Course; variant: Variant; pig: string }) {
+  const x = (n: number) => 135 + (n - 75) * 8.7;
+  const y = (n: number) => 123 - (n - PLATEAU_Y) * 6.45;
+  return buildCourse(course, variant).bodies.map(body => {
+    if (body.kind === 'royal') return <g key={body.id} transform={`translate(${x(body.x)} ${y(body.y-body.r)}) scale(.6 .5)`}>
+      <use href={pig} fill="#193e75"/><Uniform rank="sailor"/>
+    </g>;
+    const p = posts[body.material === 'steel' ? 'stone' : body.material];
+    const w = body.w*8.7, h = body.h*6.45;
+    return <g key={body.id} transform={`translate(${x(body.x)-w/2} ${y(body.y)-h/2})`}>
+      <rect width={w} height={h} rx=".6" fill={p.face} stroke={p.line} strokeWidth="1.2"/>
+      <path d={`M1 ${h-1}V1H${w-1}`} fill="none" stroke={p.light} strokeWidth="1.1"/>
+    </g>;
+  });
+}
+
+export default function CourseArt({ course, variant = 0 }: { course: Course; variant?: Variant }) {
   const id = useId();
   const c = light[course];
   const pig = `${id}-pig`;
@@ -236,7 +255,7 @@ export default function CourseArt({ course }: { course: Course }) {
     <path d="M27 127l14-11h189l13 11Z" fill="#ffc96f"/>
     {[46,67,88,109,130,151,172,193,214].map(x => <path key={x} d={`M${x} 127l${(135 - x) * .07}-10`} stroke="#be6535" strokeWidth="2"/>)}
     <path d="M29 129H241" stroke="#e67a28" strokeWidth="4"/>
-    <Towers course={course} pig={`#${pig}`}/>
+    {variant >= 3 ? <FortArt course={course} variant={variant} pig={`#${pig}`}/> : <Towers course={course} pig={`#${pig}`}/>}
     <path d="M18 99l2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM252 115l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill={c.shine}/>
   </svg>;
 }

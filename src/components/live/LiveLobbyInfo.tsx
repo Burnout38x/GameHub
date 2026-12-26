@@ -7,7 +7,7 @@ import Link from 'next/link';
 
 const RULES: Record<LiveType, { title: string; body: string; small: string }> = {
   racing: { title: 'First over the line', body: 'Turn sideways and get ready. Follow your rival to gain speed, then pull out to pass. Bumping their rear slows you down.', small: 'Two drivers · 4.8 km · 180 seconds. The faster finish wins.' },
-  lagoon: { title: 'One shot each per scene', body: 'Pull down and left, then release. Tap in flight to dive, lift or burst. Damage scores points, plus 100 for every pig knocked out.', small: 'Use each bird once per three scenes. The highest total wins.' },
+  lagoon: { title: 'One shot each per scene', body: 'Pull down and left, then release. Tap in flight to dive, lift or burst. Aim for glass supports in the tougher forts after scene one. Damage scores points, plus 100 for every pig knocked out.', small: 'Use each bird once per three scenes. The highest total wins.' },
   postcard: { title: 'Two tickets, one mystery stop', body: 'The lead opens a ticket and starts the scene. Their partner adds the next line. Talk about the question, then both stamp the card to keep it.', small: 'You alternate the lead. Play at your own pace, together or from separate phones.' },
   duet: { title: 'Pick a name in private', body: 'Choose who fits each card. Both answers turn over together, and either player can pass a card.', small: 'In Read my mind, each correct prediction earns one point.' },
   bowl: {

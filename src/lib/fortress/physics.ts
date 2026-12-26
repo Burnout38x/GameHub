@@ -1,4 +1,6 @@
-import { Box, Chain, Circle, Polygon, Vec2, World, type Body, type Contact } from 'planck';
+import type { Body, Contact, Vec2 } from 'planck';
+import { createPhysics } from '../../../build/planck-engine.mjs';
+import { fixedRotation } from './rotation';
 import {
   AMMO, BURN_DAMAGE, BURN_TURNS, GRAVITY, MATERIALS, MAX_ANGLE, MAX_SHOT_SECONDS, MAX_SPEED, MIN_ANGLE, MIN_SPEED, STEP, WORLD_WIDTH,
   type Ammo, type AmmoId, type MaterialId,
@@ -29,6 +31,8 @@ export interface ShotResult {
   knockouts: Side[];
 }
 
+const legacy = createPhysics(Math);
+const consistent = createPhysics(fixedRotation);
 const FRAME_EVERY = 2;
 export const REPLAY_FPS = 1 / (STEP * FRAME_EVERY);
 const OUT_OF_BOUNDS = 25;
@@ -53,13 +57,13 @@ const MAX_BLAST_DV = 16;
 /** Anything thrown this far past either edge of the battlefield is gone for good. */
 const FIELD_MARGIN = 6;
 
-interface Shot { id: number; body: Body; ammo: Ammo; bomblet: boolean; pierce: number; detonate: boolean; rest: number; lastVy: number; pierced: Set<number>; cratered: boolean }
+interface Shot { id: number; body: Body; ammo: Ammo; bomblet: boolean; pierce: number; detonate: boolean; rest: number; lastVy: number; pierced: Set<number>; cratered: boolean; landed?: boolean }
 type Entity = { type: 'body'; state: BodyState } | { type: 'shot'; shot: Shot } | { type: 'ground' };
 
-export function launchVelocity(side: Side, angleDeg: number, power: number, speedScale = 1): { x: number; y: number } {
+export function launchVelocity(side: Side, angleDeg: number, power: number, speedScale = 1, trig: Pick<Math,'cos'|'sin'> = Math): { x: number; y: number } {
   const angle = (Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, angleDeg)) * Math.PI) / 180;
   const speed = (MIN_SPEED + (MAX_SPEED - MIN_SPEED) * Math.min(1, Math.max(0, power))) * speedScale;
-  return { x: Math.cos(angle) * speed * facing(side), y: Math.sin(angle) * speed };
+  return { x: trig.cos(angle) * speed * facing(side), y: trig.sin(angle) * speed };
 }
 
 /** Where a shot would fly ignoring collisions — the aiming guide uses the first part of this. */
@@ -75,6 +79,11 @@ export function trajectory(side: Side, angleDeg: number, power: number, wind: nu
 interface ShotOptions {
   record?: boolean;
   maxSeconds?: number;
+  /** Ignore the standing weight of stacked structures when scoring impacts. */
+  minImpactSpeed?: number;
+  /** Replace wind with drag after the projectile lands on the ground. */
+  landingDrag?: number;
+  consistentRotation?: boolean;
   /** Optional one-shot control for a single projectile. Receives the last
    * displayed frame, only while airborne before first contact. Returning a
    * change consumes the control and takes effect on the next replay frame. */
@@ -89,6 +98,7 @@ interface ShotOptions {
  * built fortress finds its feet before battle.
  */
 export function simulateShot(world: WorldState, input: ShotInput | null, wind: number, options: ShotOptions = {}): ShotResult {
+  const { Box, Chain, Circle, Polygon, Vec2, World, WorldManifold } = options.consistentRotation ? consistent : legacy;
   const settling = input === null;
   const record = options.record ?? true;
   let onFlightFrame = options.onFlightFrame;
@@ -167,7 +177,7 @@ export function simulateShot(world: WorldState, input: ShotInput | null, wind: n
     emit({ f: 0, t: 'launch', x: origin.x, y: origin.y });
     const offsets = ammo.volley ? [-3.5, 0, 3.5] : [0];
     for (const offset of offsets) {
-      const v = launchVelocity(input.side, input.angle + offset, input.power, ammo.speedScale);
+      const v = launchVelocity(input.side, input.angle + offset, input.power, ammo.speedScale, options.consistentRotation ? fixedRotation : Math);
       spawnShot(ammo, origin.x, origin.y, v.x, v.y, false);
     }
   } else {
@@ -176,7 +186,31 @@ export function simulateShot(world: WorldState, input: ShotInput | null, wind: n
 
   const entityOf = (contact: Contact, which: 'A' | 'B') => entities.get((which === 'A' ? contact.getFixtureA() : contact.getFixtureB()).getBody());
 
+  // Normal impulse also includes the weight of every storey above a
+  // support. Use closing speed before the solver cancels that motion.
+  // Original battle and challenge recordings retain their old damage rules.
+  const minSpeed = options.minImpactSpeed ?? 0;
+  const resting = minSpeed ? new WeakSet<Contact>() : null;
+  const manifold = minSpeed ? new WorldManifold() : null;
   physics.on('pre-solve', (contact: Contact) => {
+    if (resting && entityOf(contact,'A')?.type !== 'shot' && entityOf(contact,'B')?.type !== 'shot') {
+      const a = contact.getFixtureA().getBody(), b = contact.getFixtureB().getBody();
+      const surface = contact.getWorldManifold(manifold);
+      let speed = 0;
+      if (surface) {
+        for (let i=0; i<surface.pointCount; i++) {
+          const va = a.getLinearVelocityFromWorldPoint(surface.points[i]);
+          const vb = b.getLinearVelocityFromWorldPoint(surface.points[i]);
+          const { x,y } = surface.normal;
+          speed = Math.max(speed, (va.x-vb.x)*x + (va.y-vb.y)*y);
+        }
+      }
+      if (speed < minSpeed) resting.add(contact);
+      else resting.delete(contact);
+      return;
+    }
+    // Planck recycles contacts. A projectile can inherit a resting pair's object.
+    resting?.delete(contact);
     for (const [mine, other] of [['A', 'B'], ['B', 'A']] as const) {
       const a = entityOf(contact, mine);
       const b = entityOf(contact, other);
@@ -199,6 +233,11 @@ export function simulateShot(world: WorldState, input: ShotInput | null, wind: n
       onFlightFrame = undefined;
       const shot = entity.shot;
       if (shot.ammo.blast && !shot.detonate) { shot.detonate = true; continue; }
+      if (options.landingDrag && !shot.landed && entityOf(contact, other)?.type === 'ground') {
+        shot.landed = true;
+        shot.body.setLinearDamping(options.landingDrag);
+        shot.body.setAngularDamping(options.landingDrag);
+      }
       // A heavy ball slamming into the earth leaves a dent.
       if (!shot.cratered && entityOf(contact, other)?.type === 'ground' && shot.body.getLinearVelocity().length() > IMPACT_CRATER_SPEED) {
         shot.cratered = true;
@@ -209,6 +248,7 @@ export function simulateShot(world: WorldState, input: ShotInput | null, wind: n
   });
 
   physics.on('post-solve', (contact: Contact, impulse) => {
+    if (resting?.has(contact)) return;
     const total = impulse.normalImpulses.reduce((sum, value) => sum + value, 0);
     for (const [mine, other] of [['A', 'B'], ['B', 'A']] as const) {
       const entity = entityOf(contact, mine);
@@ -324,7 +364,7 @@ export function simulateShot(world: WorldState, input: ShotInput | null, wind: n
     }
     for (const shot of shots) {
       // Wind is a steady sideways push on everything in flight.
-      shot.body.applyForceToCenter(new Vec2(wind * shot.body.getMass(), 0), true);
+      if (!shot.landed) shot.body.applyForceToCenter(new Vec2(wind * shot.body.getMass(), 0), true);
     }
     physics.step(STEP, 8, 3);
     if (step % FRAME_EVERY === 0) frame = step / FRAME_EVERY;

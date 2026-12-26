@@ -8,8 +8,8 @@ import { isRecord } from '@/lib/live/types';
 import { boardAt } from '@/lib/lagoon/live';
 import { SaveShot, type Online } from './LagoonLive';
 import LeaveButton from '@/components/room/LeaveButton';
-import { BIRD_ABILITIES, PIG_BONUS, createLagoon, isThrow, lagoonWind, throwBall, type LagoonMatch, type Throw } from '@/lib/lagoon/engine';
-import { decodeChallenge, encodeChallenge, replayChallenge, type Challenge } from '@/lib/lagoon/challenge';
+import { BIRD_ABILITIES, PIG_BONUS, createLagoon, isThrow, lagoonWind, singleVariant, throwBall, type LagoonMatch, type Throw } from '@/lib/lagoon/engine';
+import { decodeChallenge, encodeChallenge, replayTurns, type replayChallenge, type Challenge } from '@/lib/lagoon/challenge';
 import CourseArt from './CourseArt';
 import LagoonSetup, { Guide, ammo, courses, sides, type Settings } from './LagoonSetup';
 import LagoonScene from './LagoonScene';
@@ -88,13 +88,14 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   const count = online ? online.view.series.length === 6 ? 6 : 3 : settings.count;
   const solo = mode === 'solo';
   const [best, setBest] = useState(0);
-  const bestKey = 'gamehub:lagoon:' + count + ':' + (count === 1 ? course : 'series') + ':' + breeze;
+  const bestKey = 'gamehub:lagoon:' + (count === 1 && course === 'jetty' ? '' : 'v5:') + count + ':' + (count === 1 ? course : 'series') + ':' + breeze;
   const pause = useRef<HTMLDialogElement>(null);
   const [session, setSession] = useState<Session | null>(() => online ? onlineTurn(online) : null);
   const [shownVersion, setShownVersion] = useState(online?.view.version);
   const [aim, setAim] = useState<Throw>(() => session ? session.remote ?? nextAim(session.match) : opening);
   const [frame, setFrame] = useState(0);
   const [error, setError] = useState('');
+  const [restoring, setRestoring] = useState<{ turn: number; total: number } | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [drawing,setDrawing] = useState(false);
@@ -185,7 +186,10 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
 
   useEffect(() => {
     if (online || solo) return;
+    let timer: number | undefined;
     function receive() {
+      clearTimeout(timer);
+      setRestoring(null);
       setSession(null);
       setError('');
       setConfirmExit(false);
@@ -197,16 +201,28 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
         setError('This turn link is incomplete or invalid. Ask the other player for their latest link.');
         return;
       }
-      const { match, last } = replayChallenge(challenge);
-      const count = challenge.series?.length === 6 ? 6 : challenge.series ? 3 : 1;
-      update(prev => ({ ...prev, mode: 'link', course: challenge.course, count, breeze: match.breeze }));
-      setAim(challenge.throws.at(-1) ?? nextAim(match));
-      setFrame(0);
-      const skip = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const phase = !last ? 'aim' : !skip ? 'replay' : match.ended ? 'result' : 'handoff';
-      setSession({ match, moves: challenge.throws, last, phase, received: !!last });
+      const turns = replayTurns(challenge);
+      const restore = () => {
+        if (window.location.hash !== hash) return;
+        const step = turns.next();
+        if (!step.done) {
+          setRestoring({ turn: step.value, total: challenge.throws.length });
+          timer = window.setTimeout(restore, 16);
+          return;
+        }
+        setRestoring(null);
+        const { match, last } = step.value;
+        const count = challenge.series?.length === 6 ? 6 : challenge.series ? 3 : 1;
+        update(prev => ({ ...prev, mode: 'link', course: challenge.course, count, breeze: match.breeze }));
+        setAim(challenge.throws.at(-1) ?? nextAim(match));
+        setFrame(0);
+        const skip = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const phase = !last ? 'aim' : !skip ? 'replay' : match.ended ? 'result' : 'handoff';
+        setSession({ match, moves: challenge.throws, last, phase, received: !!last });
+      };
+      restore();
     }
-    const timer = window.location.hash ? window.setTimeout(receive, 0) : undefined;
+    if (window.location.hash) timer = window.setTimeout(receive, 0);
     window.addEventListener('hashchange', receive);
     return () => { clearTimeout(timer); window.removeEventListener('hashchange', receive); };
   }, [online, solo]);
@@ -340,7 +356,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   function start() {
     resetUrl();
     const series = count === 1 ? undefined : randomSeries(count);
-    const match = createLagoon(series ? SCENES[series[0]].course : course, breeze, series);
+    const match = createLagoon(series ? SCENES[series[0]].course : course, breeze, series, !series && course !== 'jetty');
     if (solo) match.solo = true;
     setAim(nextAim(match));
     setSession({ match, moves: [], phase: 'aim', last: null, received: false });
@@ -383,6 +399,13 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
     if (document.fullscreenElement) void document.exitFullscreen();
   }
   if (!session && online) return null;
+  if (restoring) return <section className={`glass ${styles.restore}`}>
+    <Portrait ammo="stone"/>
+    <h2>Restoring Lagoon Launch</h2>
+    <p role="status">Replaying shot {restoring.turn} of {restoring.total}</p>
+    <progress aria-label="Restoring match" value={restoring.turn - 1} max={restoring.total}/>
+    <button type="button" className={styles.back} onClick={() => { window.location.hash = ''; }}>Cancel</button>
+  </section>;
   if (!session) return <LagoonSetup onBack={onBack} settings={settings} update={update} start={start} error={error} />;
 
   const { match } = session;
@@ -390,6 +413,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   const scene = showPrevious ? shot.before : match;
   const seat = scene.seat;
   const index = Math.floor(scene.turn / 2);
+  const fort = scene.series ? SCENES[scene.series[index]].variant >= 3 : !!scene.fortified;
   const stage = scene.series ? SCENES[scene.series[index]].name : courses[scene.course];
   const display = playing ? shot.before : match;
   const wind = lagoonWind(scene);
@@ -398,18 +422,18 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   const needsLink = mode === 'link' && !session.received;
   const result = solo ? match.scores[0] + ' points' : match.winner === null ? 'A draw!' : `${players[match.winner]} wins!`;
   const summary = phase === 'handoff' || phase === 'result';
-  const world = (summary || phase === 'waiting') && shot?.landed ? shot.landed : display.worlds[seat];
+  const world = (summary || phase === 'waiting' || phase === 'saving') && shot?.landed ? shot.landed : display.worlds[seat];
   const remaining = world.bodies.filter(b => b.kind === 'royal').length;
   const eliminated = shot?.replay.events.filter(event => event.t === 'ko').length ?? 0;
   const nextScene = match.series && !match.ended ? SCENES[match.series[Math.floor(match.turn / 2)]] : null;
   const turn = scene.series ? `Scene ${index + 1} / ${scene.series.length}` : `Shot ${index + 1} / 3`;
   const challenge: Challenge = {
     course: match.series ? SCENES[match.series[0]].course : match.course,
-    breeze: match.breeze, series: match.series, throws: session.moves,
+    breeze: match.breeze, series: match.series, fortified: match.fortified, throws: session.moves,
   };
   const lastOnline = online?.view.shots.at(-1);
   return <div className={styles.duel} data-phase={phase} data-online={!!online} data-solo={solo}>
-    <LagoonScene paused={confirmExit || summary} course={scene.course} wind={wind} world={world} replay={playing ? playing.replay : undefined} aim={session.explicitReplay && lastOnline ? lastOnline.move : aim} frame={frame}
+    <LagoonScene fort={fort} paused={confirmExit || summary} course={scene.course} wind={wind} world={world} replay={playing ? playing.replay : undefined} aim={session.explicitReplay && lastOnline ? lastOnline.move : aim} frame={frame}
       watchPull={phase === 'waiting' && !session.remote ? !!session.pulling : undefined} onDraw={online ? setDrawing : undefined}
       onAbility={armed ? trigger : undefined} ready={phase === 'aim' && !confirmExit} onAim={setAim} onLaunch={launch} />
 
@@ -502,7 +526,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
             <h1>{solo ? 'Shot complete' : players[seat] + ' scored'}</h1>
             <p>{shot.points - eliminated * PIG_BONUS} damage · {eliminated} {eliminated === 1 ? 'pig' : 'pigs'} out (+{eliminated * PIG_BONUS})</p>
             <div className={styles.next}>
-              <CourseArt course={match.course}/>
+              <CourseArt course={match.course} variant={nextScene?.variant ?? (match.fortified ? singleVariant(match.course) : 0)}/>
               <span><small>{solo ? 'Up next' : players[match.seat] + ' up next'}</small>
                 {nextScene ? `Scene ${Math.floor(match.turn / 2) + 1} · ${nextScene.name}` : courses[match.course]}
               </span>

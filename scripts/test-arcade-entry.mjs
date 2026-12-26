@@ -93,7 +93,7 @@ try {
     const scores = (await cardRows.locator('td').allTextContents()).map(Number);
     const total = scores.reduce((a,b)=>a+b);
     assert.equal(await phone.locator('tfoot td').innerText(),String(total));
-    assert.equal(await phone.evaluate(() => localStorage.getItem('gamehub:lagoon:3:series:false')), String(total));
+    assert.equal(await phone.evaluate(() => localStorage.getItem('gamehub:lagoon:v5:3:series:false')), String(total));
     await capture('lagoon-solo-card');
     await button('Play again').tap();
     await button('Exit game').tap();

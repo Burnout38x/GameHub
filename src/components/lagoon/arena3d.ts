@@ -10,6 +10,7 @@ import { coast } from './coast';
 
 export interface LagoonFrame {
   course: Course;
+  fort: boolean;
   paused: boolean;
   world: WorldState;
   aim: Throw;
@@ -396,7 +397,7 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
   towerShadow.scale.y=2.18;
   const birds = { stone:bird('stone'), iron:bird('iron'), bomb:bird('bomb') };
   scene.add(...Object.values(birds));
-  const targets = [pig('sailor'),pig('lookout'),pig('captain')];
+  const targets = [pig('sailor'),pig('lookout'),pig('sailor'),pig('lookout'),pig('sailor'),pig('captain')];
   const aimDots = aimGuide(scene,disk);
   const wake = flightRibbon(scene);
   const mast = new T.Group();
@@ -461,7 +462,7 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
     return original.clone();
   }
   const cracks = new Map<number,T.Object3D>();
-  const footing = Array.from({length:3},()=>shadow(1.8));
+  const footing = Array.from({length:targets.length},()=>shadow(1.8));
   const skillPaint=new T.MeshBasicMaterial({transparent:true,depthWrite:false});
   const skillRing = solid(scene,new T.RingGeometry(.92,1,36),skillPaint);
   const flare = new T.PointLight(0xffa32a,0,13,2);
@@ -475,8 +476,8 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
     targets.forEach(m=>{m.visible=false;});
     const crew=world.bodies.filter(b=>b.kind==='royal').sort((a,b)=>a.y-b.y||a.x-b.x);
     // Surviving crew keep their original uniforms after a collapse.
-    if(crew.length===3 || crew.some(body=>!assigned.has(body.id))) {
-      assigned=new Map(crew.map((body,i)=>[body.id,targets[i]]));
+    if(world.bodies.every(b=>b.hp===b.maxHp) || crew.some(body=>!assigned.has(body.id))) {
+      assigned=new Map(crew.map((body,i)=>[body.id,i===crew.length-1 ? targets[targets.length-1] : targets[i]]));
     }
     for(const body of world.bodies) {
       const piece = body.kind==='royal' ? assigned.get(body.id) : block(body.material,body.w,body.h);
@@ -681,10 +682,11 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
       skillRing.rotation.y=aim.ammo==='bomb'?0:1.04;
     }
     let pigIndex=0;
-    for(const [id,obj] of pieces) {
+    for(const body of state.world.bodies) {
+      const id=body.id;
+      const obj=pieces.get(id)!;
       obj.visible=!state.removed.has(id);
       if(!obj.visible)continue;
-      const body=state.world.bodies.find(b=>b.id===id)!;
       const pose=state.poses?.get(id);
       obj.position.set(pose?pose[1]/100:body.x,pose?pose[2]/100:body.y,0);
       obj.rotation.z=pose?pose[3]/1000:body.a;
@@ -693,8 +695,8 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
         shade.visible=true;
         shade.rotation.set(-Math.PI/2,0,0);
         shade.position.set(obj.position.x,obj.position.y-body.r+.025,0);
-        shade.scale.set(1.82,1.01,1);
-        const scale=1.51;
+        const scale=state.fort ? 1.1 : 1.51;
+        shade.scale.set(scale*1.2,scale*.67,1);
         obj.position.y+=scale-body.r-.016;
         obj.scale.setScalar(scale);
         animateAnimal(obj,time?time+id*.73:0,false);
@@ -727,18 +729,19 @@ export function openArena(canvas: HTMLCanvasElement, latest: () => LagoonFrame, 
     const high=ball ? Math.max(0,ball[2]/100-16) : 0;
     altitude=flight ? Math.max(high,damp(altitude,high,7)) : high;
     const lerp=T.MathUtils.lerp;
-    const span=Math.max(28.6,59/camera.aspect);
-    const crop=Math.max(24.5,24/camera.aspect);
-    const follow=Math.max(20+4.7*track,29/camera.aspect);
+    // Keep four-storey roofs below the score bar without hiding the sling.
+    const span=state.fort ? Math.max(30.5,60/camera.aspect) : Math.max(28.6,59/camera.aspect);
+    const crop=state.fort ? Math.max(28,31/camera.aspect) : Math.max(24.5,24/camera.aspect);
+    const follow=Math.max(20+(state.fort ? 8 : 4.7)*track,29/camera.aspect);
     const viewHeight=lerp(lerp(span,follow,glide),crop,inspect)+altitude*(reduce.matches?1.52:.68);
-    const base=floor+span*.205;
-    const target=lerp(lerp(base,11.2+track*.45,glide),11.96,inspect);
-    focus.set(lerp(lerp(52.2,center,glide),76,inspect),target+altitude*(reduce.matches?.5:.86),0);
+    const base=floor+span*(state.fort ? .245 : .205);
+    const target=lerp(lerp(base,11.2+track*(state.fort ? 1.3 : .45),glide),state.fort ? 12.5 : 11.96,inspect);
+    focus.set(lerp(lerp(52.2,center,glide),state.fort ? 75 : 76,inspect),target+altitude*(reduce.matches?.5:.86),0);
     focus.x+=recoil*Math.cos(state.frame*1.18);
     focus.y+=recoil*Math.sin(state.frame*1.67);
     const distance=lerp(lerp(54,32,glide),27,inspect);
-    const pitch=lerp(.236+glide*.08,.35+elevation,inspect);
-    const yaw=lerp(-.436+track*.708,.43+spin,inspect);
+    const pitch=lerp(lerp(state.fort ? .19 : .236,.316,glide),.35+elevation,inspect);
+    const yaw=lerp(lerp(state.fort ? -.35 : -.436,.272,track),(state.fort ? .2 : .43)+spin,inspect);
     camera.position.set(focus.x+distance*Math.sin(yaw)*Math.cos(pitch),focus.y+distance*Math.sin(pitch),distance*Math.cos(yaw)*Math.cos(pitch));
     camera.fov=2*Math.atan(viewHeight/(2*distance))*180/Math.PI;
     camera.lookAt(focus);
