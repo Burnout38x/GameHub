@@ -120,7 +120,7 @@ test('Both single-course forts can be cleared with one legal flock in calm condi
     spire: [
       { ammo: 'iron', angle: 9, power: .80 },
       { ammo: 'stone', angle: 33, power: .65 },
-      { ammo: 'bomb', angle: 72, power: .90, abilityFrame: 148 },
+      { ammo: 'bomb', angle: 67, power: .69, abilityFrame: 123 },
     ],
   };
   for (const course of ['arches', 'spire'] as const) {
@@ -134,5 +134,6 @@ test('Both single-course forts can be cleared with one legal flock in calm condi
     }
     assert.equal(match.ended, true);
     assert.deepEqual(match.used[0], ['iron','stone','bomb']);
+    if (course === 'spire') assert.deepEqual(match.pointsByTurn, [793,454,623]);
   }
 });

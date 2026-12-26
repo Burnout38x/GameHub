@@ -64,7 +64,7 @@ try {
   const shots = [
     { ammo: 'iron', angle: 9, power: .80 },
     { ammo: 'stone', angle: 33, power: .65 },
-    { ammo: 'bomb', angle: 72, power: .90, abilityFrame: 148 },
+    { ammo: 'bomb', angle: 67, power: .69, abilityFrame: 123 },
   ];
   url.hash = encodeChallenge({ course: 'spire', fortified: true, throws: shots.flatMap(s => [s,s]) });
   await page.goto(url.href);
@@ -72,7 +72,10 @@ try {
   await button(/^Start duel/).waitFor();
   await page.goto(url.href);
   await page.getByText('A draw!', { exact: true }).waitFor();
-  assert.deepEqual(await page.locator('tfoot td').allTextContents(), ['1887','1887']);
+  const rows = await page.locator('tbody tr').evaluateAll(rows => rows.map(row =>
+    Array.from(row.cells).slice(1).map(cell => Number(cell.textContent))));
+  assert.deepEqual(rows, [[793,793],[454,454],[623,623]], 'Browser scoring must match the server on every shot');
+  assert.deepEqual(await page.locator('tfoot td').allTextContents(), ['1870','1870']);
   await capture('spire-finish');
   console.log('PASS Spire restore, cancellation and paired three-shot clear');
   assert.deepEqual(errors, []);

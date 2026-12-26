@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "prepare": "node scripts/prepare-physics.mjs",
+    "prebuild": "node scripts/prepare-physics.mjs",
+    "predev": "node scripts/prepare-physics.mjs",
+    "pretest": "node scripts/prepare-physics.mjs",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",

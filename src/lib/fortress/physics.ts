@@ -1,4 +1,6 @@
-import { Box, Chain, Circle, Polygon, Vec2, World, WorldManifold, type Body, type Contact } from 'planck';
+import type { Body, Contact, Vec2 } from 'planck';
+import { createPhysics } from '../../../build/planck-engine.mjs';
+import { fixedRotation } from './rotation';
 import {
   AMMO, BURN_DAMAGE, BURN_TURNS, GRAVITY, MATERIALS, MAX_ANGLE, MAX_SHOT_SECONDS, MAX_SPEED, MIN_ANGLE, MIN_SPEED, STEP, WORLD_WIDTH,
   type Ammo, type AmmoId, type MaterialId,
@@ -29,6 +31,8 @@ export interface ShotResult {
   knockouts: Side[];
 }
 
+const legacy = createPhysics(Math);
+const consistent = createPhysics(fixedRotation);
 const FRAME_EVERY = 2;
 export const REPLAY_FPS = 1 / (STEP * FRAME_EVERY);
 const OUT_OF_BOUNDS = 25;
@@ -56,10 +60,10 @@ const FIELD_MARGIN = 6;
 interface Shot { id: number; body: Body; ammo: Ammo; bomblet: boolean; pierce: number; detonate: boolean; rest: number; lastVy: number; pierced: Set<number>; cratered: boolean; landed?: boolean }
 type Entity = { type: 'body'; state: BodyState } | { type: 'shot'; shot: Shot } | { type: 'ground' };
 
-export function launchVelocity(side: Side, angleDeg: number, power: number, speedScale = 1): { x: number; y: number } {
+export function launchVelocity(side: Side, angleDeg: number, power: number, speedScale = 1, trig: Pick<Math,'cos'|'sin'> = Math): { x: number; y: number } {
   const angle = (Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, angleDeg)) * Math.PI) / 180;
   const speed = (MIN_SPEED + (MAX_SPEED - MIN_SPEED) * Math.min(1, Math.max(0, power))) * speedScale;
-  return { x: Math.cos(angle) * speed * facing(side), y: Math.sin(angle) * speed };
+  return { x: trig.cos(angle) * speed * facing(side), y: trig.sin(angle) * speed };
 }
 
 /** Where a shot would fly ignoring collisions — the aiming guide uses the first part of this. */
@@ -79,6 +83,7 @@ interface ShotOptions {
   minImpactSpeed?: number;
   /** Replace wind with drag after the projectile lands on the ground. */
   landingDrag?: number;
+  consistentRotation?: boolean;
   /** Optional one-shot control for a single projectile. Receives the last
    * displayed frame, only while airborne before first contact. Returning a
    * change consumes the control and takes effect on the next replay frame. */
@@ -93,6 +98,7 @@ interface ShotOptions {
  * built fortress finds its feet before battle.
  */
 export function simulateShot(world: WorldState, input: ShotInput | null, wind: number, options: ShotOptions = {}): ShotResult {
+  const { Box, Chain, Circle, Polygon, Vec2, World, WorldManifold } = options.consistentRotation ? consistent : legacy;
   const settling = input === null;
   const record = options.record ?? true;
   let onFlightFrame = options.onFlightFrame;
@@ -171,7 +177,7 @@ export function simulateShot(world: WorldState, input: ShotInput | null, wind: n
     emit({ f: 0, t: 'launch', x: origin.x, y: origin.y });
     const offsets = ammo.volley ? [-3.5, 0, 3.5] : [0];
     for (const offset of offsets) {
-      const v = launchVelocity(input.side, input.angle + offset, input.power, ammo.speedScale);
+      const v = launchVelocity(input.side, input.angle + offset, input.power, ammo.speedScale, options.consistentRotation ? fixedRotation : Math);
       spawnShot(ammo, origin.x, origin.y, v.x, v.y, false);
     }
   } else {

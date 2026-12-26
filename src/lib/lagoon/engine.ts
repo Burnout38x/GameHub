@@ -243,11 +243,13 @@ export function throwBall(match: LagoonMatch, input: Throw): {
   let abilityUntil = -1;
   let fired = false;
   const fort = match.series ? SCENES[match.series[Math.floor(match.turn/2)]].variant >= 3 : match.fortified;
+  const modern = !!match.fortified || (!!match.series && progressive(match.series));
   const shot = simulateShot(match.worlds[seat], {
     side: 0, angle: input.angle, power: POWER_SCALE * input.power, ammo: input.ammo,
   }, lagoonWind(match), {
     minImpactSpeed: fort ? 1.1 : 0,
-    landingDrag: match.fortified || (match.series && progressive(match.series)) ? .95 : 0,
+    landingDrag: modern ? .95 : 0,
+    consistentRotation: modern,
     onFlightFrame(frame, velocity) {
       abilityUntil = frame;
       if (frame !== input.abilityFrame) return;
