@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { gameCover, GAME_CATEGORIES, gameCategory, gameCategoryLabel, matchesGame, type GameMode, type LibraryFilters } from '@/lib/game-library';
+import { PRACTICE_GAMES, gameCover, GAME_CATEGORIES, gameCategory, gameCategoryLabel, matchesGame, type GameMode, type LibraryFilters } from '@/lib/game-library';
 import { minimumRoomPlayers, roomCapacity } from '@/lib/game-utils';
 
 type OnlineGame = { id: string; slug: string; name: string; description: string; emoji: string; type: string };
@@ -20,11 +20,16 @@ function catalog(online: OnlineGame[], local: LocalGame[]) {
   for (const game of online) {
     const launches: Launch[] = [];
     if (game.type !== 'solo') {
-      const max = roomCapacity(game.type);
+      const max = roomCapacity(game.type, game.slug);
       const min = minimumRoomPlayers(game.type, game.slug);
       launches.push({ mode: 'online', href: `/rooms/new?game=${game.slug}`, label: 'Create room', accessibleName: `Create ${game.name} room`, meta: `${min === max ? min : min + '–' + max} players` });
     }
-    if (soloLabels[game.slug] || game.type === 'solo') launches.push({ mode: 'solo', href: `/play/${game.slug}`, label: soloLabels[game.slug] ?? 'Play solo' });
+    const practice = PRACTICE_GAMES.some(item => item.slug === game.slug);
+    if (practice) launches.push({
+      mode: 'solo', href: `/play/${game.slug}`, label: 'Play solo',
+      accessibleName: `Play ${game.name} solo`, meta: game.slug === 'tidebound' ? 'Vs computer' : '1 player',
+    });
+    else if (soloLabels[game.slug] || game.type === 'solo') launches.push({ mode: 'solo', href: `/play/${game.slug}`, label: soloLabels[game.slug] ?? 'Play solo' });
     games.set(game.slug, { ...game, launches });
   }
   for (const game of local) {
@@ -118,7 +123,7 @@ export default function GameLibrary({ online, local, initialSearch = '' }: { onl
   const visible = forMode.filter(game => category === 'all' || gameCategory(game) === category);
   const featureWhot = mode === 'all' && category === 'all' && !search.trim() && online.some(game => game.slug === 'whot' && game.type !== 'solo');
   const filtered = mode !== 'all' || !!search.trim();
-  const compact = filtered && category === 'all' && visible.length > 0 && visible.length <= 5;
+  const compact = filtered && category === 'all' && visible.length > 0 && (mode === 'solo' || visible.length <= 5);
   const categoryChoices = ([{ id: 'all', label: 'All games' }, ...GAME_CATEGORIES] as const)
     .map(item => ({ ...item, count: item.id === 'all' ? forMode.length : forMode.filter(game => gameCategory(game) === item.id).length }))
     .filter(item => !filtered || item.count > 0 || item.id === 'all' || item.id === category);

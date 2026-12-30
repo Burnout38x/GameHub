@@ -38,7 +38,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
   const live = isLiveType(game.type) ? game.type : null;
   const minimum = minimumRoomPlayers(game.type, game.slug);
   const needsPartner = minimum > 1;
-  const capacity = roomCapacity(game.type);
+  const capacity = roomCapacity(game.type, game.slug, room.seat_limit);
   const canInvite = inRoom && players.length < capacity;
   const canStart = players.length >= minimum && players.length <= capacity;
   const rounds = game.type === 'chain' ? chainTurnCount(room.total_rounds, players.length)
@@ -52,6 +52,9 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
     if (!inRoom) return players.length >= capacity ? 'All seats are taken. Try a different room.' : 'Join to play when the host starts.';
     if (isBattle) return room.mode === 'coop' ? 'Exactly two players, side by side against the Machine.' : 'Exactly two players. May the best fortress win.';
     if (isPredict) return game.config?.freeText ? 'Both players answer privately before comparing memories.' : 'Exactly two players. You’ll take turns answering and predicting.';
+    if (capacity > 2 && game.type === 'duet') return canStart
+      ? players.length === capacity ? 'All seats are taken.' : 'Ready to start. More players can join until the host starts.'
+      : `Invite at least one more player. Up to ${capacity} can play.`;
     if (game.type === 'lagoon' || game.type === 'racing' || isUntimedPairGame(game.type)) return canStart ? 'Both players are here.' : 'Exactly two players. Invite your partner to join.';
     if (game.type === 'whot') return 'Two to four players around the table.';
     if (needsPartner) return 'At least two players are needed to start.';

@@ -36,6 +36,7 @@ export interface Prompt {
 }
 
 export interface Room {
+  seat_limit?: number | null;
   id: string;
   code: string;
   host_id: string;

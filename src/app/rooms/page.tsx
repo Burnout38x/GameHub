@@ -18,6 +18,7 @@ interface BrowserRoom {
   difficulty: string;
   mode: string;
   total_rounds: number;
+  seat_limit: number | null;
   host_id: string;
   is_public: boolean;
   created_at: string;
@@ -55,7 +56,7 @@ function RoomCard({ room, userId }: { room: BrowserRoom; userId: string }) {
       <div className="mt-auto flex items-center justify-between pt-2">
         <div className="text-xs font-bold text-white/70">
           {mine && <p className="mb-1">Code <span className="font-mono text-sm tracking-wider text-white">{room.code}</span></p>}
-          <p>{room.room_players.length}/{roomCapacity(room.games?.type)} players</p>
+          <p>{room.room_players.length}/{roomCapacity(room.games?.type, room.games?.slug, room.seat_limit)} players</p>
         </div>
         {mine ? (
           <Link
@@ -120,7 +121,7 @@ async function loadRoomBrowser(userId: string) {
   const { data, error } = await admin
     .from('rooms')
     .select(
-      'id, code, status, difficulty, mode, total_rounds, host_id, is_public, created_at, games(slug, name, emoji, type), room_players(profile_id, display_name)'
+      'id, code, status, difficulty, mode, total_rounds, seat_limit, host_id, is_public, created_at, games(slug, name, emoji, type), room_players(profile_id, display_name)'
     )
     .in('status', ['lobby', 'playing'])
     .or(ownIds.length ? `is_public.eq.true,id.in.(${ownIds.join(',')})` : 'is_public.eq.true')
@@ -145,7 +146,7 @@ export default async function RoomsPage() {
       r.is_public &&
       r.games?.slug !== RETIRED_AFTER_DARK &&
       r.status === 'lobby' &&
-      r.room_players.length < roomCapacity(r.games?.type) &&
+      r.room_players.length < roomCapacity(r.games?.type, r.games?.slug, r.seat_limit) &&
       !r.room_players.some((p) => p.profile_id === user.id)
   );
   const liveNow = rooms.filter(

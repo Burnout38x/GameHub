@@ -56,6 +56,7 @@ export default function EndScreen({ room, game, players, userId, controlsOnly = 
           totalRounds: room.total_rounds,
           mode: room.mode,
           isPublic: room.is_public,
+          seatLimit: room.seat_limit ?? undefined,
           answerSeconds: room.answer_seconds,
           setup: game.type === 'memory' ? { theme: room.round_state.theme }
             : game.type === 'lagoon' ? { breeze: room.round_state.view?.breeze }

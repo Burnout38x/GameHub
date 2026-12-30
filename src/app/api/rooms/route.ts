@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { deckKind, uniqueCards } from '@/lib/server/multiplayer-rules';
-import { generateRoomCode, spotlightEligible, spotlightRoundCount } from '@/lib/game-utils';
+import { roomCapacity, generateRoomCode, spotlightEligible, spotlightRoundCount } from '@/lib/game-utils';
 import { jsonError } from '@/lib/server/room-actions';
 import { isSameOriginRequest } from '@/lib/server/request-origin';
 import { roomPace } from '@/lib/room-settings';
@@ -56,6 +56,11 @@ export async function POST(req: NextRequest) {
   if (!(isBattle ? ['duel', 'coop'] : ['classic', 'spotlight']).includes(roomMode)) return jsonError('Bad mode');
   if (mode === 'spotlight' && !spotlightEligible(game.slug, game.type))
     return jsonError('Spotlight mode is not available for this game');
+  const max = roomCapacity(game.type, game.slug);
+  const adjustable = game.type === 'guess' || (game.type === 'duet' && max > 2);
+  const seats = body.seatLimit === undefined ? max : body.seatLimit;
+  if (adjustable && (!Number.isInteger(seats) || seats < 2 || seats > max))
+    return jsonError(`Choose a room limit of 2 to ${max} players.`);
   const live = engineFor(game.type, game.slug);
   if (timer && game.type !== 'quiz' && game.type !== 'chain' && !live)
     return jsonError('Timers are not available for this game');
@@ -112,6 +117,7 @@ export async function POST(req: NextRequest) {
         difficulty: roomDifficulty,
         mode: roomMode,
         is_public: isPublic,
+        ...(adjustable ? { seat_limit: seats } : {}),
         ...pace,
         ...(live ? { round_state: { setup: live.parseSetup(setup) } } : {}),
         ...(theme ? { round_state: { theme } } : {}),

@@ -191,8 +191,8 @@
 }
 .ocean {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: clamp(5px, 1.6vw, 10px);
+  --gap: clamp(5px, 1.6vw, 10px);
+  gap: var(--gap);
   width: min(100%, 390px);
   margin: auto;
   padding: clamp(7px, 2vw, 15px);
@@ -342,4 +342,61 @@
       transform: none;
     }
   }
+}
+
+.ocean[data-fleets='3'],
+.ocean[data-fleets='4'] {
+  --gap: clamp(3px, 1.1vw, 7px);
+  padding: 6px;
+}
+.ocean[data-fleets='3'] button {
+  transform-box: border-box;
+}
+.ocean:not([data-fleets='2']) i {
+  top: 0;
+  right: 4%;
+  font-size: 8px;
+}
+.ocean [data-owner='2'] {
+  background: linear-gradient(135deg, #f8e4ff, #cb9cff);
+  color: #2d1550;
+  box-shadow: 0 3px #8159b9;
+}
+.ocean [data-owner='3'] {
+  background: linear-gradient(135deg, #ffe5e9, #ff91a3);
+  color: #461831;
+  box-shadow: 0 3px #bb5371;
+}
+.totals [data-seat='2'] :is(i, strong) {
+  color: #ddb4ff;
+}
+.totals [data-seat='3'] :is(i, strong) {
+  color: #ffabb9;
+}
+.totals [aria-current] {
+  border-color: white;
+}
+.totals li:only-child,
+.reveal span:only-child {
+  grid-column: 1/-1;
+}
+.game [data-left='true'] {
+  opacity: 0.58;
+  filter: grayscale(1);
+}
+.roster summary {
+  cursor: pointer;
+  background: #ffffff0e;
+  padding: 9px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.roster[open] summary {
+  margin-bottom: 8px;
+}
+.reveal div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 100%;
 }

@@ -6,7 +6,7 @@ import { loadRoomContext, jsonError } from '@/lib/server/room-actions';
 import { codeTurnLimit } from '@/lib/round-rules';
 import { deckKind, uniqueCards } from '@/lib/server/multiplayer-rules';
 import { openingScores } from '@/lib/server/round-scores';
-import { shuffle, chainTurnCount, ruleRoundCount, spotlightRoundCount, roundDeadline, isTurnBased, minimumRoomPlayers } from '@/lib/game-utils';
+import { shuffle, chainTurnCount, ruleRoundCount, spotlightRoundCount, roundDeadline, isTurnBased, minimumRoomPlayers, roomCapacity } from '@/lib/game-utils';
 import { createMarketDay } from '@/lib/market-day';
 import { animalCards, animalHints, dealAnimals } from '@/lib/server/animal-cards';
 import { randomInt } from 'node:crypto';
@@ -31,6 +31,8 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   if (players.length < minimumRoomPlayers(game.type, game.slug))
     return jsonError('This game needs at least 2 players', 409);
 
+  if (players.length > roomCapacity(game.type, game.slug, room.seat_limit))
+    return jsonError('The room has more players than available seats.', 409);
   if (game.type === 'solo') return jsonError('This is a solo game', 409);
   if (game.type === 'market' && (players.length < 2 || players.length > 4)) return jsonError('Market Day needs 2–4 players', 409);
   if (game.type === 'battle' && players.length !== 2) return jsonError('Fortress Feud needs exactly 2 players', 409);
@@ -50,7 +52,7 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     if (players.length < live.minPlayers || players.length > live.maxPlayers)
       return jsonError(live.minPlayers === live.maxPlayers ? `This game needs exactly ${live.minPlayers} players` : `This game needs ${live.minPlayers}–${live.maxPlayers} players`, 409);
     let setup = room.round_state?.setup;
-    if (isUntimedPairGame(game.type) && !['bank-shot-bay', 'tidebound'].includes(game.slug)) {
+    if (players.length === 2 && isUntimedPairGame(game.type) && !['bank-shot-bay', 'tidebound'].includes(game.slug)) {
       // Read only deck history for these same two people, including games in a fresh room.
       const { data: previous, error } = await admin.from('rooms')
         .select('seen:round_state->seen, first:room_players!inner(profile_id), second:room_players!inner(profile_id)')

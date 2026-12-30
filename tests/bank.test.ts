@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bankEngine as game } from '../src/lib/bank/engine';
 import { tableFor, shoot, HEIGHT, WIDTH, WALL, PUCK, FPS } from '../src/lib/bank/physics';
-import type { BankView } from '../src/lib/bank/types';
+import { schedule, totals, type BankView } from '../src/lib/bank/types';
 import type { LiveUpdate } from '../src/lib/live/types';
 
 const input = {
@@ -31,8 +31,20 @@ function accept(update: LiveUpdate<BankView>) {
   return update.state;
 }
 
-test('Bank Shot Bay requires two different players and an even supported length', () => {
+function seats(count: number) {
+  return Array.from({ length: count }, (_, i) => ({ id: 'p' + i, name: 'Player ' + i }));
+}
+
+function room(count: number, rounds = 6) {
+  const s = game.create({ ...input, players: seats(count), rounds });
+  if ('error' in s) assert.fail(s.error);
+  return s;
+}
+
+test('Bank Shot Bay requires 2 to 10 different players and an even supported length', () => {
   for (const players of [
+    seats(11),
+    [...seats(9), seats(1)[0]],
     input.players.slice(1),
     [...input.players, input.players[0]],
     [input.players[1], input.players[1]],
@@ -47,6 +59,70 @@ test('Bank Shot Bay requires two different players and an even supported length'
   assert.equal(game.parse({ ...s, variant: 'other' }), null);
   assert.equal(game.parse({ ...s, ended: true }), null);
   assert.equal(game.parse({ ...s, version: 2 }), null);
+});
+
+test('all ten seats play each table exactly once and preserve the original rematch setting', () => {
+  for (const rounds of [6, 10, 14]) {
+    let state = room(10, rounds);
+    const total = rounds * 5;
+    assert.equal(schedule(state).length, total);
+    for (let turn = 0; turn < total; turn++) {
+      const seat = turn % 10;
+      assert.deepEqual(schedule(state)[turn], { seat, table: Math.floor(turn / 10) });
+      const move = { ...opening, turn, power: turn === 9 ? 49 : turn < 10 ? 46 : 10 };
+      assert.ok('error' in game.act(state, 'p' + ((seat + 1) % 10), move, turn));
+      assert.ok('error' in game.act(state, 'p' + seat, { ...move, turn: turn - 1 }, turn));
+      state = accept(game.act(state, 'p' + seat, move, turn));
+      assert.equal(state.ended, turn === total - 1);
+    }
+    assert.equal(state.shots.length, total);
+    assert.equal(game.rounds(state), rounds);
+    assert.deepEqual(totals(state), [...Array(9).fill(3), 5]);
+    assert.deepEqual(game.settle(state)?.winners, ['p9']);
+  }
+});
+
+test('departures skip future turns, keep each previous shot and exclude former players from standings', () => {
+  let state = room(5);
+  state = accept(game.act(state, 'p0', opening, 0));
+  state = accept(game.act(state, 'p1', { ...opening, turn: 1, power: 46 }, 1));
+  const shots = state.shots;
+  state = accept(game.remove(state, 'p2', 2));
+  state = accept(game.remove(state, 'p0', 2));
+  assert.deepEqual(state.left, [{ id: 'p2', after: 2 }, { id: 'p0', after: 2 }]);
+  assert.deepEqual(state.shots, shots);
+  const order = [0, 1, 3, 4, 1, 3, 4, 1, 3, 4];
+  assert.deepEqual(schedule(state).map(slot => slot.seat), order);
+  assert.ok('error' in game.remove(state, 'p0', 2));
+  assert.ok('error' in game.act(state, 'p2', { ...opening, turn: 2 }, 2));
+  for (const invalid of [
+    { id: 'p2', after: 2 }, { id: 'guest', after: 2 }, { id: 'p0', after: 3 }, { id: 'p0', after: 1 },
+  ]) assert.equal(game.parse({ ...state, left: [state.left![0], invalid] }), null);
+  for (let turn = 2; turn < order.length; turn++) {
+    state = accept(game.act(state, 'p' + order[turn], { ...opening, turn, power: turn === 2 ? 46 : 10 }, turn));
+  }
+  assert.deepEqual(totals(state), [5, 3, 0, 3, 0]);
+  assert.deepEqual(game.settle(state), { winners: ['p1', 'p3'], scores: { p1: 3, p3: 3, p4: 0 } });
+});
+
+test('leaving on the last turn settles without inventing a shot, and the last pair can forfeit', () => {
+  let state = room(3);
+  for (let turn = 0; turn < 8; turn++) {
+    state = accept(game.act(state, 'p' + (turn % 3), { ...opening, turn, power: turn ? 10 : 49 }, turn));
+  }
+  state = accept(game.remove(state, 'p2', 8));
+  assert.equal(state.ended, true);
+  assert.equal(state.shots.length, 8);
+  assert.equal(state.forfeited, null);
+  assert.deepEqual(game.settle(state), { winners: ['p0'], scores: { p0: 5, p1: 0 } });
+
+  let pair = accept(game.act(room(3), 'p0', opening, 0));
+  pair = accept(game.remove(pair, 'p1', 1));
+  assert.equal(pair.ended, false);
+  assert.deepEqual(schedule(pair)[1], { seat: 2, table: 0 });
+  pair = accept(game.remove(pair, 'p2', 2));
+  assert.equal(pair.forfeited, 'p2');
+  assert.deepEqual(game.settle(pair), { winners: ['p0'], scores: { p0: 5 } });
 });
 
 test('server validates turns and shot parameters, and never accepts a claimed landing or score', () => {

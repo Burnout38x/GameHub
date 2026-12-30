@@ -11,7 +11,7 @@ type GameKey = Pick<Game, 'slug' | 'type'>;
 
 export function playerRange(game: GameKey) {
   const min = minimumRoomPlayers(game.type, game.slug);
-  const max = roomCapacity(game.type);
+  const max = roomCapacity(game.type, game.slug);
   return (min === max ? String(min) : `${min}–${max}`) + ' players';
 }
 

@@ -39,13 +39,20 @@ export function deadlinePassed(deadline: string | null | undefined, now: number 
   return Number.isFinite(t) && now > t;
 }
 
-/** Most players a room of this game type can hold. Mirrored by the social invitation SQL. */
+/** Minimum roster for online play. Solo practice is launched separately. */
 export function minimumRoomPlayers(type: string, slug?: string): number {
   if (slug === 'would-you-rather' || slug === 'two-minute-challenge') return 2;
   return ['predict', 'battle', 'market', 'rule', 'chain', 'dilemma', 'whot', 'duet', 'postcard', 'lagoon', 'racing'].includes(type) ? 2 : 1;
 }
 
-export function roomCapacity(gameType: string | null | undefined): number {
+// A null seat_limit marks a lobby created before selectable limits were added.
+export function roomCapacity(gameType: string | null | undefined, slug?: string, limit?: number | null): number {
+  const group = gameType === 'duet' && (slug === 'bank-shot-bay' || slug === 'word-vault' || slug === 'tidebound');
+  if (group || gameType === 'guess') {
+    const maximum = group && slug === 'tidebound' ? 4 : 10;
+    if (group && limit === null) return 2;
+    return typeof limit === 'number' && Number.isInteger(limit) && limit >= 2 ? Math.min(maximum, limit) : maximum;
+  }
   if (gameType === 'predict' || gameType === 'battle' || gameType === 'duet' || gameType === 'postcard' || gameType === 'lagoon' || gameType === 'racing') return 2;
   return gameType === 'market' || gameType === 'whot' ? 4 : 10;
 }

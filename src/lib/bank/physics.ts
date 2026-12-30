@@ -1,4 +1,4 @@
-import type { Aim, BankShot, BankView } from './types';
+import { schedule, type Aim, type BankShot, type BankView, type Slot } from './types';
 import { isRecord, seeded } from '../live/types';
 
 export type Point = { x: number; y: number };
@@ -19,7 +19,7 @@ export const ANGLE = 75,
 export const FPS = 60;
 
 // Hand-set routes through the buoys. A shorter match still visits the
-// narrows and the final breakwater. Reverse the table for the second seat
+// narrows and the final breakwater. Reverse the table for alternating seats
 // so each player gets exactly the same distances and possible scores.
 const courses: { name: string; start: number; x: number; y: number; buoys: number[][] }[] = [
   { name: 'Open water', start: 210, x: 210, y: 122, buoys: [] },
@@ -82,11 +82,19 @@ const courses: { name: string; start: number; x: number; y: number; buoys: numbe
   },
 ];
 
-export function tableFor(game: Pick<BankView, 'seed' | 'rounds'>, turn: number): Table {
-  const index = Math.round((Math.floor(turn / 2) * (courses.length - 1)) / (game.rounds / 2 - 1));
+type Layout = Pick<BankView, 'seed' | 'rounds'>;
+
+export function tableFor(game: Layout | BankView, turn: number): Table {
+  // The original two-player format also allowed just {seed, rounds}.
+  const slot = 'players' in game ? schedule(game)[turn] : { table: Math.floor(turn / 2), seat: turn % 2 };
+  return tableAt(game, slot);
+}
+
+export function tableAt(game: Layout, { table, seat }: Slot): Table {
+  const index = Math.round((table * (courses.length - 1)) / (game.rounds / 2 - 1));
   const course = courses[index];
   const random = seeded(game.seed + index * 677);
-  const reverse = random() < 0.5 !== (turn % 2 === 1);
+  const reverse = random() < 0.5 !== (seat % 2 === 1);
   const across = (x: number) => (reverse ? WIDTH - x : x);
   const shift = index === 0 ? 0 : Math.floor(random() * 35) - 17;
   return {
@@ -95,6 +103,17 @@ export function tableFor(game: Pick<BankView, 'seed' | 'rounds'>, turn: number):
     start: { x: across(course.start), y: 413 },
     target: { x: across(course.x + shift), y: course.y },
     buoys: course.buoys.map(([x, y, r]) => ({ x: across(x), y, r })),
+  };
+}
+
+/** Used by both the authoritative live engine and offline practice. */
+export function takeShot(view: BankView, aim: Aim): BankView {
+  const slots = schedule(view);
+  const turn = view.shots.length;
+  if (view.ended || !slots[turn]) throw new Error('No shots left.');
+  const { shot } = shoot(tableAt(view, slots[turn]), aim, false);
+  return {
+    ...view, version: view.version + 1, shots: [...view.shots, shot], ended: turn + 1 === slots.length,
   };
 }
 
