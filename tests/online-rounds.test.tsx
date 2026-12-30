@@ -76,10 +76,10 @@ test('Would You Rather awards agreement among remaining players only', () => {
   assert.deepEqual(scoreRound(ctx, [...ctx.answers, answer('b', 'Right', 0)]), { scores: [3, 2], consensus: false });
 });
 
-test('Turn-based rounds resolve on the active player only', () => {
+test('Judged cards ignore self-reports, while Never Have I Ever counts personal answers', () => {
   const ctx = bundle('prompt', 'truth-or-dare');
   assert.equal(scoreRound(ctx, [answer('b', 'Completed', 2)]), null);
-  assert.deepEqual(scoreRound(ctx, [answer('a', 'Completed', 2)])?.scores, [5, 2]);
+  assert.equal(scoreRound(ctx, [answer('a', 'Completed', 2)]), null);
   ctx.game.slug = 'never-have-i-ever';
   const count = [answer('a', 'I Have', 1)];
   assert.equal(scoreRound(ctx, count), null);
@@ -264,7 +264,7 @@ test('Code Crackers rejects a repeated code and lets the player undo just one di
   fireEvent.click(view.getByText('Undo digit'));
   fireEvent.click(view.getByRole('button', { name: 'Add digit 4' }));
   assert.equal(submit.disabled, false);
-  assert.deepEqual([1, 2, 3, 4, 18].map(codePoints), [10, 10, 9, 9, 2]);
+  assert.deepEqual([1, 2, 3, 4, 18].map(attempt => codePoints(attempt)), [10, 10, 9, 9, 2]);
 });
 
 test('Every online rule has exactly one possible answer to the four starter clues', () => {
@@ -311,4 +311,70 @@ test('Games without a reveal screen display the last move with their final score
     assert.ok(view.getByText(detail));
     view.unmount();
   }
+});
+
+test('Truth or Dare locks voting until the pick and never lets the performer award a point', () => {
+  const ctx=bundle('prompt','truth-or-dare');
+  ctx.game.config={pickTruthOrDare:true,choices:['Completed','Skipped'],scoreChoice:'Completed'};
+  ctx.prompt!.content={text:'Dare: dance'};
+  const yes=challengeVote('b','Approve');
+  assert.equal(scoreRound(ctx,[yes]), null);
+  ctx.room.round_state.pick={round:0,kind:'dare'};
+  const view=render(<PromptPlay {...ctx}/>);
+  assert.ok(view.getByRole('button',{name:/Skip card/}));
+  assert.equal(view.queryByRole('button',{name:/Approve|Deny|Completed/}),null);
+  assert.equal(scoreRound(ctx,[challengeVote('a','Approve'), answer('a','Completed',2)]),null);
+  assert.equal(scoreRound(ctx,[challengeVote('b','Skip')]),null);
+  assert.deepEqual(scoreRound(ctx,[challengeVote('a','Skip')])?.scores,[3,2]);
+  assert.deepEqual(scoreRound(ctx,[yes])?.scores,[5,2]);
+  ctx.userId='b';
+  view.rerender(<PromptPlay {...ctx}/>);
+  assert.ok(view.getByRole('button',{name:'Approve'}));
+  assert.ok(view.getByRole('button',{name:'Deny'}));
+  assert.equal(view.queryByRole('button',{name:/Skip|Completed/}),null);
+  ctx.answers=[yes];
+  const hidden=sanitizeSnapshot(ctx,'a');
+  assert.deepEqual(hidden.answers[0].answer,{});
+  assert.equal(hidden.room.round_state.challengeReady,true);
+  ctx.room.round_state.pick={round:0,kind:'truth'};
+  assert.deepEqual(scoreRound(ctx,[yes])?.scores,[4,2]);
+  ctx.room.round_state.pick={round:1,kind:'truth'};
+  assert.equal(scoreRound(ctx,[yes]),null);
+});
+
+test('Judging is based on eligible seats and a strict majority at every room size', () => {
+  for(const slug of ['truth-or-dare','two-minute-challenge']){
+    const ctx=bundle('prompt',slug);
+    ctx.room.round_state[slug==='truth-or-dare'?'pick':'challengeDeadline']=slug==='truth-or-dare'?{round:0,kind:'dare'}:new Date(0).toISOString();
+    for(let judges=1;judges<=9;judges++){
+      ctx.players=[ctx.players[0], ...Array.from({length:judges},(_,i)=>({...ctx.players[1],id:String(i+2),profile_id:'j'+i}))];
+      for(let approvals=0;approvals<=judges;approvals++){
+        const ballots=ctx.players.slice(1).map((p,i)=>challengeVote(p.profile_id,i<approvals?'Approve':'Deny'));
+        const result=scoreRound(ctx,[challengeVote('a','Approve'),challengeVote('left','Approve'),...ballots,...ballots]);
+        const accepted=approvals*2>judges;
+        assert.equal(result?.verdict?.result,accepted?'Approved':approvals*2===judges?'Tie':'Denied');
+        assert.equal(result?.scores[0],3+(accepted?(slug==='truth-or-dare'?2:1):0));
+        assert.ok(result?.scores.slice(1).every(x=>x===2));
+      }
+    }
+  }
+});
+
+test('A ten-seat scoreboard keeps the viewer and the current performer beside the vote', () => {
+  const ctx = bundle('prompt', 'truth-or-dare');
+  for (let i = 2; i < 10; i++) ctx.players.push({
+    ...ctx.players[1], id: 'seat'+i, profile_id: 'p'+i, display_name: 'Guest '+i, score: i,
+  });
+  ctx.room.turn_player_id = 'p6';
+  const view = render(<Scoreboard {...ctx} />);
+  assert.match(view.getByText('Current turn').parentElement?.textContent ?? '', /Guest 6/);
+  assert.match(view.getByText('Judge').parentElement?.textContent ?? '', /Aisha/);
+  assert.equal(view.queryByText('Guest 9'), null);
+  fireEvent.click(view.getByRole('button', { name: 'Show all 10 scores' }));
+  assert.equal(view.getAllByText('Judge').length, 9);
+  fireEvent.click(view.getByRole('button', { name: 'Show fewer scores' }));
+  ctx.room.turn_player_id = ctx.userId;
+  view.rerender(<Scoreboard {...ctx} />);
+  assert.ok(view.getByText('Guest 9'));
+  assert.ok(view.getByText('Your turn'));
 });

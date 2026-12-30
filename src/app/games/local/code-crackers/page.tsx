@@ -5,6 +5,7 @@ import LocalSetup from '@/components/local/LocalSetup';
 import LocalProgress from '@/components/local/LocalProgress';
 import { shuffle } from '@/lib/game-utils';
 import { codeFeedback, validateNames } from '@/lib/local-games/logic';
+import { codeTurnLimit } from '@/lib/round-rules';
 import PlayersEditor from '@/components/local/PlayersEditor';
 
 type Phase = 'setup' | 'play' | 'result';
@@ -39,7 +40,12 @@ export default function CodeCrackersPage() {
   useEffect(() => () => clearTimeout(nextTimeout.current ?? undefined), []);
 
   const length = Number(codeLength);
-  const turns = Number(maxTurns);
+  const turnsFor = (target: string) => codeTurnLimit(Number(target), names.length);
+  const turns = turnsFor(maxTurns);
+  // Everyone's first guess has the same value. The bonus drops only
+  // when a full lap has been played and every seat has tried once.
+  const personalGuesses = turns / names.length - Math.floor(turn / names.length);
+  const solvePoints = 100 + personalGuesses * 10;
   const totalRounds = Number(roundCount);
   const allowDupes = duplicates === 'yes';
 
@@ -96,15 +102,19 @@ export default function CodeCrackersPage() {
       setStatus(`Enter all ${length} digits.`);
       return;
     }
+    const digits = guess.join('');
+    if (history.some(entry => entry.guess === digits)) {
+      setStatus('That code was already tried. Change a digit and try again.');
+      return;
+    }
     const result = codeFeedback(guess, secret);
     const player = players[currentPlayer];
-    setHistory([{ player, guess: guess.join(''), ...result }, ...history]);
+    setHistory([{ player, guess: digits, ...result }, ...history]);
 
     if (result.exact === length) {
-      const bonus = Math.max(0, (turns - turn) * 5);
-      const nextScores = scores.map((v, i) => (i === currentPlayer ? v + 100 + bonus : v));
+      const nextScores = scores.map((v, i) => (i === currentPlayer ? v + solvePoints : v));
       setScores(nextScores);
-      setStatus(`${player} cracked it! +${100 + bonus} points`);
+      setStatus(`${player} cracked it! +${solvePoints} points`);
       setRoundOver(true);
       nextTimeout.current = setTimeout(() => endRound(nextScores), 1500);
       return;
@@ -130,7 +140,7 @@ export default function CodeCrackersPage() {
   if (phase === 'setup') {
     return (
       <LocalSetup slug="code-crackers" onStart={start} error={error}
-        rules="Take turns guessing a secret code. Exact means the right digit in the right spot. Misplaced means the right digit in the wrong spot. Solve it early for a bigger bonus."
+        rules="Take turns testing new codes. Exact means the right digit in the right spot. Misplaced means the right digit in the wrong spot. Score 100 plus 10 per guess you have left, including this one."
         summary={<>{names.length} players · {length} digits · {totalRounds} {totalRounds === 1 ? 'round' : 'rounds'} · {turns} guesses per round</>}>
         <span className="field-label">Players ({names.length}/6)</span>
         <PlayersEditor names={names} onChange={setNames} />
@@ -149,7 +159,9 @@ export default function CodeCrackersPage() {
 
         <label className="field-label" htmlFor="turns">Maximum total turns per round</label>
         <select id="turns" className="input" value={maxTurns} onChange={(e) => setMaxTurns(e.target.value)}>
-          {['12', '18', '24'].map((t) => <option key={t} value={t}>{t}</option>)}
+          {['12', '18', '24'].map((t) =>
+            <option key={t} value={t}>{turnsFor(t)} total · {turnsFor(t) / names.length} each</option>
+          )}
         </select>
 
         <label className="field-label" htmlFor="dupes">Repeated digits</label>
@@ -173,6 +185,7 @@ export default function CodeCrackersPage() {
 
       <div className="glass flex flex-col items-center gap-4 p-6 text-center">
         <div className="pill">{roundOver ? 'Round complete' : `${players[currentPlayer]}'s turn · ${allowDupes ? 'repeats allowed' : 'no repeats'}`}</div>
+        {!roundOver && <p className="-mt-2 text-sm text-white/80">Solve now for <strong>{solvePoints} points</strong></p>}
         <div className="flex w-full max-w-sm justify-center gap-1.5">
           {Array.from({ length }, (_, i) => (
             <div key={i} className="grid h-14 min-w-0 max-w-12 flex-1 place-items-center rounded-2xl border border-white/[0.14] bg-black/[0.25] text-xl font-black">

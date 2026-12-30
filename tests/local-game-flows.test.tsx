@@ -44,6 +44,7 @@ function text(node: DomNode | string | number): string {
 }
 function harness(t: TestContext, Page: React.ComponentType) {
   let now = 0;
+  t.mock.method(Date, 'now', () => now);
   let nextId = 1;
   const timers = new Map<number, { at: number; callback: () => void; interval: number }>();
   const schedule = (callback: () => void, delay: number = 0, interval = 0) => {
@@ -88,14 +89,26 @@ function harness(t: TestContext, Page: React.ComponentType) {
     now = end;
   };
   const submitForm = () => fireEvent.submit(root().findByType('form').element);
+  // A suspended browser may not deliver its next timer until after a tap.
+  const suspend = (ms: number) => { now += ms; };
+  const wake = () => act(() => { document.dispatchEvent(new Event('visibilitychange')); });
   const screen = () => text(root());
-  return { root, buttons, click, clickNode, change, tick, screen, submitForm, timers, renderer };
+  return { root, buttons, click, clickNode, change, tick, suspend, wake, screen, submitForm, timers, renderer };
 }
 
 function replay(h: ReturnType<typeof harness>, title: string) {
   h.click('Play again');
   assert.ok(h.screen().includes(title));
   assert.ok(h.buttons().some((b) => text(b).startsWith('Start')));
+}
+
+function confirmExit(t: TestContext) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'confirm');
+  Object.assign(globalThis, { confirm: () => true });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'confirm', original);
+    else Reflect.deleteProperty(globalThis, 'confirm');
+  });
 }
 
 test('Code Crackers completes three rounds, rotates starter, scores and replays', (t) => {
@@ -218,7 +231,7 @@ test('Rule Discoverer rotates after testing evidence, scores correct guesses and
   h.change('type', 'number'); h.click('Start game');
   for (let round = 0; round < 3; round++) {
     const rule = RULES.filter((r) => r.kind === 'number')[round];
-    h.change('Example to test against the rule', rule.examples[0]); h.submitForm();
+    h.change('Example to test against the rule', rule.examples[2]); h.submitForm();
     assert.ok(h.screen().includes('is accepted'));
     h.tick(900);
     h.click('Guess the rule');
@@ -258,9 +271,11 @@ test('Word Chain resolves a final-word challenge, reverses the award and replays
   }
   assert.ok(h.screen().includes('Final word:'));
   h.click('Challenge last word');
+  assert.match(h.screen(), /Pass to Player 2/);
+  h.click('ready to vote');
   h.click('Weak connection');
   assert.ok(h.screen().includes('Challenge succeeds'));
-  h.tick(1300);
+  h.click('See results');
   assert.ok(h.screen().includes('Chain complete'));
   assert.ok(h.screen().includes('120 points')); // Player 1: 5×22 +10 challenge.
   assert.ok(h.screen().includes('88 points')); // Player 3: final 22-point award removed.
@@ -272,7 +287,7 @@ test('Code Crackers exhausts the guess limit and reports tied scores', (t) => {
   t.mock.method(Math, 'random', () => 0);
   h.change('dupes', 'yes'); h.change('rounds', '1'); h.change('turns', '12'); h.click('Start game');
   for (let turn = 0; turn < 12; turn++) {
-    for (let digit = 0; digit < 4; digit++) h.clickNode(h.buttons().find((b) => text(b) === '1')!);
+    for (const digit of String(turn + 1).padStart(4, '0')) h.clickNode(h.buttons().find(b => text(b) === digit)!);
     h.click('Submit guess');
   }
   assert.ok(h.screen().includes('No one cracked it. The code was 0000.'));
@@ -285,6 +300,13 @@ test('Mystery Card player-by-player mode gives both players equal turns', (t) =>
   const h = harness(t, Mystery);
   h.click('Player by player'); h.change('rounds', '2'); h.click('Start game');
   for (let round = 0; round < 4; round++) {
+    if (round) {
+      h.tick(30000);
+      assert.ok(h.screen().includes('Pass to Player ' + (round % 2 + 1)));
+      assert.ok(!MYSTERY_QUESTIONS.some(q => h.screen().includes(q.clue)));
+      h.click('Reveal my clue');
+      assert.ok(h.screen().includes('15s'));
+    }
     assert.ok(h.screen().includes(`Player ${round % 2 + 1}'s turn`));
     const q = MYSTERY_QUESTIONS.find((q) => h.screen().includes(q.clue))!;
     h.clickNode(h.buttons().find((b) => text(b).endsWith('. ' + q.answer))!);
@@ -404,9 +426,170 @@ test('Word Chain finishes a full cycle and pauses the remaining clock during vot
   h.change('Your connected word', 'ice-cream'); h.submitForm(); h.tick(3400);
   assert.match(h.screen(), /ice-cream/);
   h.change('Your connected word', 'water');
-  h.click('Challenge last word'); h.click('Strong connection'); h.click('Strong connection'); h.tick(1300);
+  h.click('Challenge last word');
+  for (const voter of [3, 4]) {
+    assert.ok(h.screen().includes('Pass to Player ' + voter));
+    assert.doesNotMatch(h.screen(), /Weak connection|Strong connection/);
+    h.click('ready to vote');
+    h.click('Strong connection');
+  }
+  h.tick(20000);
+  assert.match(h.screen(), /Pass back to Player 2/);
+  assert.doesNotMatch(h.screen(), /water/);
+  h.click('Resume my turn');
   assert.equal((h.root().findByType('input').element as HTMLInputElement).value, 'water');
   assert.equal(h.root().findAll(node => node.props.role === 'timer')[0].props['aria-label'], '9 seconds left');
+});
+
+test('Word Chain excludes both parties and a stale ballot cannot decide a second vote', (t) => {
+  const h = harness(t, Chain);
+  h.click('Add player'); h.click('Start game');
+  h.change('Your connected word', 'forestland'); h.submitForm(); h.tick(400);
+  h.click('Challenge last word');
+  assert.match(h.screen(), /Pass to Player 3/);
+  h.click('ready to vote');
+  const stale = h.buttons().find(b => text(b).includes('Weak connection'))!;
+  h.clickNode(stale);
+  assert.match(h.screen(), /Pass to Player 4/);
+  h.clickNode(stale);
+  assert.match(h.screen(), /Pass to Player 4/);
+  h.click('ready to vote');
+  h.clickNode(stale);
+  assert.match(h.screen(), /Player 4, cast your vote/);
+  h.click('Strong connection');
+  assert.match(h.screen(), /Tie keeps the word/);
+  h.click('Resume my turn');
+  assert.doesNotMatch(h.screen(), /Challenge last word/);
+  assert.equal(text(h.root().findAllByType('strong')[0]), '27');
+  assert.match(h.screen(), /Player 2's turn/);
+});
+
+test('a delayed word or challenge cannot be accepted after a suspended turn', (t) => {
+  const h = harness(t, Chain);
+  h.click('Start game'); h.change('Your connected word', 'sunset'); h.submitForm(); h.tick(400);
+  h.change('Your connected word', 'light');
+  h.suspend(15000);
+  h.click('Challenge last word');
+  h.submitForm();
+  assert.doesNotMatch(h.screen(), /ready to vote/);
+  h.wake();
+  assert.match(h.screen(), /Time is up/);
+  assert.match(h.screen(), /Player 20/);
+});
+
+test('word ballots preserve the fractional turn clock and can be abandoned safely', (t) => {
+  const h = harness(t, Chain);
+  h.click('Start game'); h.change('Your connected word', 'palm'); h.submitForm(); h.tick(400);
+  h.tick(2750);
+  h.click('Challenge last word'); h.click('ready to vote'); h.tick(30000);
+  h.click('Strong connection'); h.click('Resume my turn');
+  h.tick(9250);
+  assert.match(h.screen(), /Time is up/);
+  h.tick(1000);
+  h.change('Your connected word', 'coast'); h.submitForm(); h.tick(400);
+  h.click('Challenge last word'); h.click('ready to vote');
+  confirmExit(t);
+  const ballot = h.buttons().find(b => text(b).includes('Weak connection'))!;
+  h.click('End game'); h.click('Start game'); h.clickNode(ballot);
+  assert.match(h.screen(), /Turn 1 of 27/);
+  assert.doesNotMatch(h.screen(), /Challenge succeeds/);
+});
+
+test('Mystery Card rejects a stale tap before the first timer tick after suspension', (t) => {
+  const h = harness(t, Mystery);
+  h.change('timer', '10'); h.click('Start game');
+  const q = MYSTERY_QUESTIONS.find(q => h.screen().includes(q.clue))!;
+  h.suspend(10500);
+  h.clickNode(h.buttons().find(b => text(b) === 'Player 1' && text(b.parent!.parent!).includes(q.answer))!);
+  assert.doesNotMatch(h.screen(), /wins the round/);
+  h.wake();
+  assert.match(h.screen(), /Time is up/);
+});
+
+test('Mental Math rejects a correct tap at the exact deadline', (t) => {
+  const h = harness(t, MathDuel);
+  h.change('difficulty', 'easy'); h.change('timer', '10'); h.click('Start duel');
+  const answer = mathAnswer(h);
+  h.suspend(10000);
+  h.clickNode(h.buttons().find(b => text(b) === String(answer))!);
+  h.wake();
+  assert.match(h.screen(), /Time is up/);
+  assert.doesNotMatch(h.screen(), /wins the round/);
+});
+
+test('Reverse Definition rejects an expired answer and gives a fresh timer to the next player', (t) => {
+  const h = harness(t, Reverse);
+  h.click('Start game'); h.click('🔔 Player 1');
+  const q = REVERSE_CLUES.find(q => h.screen().includes(q.clue))!;
+  h.suspend(9000);
+  h.clickNode(h.buttons().find(b => text(b).endsWith('. ' + q.answer))!);
+  h.wake();
+  assert.match(h.screen(), /Time is up/);
+  h.click('🔔 Player 2');
+  h.clickNode(h.buttons().find(b => text(b).endsWith('. ' + q.answer))!);
+  assert.match(h.screen(), /Player 2 earns 140 points/);
+});
+
+test('Rule Discoverer keeps duplicate evidence out of the log and disables eliminated rules', (t) => {
+  const h = harness(t, Rule);
+  t.mock.method(Math, 'random', () => 0);
+  h.change('type', 'number'); h.click('Start game');
+  h.change('Example to test against the rule', '002'); h.submitForm(); h.tick(1000);
+  assert.match(h.screen(), /Already accepted/);
+  assert.match(h.screen(), /Player 1's turn/);
+  h.click('Guess the rule');
+  const wrong = h.buttons().find(b => String(b.props.className).includes('option-btn') && !text(b).includes('Even numbers'))!;
+  const label = text(wrong.children[0]);
+  h.clickNode(wrong); h.tick(1200); h.click('Guess the rule');
+  const ruledOut = h.buttons().find(b => text(b).startsWith(label))!;
+  assert.match(text(ruledOut), /Ruled out/);
+  assert.ok(ruledOut.props.disabled);
+});
+
+test('Code Crackers duplicate guesses leave the active player and remaining budget unchanged', (t) => {
+  const h = harness(t, Code);
+  t.mock.method(Math, 'random', () => 0);
+  h.change('dupes', 'yes'); h.click('Start game');
+  for (let i = 0; i < 2; i++) {
+    for (const digit of '1000') h.clickNode(h.buttons().find(b => text(b) === digit)!);
+    h.click('Submit guess');
+  }
+  assert.match(h.screen(), /already tried/);
+  assert.match(h.screen(), /Turn 2 of 18/);
+  assert.match(h.screen(), /Player 2's turn/);
+});
+
+test('Rule Discoverer rotates openers independently of solvers with four players', (t) => {
+  const h = harness(t, Rule);
+  t.mock.method(Math, 'random', () => 0);
+  h.click('Add player'); h.change('type', 'number');
+  assert.match(h.screen(), /4 players · 4 rounds/);
+  h.click('Start game');
+  for (let i = 0; i < 4; i++) {
+    const rule = RULES.filter(r => r.kind === 'number')[i];
+    assert.ok(h.screen().includes(`Player ${i + 1}'s turn`));
+    h.change('Example to test against the rule', rule.examples[2]); h.submitForm(); h.tick(900);
+    h.click('Guess the rule');
+    h.clickNode(h.buttons().find(b => text(b).startsWith(rule.name))!);
+    h.tick(1400);
+  }
+  assert.equal(h.root().findAllByType('li').filter(li => text(li).includes('100 points')).length, 4);
+});
+
+test('Code Crackers gives every player the same guess limit with five seats', (t) => {
+  const h = harness(t, Code);
+  for (let i = 0; i < 3; i++) h.click('Add player');
+  h.change('turns', '12'); h.change('rounds', '1'); h.change('dupes', 'yes');
+  assert.match(h.screen(), /15 guesses per round/);
+  t.mock.method(Math, 'random', () => 0);
+  h.click('Start game');
+  for (let i = 0; i < 15; i++) {
+    assert.ok(h.screen().includes(`Player ${i % 5 + 1}'s turn`));
+    assert.ok(h.screen().includes('Solve now for ' + (130 - 10 * Math.floor(i / 5)) + ' points'));
+    for (const digit of String(i + 1).padStart(4, '0')) h.clickNode(h.buttons().find(b => text(b) === digit)!);
+    h.click('Submit guess');
+  }
+  assert.match(h.screen(), /No one cracked it/);
 });
 
 test('Who Remembers includes custom prompts first and asks partners to review ambiguous dates', (t) => {
@@ -436,4 +619,67 @@ test('Know Your Partner flags a short deck before starting, then accepts a small
   assert.ok(h.buttons().find(b => text(b) === 'Start game')!.props.disabled);
   h.change('count', '5'); h.click('Start game');
   assert.match(h.screen(), /answers privately/);
+});
+
+test('Word Chain cannot invite a player to judge their own connection with only two seats', (t) => {
+  const h = harness(t, Chain);
+  h.clickNode(h.buttons().find(b => b.props['aria-label'] === 'Remove player 3')!);
+  assert.match(h.screen(), /Add a third player to enable challenge votes/);
+  h.change('turns', '15');
+  h.click('Start game');
+  for (const suffix of 'abcdefghijklmnop') {
+    h.change('Your connected word', 'word' + suffix); h.submitForm(); h.tick(400);
+    assert.doesNotMatch(h.screen(), /Challenge last word|Final review/);
+  }
+  assert.match(h.screen(), /Chain complete/);
+  assert.equal(h.root().findAllByType('li').filter(row => text(row).includes('176 points')).length, 2);
+});
+
+test('Word Chain collects one private vote per neutral seat in a six-player match', (t) => {
+  const h = harness(t, Chain);
+  h.change('Player 1 name', 'Player  4');
+  for (let i = 0; i < 3; i++) h.click('Add player');
+  const labels = h.root().findAllByType('input').map(node => (node.element as HTMLInputElement).value);
+  assert.deepEqual(labels, ['Player  4', 'Player 2', 'Player 3', 'Player 5', 'Player 6', 'Player 7']);
+  h.click('Start game');
+  h.change('Your connected word', 'avocado'); h.submitForm(); h.tick(400);
+  h.click('Challenge last word');
+  for (const [index, voter] of labels.slice(2).entries()) {
+    assert.ok(h.screen().includes('Pass to ' + voter));
+    assert.doesNotMatch(h.screen(), /Weak connection|Strong connection/);
+    h.click('ready to vote');
+    h.click(index === 0 ? 'Strong connection' : 'Weak connection');
+  }
+  assert.match(h.screen(), /3 weak · 1 strong/);
+  h.click('Resume my turn');
+  assert.doesNotMatch(h.screen(), /avocado/);
+  assert.deepEqual(h.root().findAllByType('strong').map(text), ['0', '10', '0', '0', '0', '0']);
+});
+
+test('Mystery Card can end between questions without revealing the next clue on a stale tap', (t) => {
+  const h = harness(t, Mystery);
+  confirmExit(t);
+  h.click('Player by player'); h.click('Start game');
+  h.tick(16800);
+  assert.match(h.screen(), /Pass to Player 2/);
+  const reveal = h.buttons().find(b => text(b) === 'Reveal my clue')!;
+  h.click('End game');
+  h.clickNode(reveal);
+  h.tick(20000);
+  assert.match(h.screen(), /Game settings/);
+  assert.ok(!MYSTERY_QUESTIONS.some(q => h.screen().includes(q.clue)));
+});
+
+test('Who Remembers cancels automatic scoring when a pair leaves during a match reveal', (t) => {
+  const h = harness(t, Memories);
+  confirmExit(t);
+  h.click('Start game');
+  const answer = () => { h.change('Your private answer', 'Window seat'); h.click('Save private answer'); };
+  answer(); h.click("I'm ready"); answer();
+  assert.match(h.screen(), /Automatic match/);
+  h.click('End game'); h.click('Start game');
+  h.tick(2500);
+  assert.match(h.screen(), /Question 1 of 10/);
+  assert.doesNotMatch(h.screen(), /Window seat|Automatic match/);
+  assert.equal((h.root().findByType('textarea').element as HTMLTextAreaElement).value, '');
 });

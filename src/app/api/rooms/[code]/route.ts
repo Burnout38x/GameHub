@@ -28,7 +28,8 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
   }, userId, deck?.data?.secret));
   // Hash the authenticated player's redacted view, including time-dependent reveals.
   const tag = `W/"${createHash('sha256').update(body).digest('base64url')}"`;
-  const headers = { 'Cache-Control': 'private, no-store', ETag: tag };
+  // Keep timing out of the ETag so a cached board can still re-sync the countdown.
+  const headers = { 'Cache-Control': 'private, no-store', ETag: tag, 'X-Room-Time': String(Date.now()) };
   if (request.headers.get('if-none-match') === tag) return new Response(null, { status: 304, headers });
   return new Response(body, { headers: { ...headers, 'Content-Type': 'application/json' } });
 }

@@ -6,7 +6,7 @@ import type { RoomBundle } from './RoomClient';
 import { useRoundAction, useRoundDeadline } from './useRoundAction';
 
 /** Word Association Chain — keep the chain alive; weak links go to a vote. */
-export default function ChainPlay({ room, players, userId, refresh }: RoomBundle) {
+export default function ChainPlay({ room, players, userId, refresh, clockOffset }: RoomBundle) {
   const { busy, error, send, setError } = useRoundAction({ room, refresh });
   const [word, setWord] = useState('');
 
@@ -19,7 +19,7 @@ export default function ChainPlay({ room, players, userId, refresh }: RoomBundle
 
   // Countdown to the server deadline (timed rooms only, paused during votes).
   const deadline = room.answer_seconds && !challenge && !state.finalReview ? state.deadline : null;
-  const { seconds: secondsLeft, retrying } = useRoundDeadline({ room, refresh }, deadline, 'chain');
+  const { seconds: secondsLeft, retrying } = useRoundDeadline({ room, refresh, clockOffset }, deadline, 'chain');
   const canSubmit = isMyTurn && secondsLeft !== 0 && !busy;
 
   const warning = !word.trim() ? null

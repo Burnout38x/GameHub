@@ -58,6 +58,9 @@ export function LiveResults({ view, players }: { view: AnyView | undefined; play
     return <Podium rows={rows} unit="hands" />;
   }
   const present = new Set(players.map(player => player.profile_id));
-  const rows = view.standings.filter(standing => present.has(standing.id)).map(standing => ({ id: standing.id, name: standing.name, points: standing.points }));
+  const rows = view.standings.filter(standing => present.has(standing.id)).map(standing => ({
+    id: standing.id, name: standing.name, points: standing.points,
+    note: 'correct' in standing ? `${standing.correct} correct` : undefined,
+  }));
   return <Podium rows={rows} unit="pts" />;
 }

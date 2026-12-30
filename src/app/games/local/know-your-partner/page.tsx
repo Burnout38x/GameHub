@@ -4,6 +4,7 @@ import Link from 'next/link';
 import LocalSetup from '@/components/local/LocalSetup';
 import LocalProgress from '@/components/local/LocalProgress';
 import { shuffle } from '@/lib/game-utils';
+import { validateNames } from '@/lib/local-games/logic';
 import {
   PARTNER_CATEGORIES,
   PARTNER_QUESTIONS,
@@ -52,8 +53,8 @@ export default function KnowYourPartnerPage() {
   function start() {
     const a = p1.trim();
     const b = p2.trim();
-    if (!a || !b) return setError('Enter both partner names.');
-    if (a.toLowerCase() === b.toLowerCase()) return setError('Use two different names.');
+    const nameError = validateNames([a, b]);
+    if (nameError) return setError(nameError);
     if (categoryError) return setError(categoryError);
     setError('');
     setPlayers([a, b]);
@@ -129,6 +130,8 @@ export default function KnowYourPartnerPage() {
   function quit() {
     if (!confirm('End this game and return to setup?')) return;
     clearTimeout(waitTimeout.current ?? undefined);
+    setAnswers([]);
+    setGuesses([]);
     setWaiting(false);
     setPhase('setup');
   }
@@ -197,6 +200,7 @@ export default function KnowYourPartnerPage() {
             I&apos;m ready
           </button>
         </div>
+        <button className="btn-danger mt-4" onClick={quit}>End game</button>
       </div>
     );
   }
@@ -241,6 +245,7 @@ export default function KnowYourPartnerPage() {
             {round === 1 ? 'Switch roles' : 'See final result'}
           </button>
         </div>
+        <button className="btn-danger mt-4" onClick={quit}>End game</button>
       </div>
     );
   }

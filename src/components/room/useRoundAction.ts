@@ -33,21 +33,29 @@ export function useRoundAction({ room, refresh }: Pick<RoomBundle, 'room' | 'ref
   return { busy, error, setError, send };
 }
 
+/** Phone wall clocks can differ by minutes. Follow the last server timestamp
+ * with monotonic elapsed time, including after refresh and tab suspension. */
+export function useRoomTime(deadline: string | null, clockOffset?: number) {
+  const [now, setNow] = useState(() => clockOffset === undefined ? Date.now() : clockOffset + performance.now());
+  useEffect(() => {
+    if (!deadline) return;
+    const tick = () => setNow(clockOffset === undefined ? Date.now() : clockOffset + performance.now());
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [deadline, clockOffset]);
+  return now;
+}
+
 /** Shared deadline recovery for timed quizzes and Word Association Chain. */
 export function useRoundDeadline(
-  { room, refresh }: Pick<RoomBundle, 'room' | 'refresh'>,
+  { room, refresh, clockOffset }: Pick<RoomBundle, 'room' | 'refresh' | 'clockOffset'>,
   deadline: string | null,
   action: 'advance' | 'chain',
 ) {
-  const [now, setNow] = useState(() => Date.now());
+  const now = useRoomTime(deadline, clockOffset);
   const [retry, setRetry] = useState<string | null>(null);
   const submitted = useRef<string | null>(null);
   const { code, current_round: fromRound, answer_seconds: duration } = room;
-  useEffect(() => {
-    if (!deadline) return;
-    const id = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
-  }, [deadline]);
   const seconds = deadline && duration
     ? Math.min(duration, Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)))
     : null;

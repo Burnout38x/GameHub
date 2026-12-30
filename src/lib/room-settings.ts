@@ -49,7 +49,7 @@ const instructions: Record<string, string> = {
   'mental-math-duel': 'Solve the puzzle in your head. Everyone who answers correctly gets one point.',
   'never-have-i-ever': 'Each “I Have” adds a point to your count. Compare answers after the reveal.',
   'would-you-rather': 'Pick a side in secret. If everyone agrees, each player gets a point. Wins and streaks stay the same.',
-  'truth-or-dare': 'Take turns choosing truth or dare. A completed truth earns one point and a dare earns two. You can always skip.',
+  'truth-or-dare': 'Choose truth or dare. Only the other players can approve or deny your turn. A majority earns you 1 point for a truth or 2 for a dare. Ties and skips score zero.',
   'two-minute-challenge': 'Take turns performing a two-minute challenge. Only the other players can approve or deny it. A majority must approve for one point. Ties score zero.',
   'memory-match': 'Flip two cards. A match earns a point and another turn. A miss passes play to the next person.',
   'animal-guess': 'Name the animal from its clues. Each pass around the room unlocks another clue, then letters. Fewer guesses earn more points.',

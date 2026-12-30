@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTurnClock } from '@/components/local/useTurnClock';
 import { LocalResults, LocalScores } from '@/components/local/LocalScores';
 import LocalSetup from '@/components/local/LocalSetup';
 import LocalProgress from '@/components/local/LocalProgress';
@@ -9,7 +10,7 @@ import { MYSTERY_QUESTIONS, type MysteryQuestion } from '@/lib/local-games/myste
 import PlayersEditor from '@/components/local/PlayersEditor';
 import { sampleQuestions, validateNames } from '@/lib/local-games/logic';
 
-type Phase = 'setup' | 'play' | 'result';
+type Phase = 'setup' | 'play' | 'handoff' | 'result';
 type Mode = 'race' | 'turn';
 
 export default function MysteryCardPage() {
@@ -70,6 +71,7 @@ export default function MysteryCardPage() {
       return;
     }
     setCurrent(current + 1);
+    if (mode === 'turn') setPhase('handoff');
     setTimeLeft(duration);
     setLocked([]);
     setRoundOver(false);
@@ -78,9 +80,10 @@ export default function MysteryCardPage() {
   }
 
   function submitRace(playerIndex: number, answer: string) {
-    if (roundOver || locked.includes(playerIndex)) return;
+    const remaining = secondsLeft();
+    if (!remaining || roundOver || locked.includes(playerIndex)) return;
     if (answer === q.answer) {
-      const bonus = Math.max(0, timeLeft * 2);
+      const bonus = remaining * 2;
       setScores((s) => s.map((v, i) => (i === playerIndex ? v + 100 + bonus : v)));
       setStatus(`${players[playerIndex]} wins the round! +${100 + bonus} points`);
       setRoundOver(true);
@@ -100,11 +103,12 @@ export default function MysteryCardPage() {
   }
 
   function submitTurn(answer: string) {
-    if (roundOver) return;
+    const remaining = secondsLeft();
+    if (!remaining || roundOver) return;
     setPicked(answer);
     setRoundOver(true);
     if (answer === q.answer) {
-      const bonus = Math.max(0, timeLeft * 2);
+      const bonus = remaining * 2;
       setScores((s) => s.map((v, i) => (i === turnPlayer ? v + 100 + bonus : v)));
       setStatus(`Correct! +${100 + bonus} points`);
     } else {
@@ -119,21 +123,11 @@ export default function MysteryCardPage() {
     setPhase('setup');
   }
 
-  // The clock owns ticks; input edits and score updates must not restart it.
-  const onTick = useEffectEvent(() => {
-    if (timeLeft > 1) setTimeLeft(timeLeft - 1);
-    else if (q && !roundOver) {
-      setTimeLeft(0);
-      setRoundOver(true);
-      setStatus(`Time is up. The answer was ${q.answer}.`);
-      nextTimeout.current = setTimeout(advance, 1800);
-    }
+  const secondsLeft = useTurnClock(phase === 'play' && !roundOver ? 'running' : 'stopped', current, duration, setTimeLeft, () => {
+    setRoundOver(true);
+    setStatus(`Time is up. The answer was ${q.answer}.`);
+    nextTimeout.current = setTimeout(advance, 1800);
   });
-  useEffect(() => {
-    if (phase !== 'play' || roundOver) return;
-    const timer = setInterval(() => onTick(), 1000);
-    return () => clearInterval(timer);
-  }, [phase, current, roundOver]);
 
   if (phase === 'setup') {
     return (
@@ -190,7 +184,9 @@ export default function MysteryCardPage() {
           ))}
         </select>
 
-        {mode === 'race' && <p className="mt-3 text-sm text-white/75">Tap your name under your answer. A miss costs up to 10 points and locks you out for the round.</p>}
+        <p className="mt-3 text-sm text-white/75">{mode === 'race'
+          ? 'Tap your name under your answer. A miss costs up to 10 points and locks you out for the round.'
+          : 'The first player starts immediately. Pass the phone after each question. The next player starts their own timer.'}</p>
         {questionTotal > pool.length && <p className="mt-3 text-sm text-white/75">The {pool.length} matching clues will reshuffle during this game.</p>}
       </LocalSetup>
     );
@@ -198,6 +194,21 @@ export default function MysteryCardPage() {
 
   if (phase === 'result') {
     return <LocalResults players={players} scores={scores} title="Game complete" onReplay={() => setPhase('setup')} />;
+  }
+
+  if (phase === 'handoff') {
+    return (
+      <div className="mx-auto mt-4 flex w-full max-w-xl flex-col gap-4">
+        <LocalProgress step={current + 1} total={questions.length} title="Question" detail="Player by player" />
+        <div className="glass p-5 text-center sm:p-8">
+          <div className="text-4xl" aria-hidden="true">📱</div>
+          <h1 className="mt-3 text-2xl font-black tracking-tight">Pass to {players[turnPlayer]}</h1>
+          <p className="mt-3 text-sm text-white/80">Your {duration} seconds start when you reveal the clue.</p>
+          <button className="btn mt-5" onClick={() => setPhase('play')}>Reveal my clue</button>
+        </div>
+        <button className="btn-danger" onClick={quit}>End game</button>
+      </div>
+    );
   }
 
   return (

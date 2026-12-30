@@ -1,9 +1,10 @@
+import { commitPuzzleMove } from '@/lib/server/puzzle-move';
 import { priorRuleExample } from '@/lib/round-rules';
 import { isCurrentRound, nextPuzzleOpener } from '@/lib/server/multiplayer-rules';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextRequest, NextResponse } from 'next/server';
-import { loadRoomContext, jsonError, finishGame, nextTurnPlayer } from '@/lib/server/room-actions';
+import { loadRoomContext, jsonError, nextTurnPlayer } from '@/lib/server/room-actions';
 import { buildRuleRound } from '@/lib/server/rule-round';
 import { RULES, ruleAccepts, validRuleExample } from '@/lib/local-games/rule-bank';
 
@@ -51,19 +52,14 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     const previous = priorRuleExample(rule.kind, state.evidence, value);
     if (previous) return jsonError(`Already ${previous.accepted ? 'accepted' : 'rejected'}. Try a new example.`, 409);
     const accepted = ruleAccepts(rule, value);
-    const { error } = await admin
-      .from('rooms')
-      .update({
-        round_state: {
-          ...state,
-          evidence: [...state.evidence, { value, accepted, system: false, by: me.display_name }],
-          lastGuess: null,
-        },
-        turn_player_id: nextTurnPlayer(players, userId),
-      })
-      .eq('id', room.id);
-    if (error) return jsonError(error.message, 500);
-    return NextResponse.json({ ok: true, accepted });
+    return commitPuzzleMove(ctx, {
+      state: {
+        ...state,
+        evidence: [...state.evidence, { value, accepted, system: false, by: me.display_name }],
+        lastGuess: null,
+      },
+      turn: nextTurnPlayer(players, userId),
+    }, { accepted });
   }
 
   // ----- Guess the rule -----
@@ -78,57 +74,32 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   const before = state.puzzleScores?.[userId] ?? me.score;
   const score = correct ? before + points : Math.max(0, before - 1);
   const puzzleScores = { ...state.puzzleScores, [userId]: score };
-  const { error: scoreError } = await admin.from('room_players').update({ score }).eq('id', me.id);
-  if (scoreError) return jsonError('Could not save the score. Please retry.', 503);
   if (!correct) {
-    const { error } = await admin
-      .from('rooms')
-      .update({
-        round_state: {
-          ...state,
-          puzzleScores,
-          ruledOut: [...(state.ruledOut ?? []), picked.id],
-          lastGuess: { name: me.display_name, ruleName: picked.name, lostPoint: before > 0 },
-        },
-        turn_player_id: nextTurnPlayer(players, userId),
-      })
-      .eq('id', room.id);
-    if (error) return jsonError(error.message, 500);
-    return NextResponse.json({ ok: true, correct: false });
+    return commitPuzzleMove(ctx, {
+      state: {
+        ...state, puzzleScores,
+        ruledOut: [...(state.ruledOut ?? []), picked.id],
+        lastGuess: { name: me.display_name, ruleName: picked.name, lostPoint: before > 0 },
+      },
+      turn: nextTurnPlayer(players, userId),
+    }, { correct: false });
   }
 
   const lastResult = { name: me.display_name, ruleName: rule.name, ruleDesc: rule.desc, points };
-
   const nextRound = state.ruleRound + 1;
   if (nextRound >= room.total_rounds) {
-    const { error: saveError } = await admin
-      .from('rooms')
-      .update({ round_state: { ...state, lastResult, lastGuess: null } })
-      .eq('id', room.id);
-    if (saveError) return jsonError('Could not save the last rule. Please retry.', 503);
-    const { data: fresh } = await admin
-      .from('room_players')
-      .select('*')
-      .eq('room_id', room.id)
-      .order('joined_at');
-    await finishGame({ ...ctx, players: fresh ?? players });
-    return NextResponse.json({ ok: true, correct: true, finished: true });
+    return commitPuzzleMove(ctx, {
+      state: { ...state, lastResult, lastGuess: null, puzzleScores }, finish: true,
+    }, { correct: true, points });
   }
 
   const next = buildRuleRound(secretRow?.secret?.usedRuleIds ?? []);
-  const { error: secretError } = await admin.from('room_secrets').update({ secret: { ruleId: next.ruleId, usedRuleIds: next.usedRuleIds } }).eq('room_id', room.id);
-  if (secretError) return jsonError('Could not prepare the next rule. Please retry.', 503);
   const openerId = nextPuzzleOpener(players, state.openerId, userId);
-  const { error } = await admin
-    .from('rooms')
-    .update({
-      round_state: { ...next.state, ruleRound: nextRound, lastResult, lastGuess: null, openerId, puzzleScores },
-      turn_player_id: openerId,
-      current_round: nextRound,
-    })
-    .eq('id', room.id);
-  if (error) return jsonError(error.message, 500);
-  return NextResponse.json({ ok: true, correct: true, points });
+  return commitPuzzleMove(ctx, {
+    state: { ...next.state, ruleRound: nextRound, lastResult, lastGuess: null, openerId, puzzleScores },
+    secret: { ruleId: next.ruleId, usedRuleIds: next.usedRuleIds },
+    turn: openerId, round: nextRound,
+  }, { correct: true, points });
 }
 
 export async function POST(req: Request, context: { params: Promise<{ code: string }> }) {

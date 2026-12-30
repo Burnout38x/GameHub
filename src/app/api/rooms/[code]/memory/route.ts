@@ -1,8 +1,9 @@
+import { commitPuzzleMove } from '@/lib/server/puzzle-move';
 import { isCurrentRound } from '@/lib/server/multiplayer-rules';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextRequest, NextResponse } from 'next/server';
-import { loadRoomContext, jsonError, finishGame, nextTurnPlayer } from '@/lib/server/room-actions';
+import { loadRoomContext, jsonError, nextTurnPlayer } from '@/lib/server/room-actions';
 
 /** POST /api/rooms/[code]/memory — flip a card (turn player only). */
 async function handlePost(req: NextRequest, { params }: { params: { code: string } }) {
@@ -44,59 +45,28 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   // Legacy rooms keep their deck in state; new rooms store it only server-side.
   const deck = secretRow?.secret?.cards ?? state.cards;
   if (!Array.isArray(deck) || !deck[index]?.name) return jsonError('Memory board missing', 500);
-  if (!secretRow?.secret?.cards) {
-    const { error: deckError } = await admin.from('room_secrets').upsert({ room_id: room.id, secret: { ...(secretRow?.secret ?? {}), cards: deck } });
-    if (deckError) return jsonError('Could not preserve the memory board. Please retry.', 500);
-  }
+  const secret = !secretRow?.secret?.cards ? { ...secretRow?.secret, cards: deck } : undefined;
   const flipped = [...state.flipped, index];
-  let update: Record<string, any>;
-
   if (flipped.length < 2) {
-    update = { round_state: { ...state, flipped, lastPair: null } };
-  } else {
-    const [a, b] = flipped;
-    const isMatch = deck[a].name === deck[b].name;
-    const cards = state.cards.map((c, i) =>
-      ({ matched: c.matched || (isMatch && (i === a || i === b)) })
-    );
-    const matched = state.matched + (isMatch ? 1 : 0);
-    // Use the score at this board position so retrying a failed board write never pays twice.
-    const score = (state.puzzleScores?.[userId] ?? me.score) + Number(isMatch);
-    update = {
-      round_state: {
-        ...state,
-        cards,
-        puzzleScores: { ...state.puzzleScores, [userId]: score },
-        flipped: [],
-        // Allow a full poll interval plus the brief client-side peek.
-        lastPair: { a, b, matched: isMatch, ...(!isMatch ? { hideAt: Date.now() + 2800 } : {}) },
-        moves: state.moves + 1,
-        matched,
-      },
-      // match = keep your turn; miss = pass the turn
-      turn_player_id: isMatch ? userId : nextTurnPlayer(players, userId),
-    };
-    if (isMatch) {
-      const { error } = await admin.from('room_players').update({ score }).eq('id', me.id);
-      if (error) return jsonError('Could not save your pair. Please retry.', 503);
-    }
-    if (matched >= room.total_rounds) {
-      const { error } = await admin.from('rooms').update(update).eq('id', room.id);
-      if (error) return jsonError('Could not save the last pair. Please retry.', 503);
-      // refresh player scores before computing winners
-      const { data: fresh } = await admin
-        .from('room_players')
-        .select('*')
-        .eq('room_id', room.id)
-        .order('joined_at');
-      await finishGame({ ...ctx, players: fresh ?? players });
-      return NextResponse.json({ ok: true, finished: true });
-    }
+    return commitPuzzleMove(ctx, { state: { ...state, flipped, lastPair: null }, secret });
   }
 
-  const { error } = await admin.from('rooms').update(update).eq('id', room.id);
-  if (error) return jsonError(error.message, 500);
-  return NextResponse.json({ ok: true });
+  const [a, b] = flipped;
+  const isMatch = deck[a].name === deck[b].name;
+  const cards = state.cards.map((c, i) => ({ matched: c.matched || (isMatch && (i === a || i === b)) }));
+  const matched = state.matched + Number(isMatch);
+  const score = (state.puzzleScores?.[userId] ?? me.score) + Number(isMatch);
+  return commitPuzzleMove(ctx, {
+    state: {
+      ...state, cards, puzzleScores: { ...state.puzzleScores, [userId]: score }, flipped: [],
+      // Allow a full poll interval plus the brief client-side peek.
+      lastPair: { a, b, matched: isMatch, ...(!isMatch ? { hideAt: Date.now() + 2800 } : {}) },
+      moves: state.moves + 1, matched,
+    },
+    secret,
+    turn: isMatch ? userId : nextTurnPlayer(players, userId),
+    finish: matched >= room.total_rounds,
+  });
 }
 
 export async function POST(req: Request, context: { params: Promise<{ code: string }> }) {

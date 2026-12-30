@@ -26,6 +26,13 @@
 .room-stage[data-engine]:not(:is([data-engine=bowl],[data-engine=dilemma],[data-engine=duet],[data-engine=postcard],[data-engine=market],[data-engine=whot],[data-engine=battle])) .room-context { width:min(36rem,100%); }
 .round-score-line { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.45rem; }
 .round-score-line h2 { text-transform:uppercase; letter-spacing:.115em; font-size:.73rem; color:var(--accent-cool); }
+.score-expand {
+  display:inline-flex; align-items:center; justify-content:center; gap:.45rem; min-height:2.75rem;
+  padding:.4rem .7rem; color:var(--accent-cool); background:var(--surface); border:1px solid rgb(var(--ink-rgb)/.18);
+  border-radius:.85rem; font-size:.82rem; font-weight:750;
+}
+.score-expand:hover { border-color:var(--accent-cool); }
+.round-seat > span { overflow-wrap:anywhere; }
 .round-seats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.6rem),1fr)); gap:.55rem; }
 .round-seat {
   display:flex; flex-wrap:wrap; align-items:center; gap:.1rem .55rem;
@@ -98,6 +105,12 @@
 .split-result meter { display:block; width:100%; height:1rem; accent-color:var(--accent-cool); }
 .party-clock { position:relative; width:8rem; aspect-ratio:1; display:grid; place-items:center; color:#ffdda8; font-weight:750; font-size:1.86rem; font-variant-numeric:tabular-nums; }
 .party-clock svg { position:absolute; inset:0; width:100%; fill:none; stroke:currentColor; stroke-width:4; transform:rotate(-90deg); }
+.judge-role {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  width:100%; gap:.5rem; color:var(--flare); font-size:.8rem; font-weight:750;
+  padding-bottom:.65rem; border-bottom:1px solid #fff3;
+}
+.judge-role span:first-child { text-transform:uppercase; letter-spacing:.08em; font-size:.72rem; }
 .party-card button { min-height:44px; }
 [data-game=two-minute-challenge] .party-card button:enabled { background:#ffdda8; color:#312330; border:0; }
 

@@ -173,6 +173,7 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
       chain: [{ word: starters[Math.floor(Math.random() * starters.length)], by: null, name: null }],
       turnIndex: 0,
       challenge: null,
+      puzzleScores: openingScores(players),
       ...(room.answer_seconds ? { deadline: roundDeadline(room.answer_seconds) } : {}),
     };
   }

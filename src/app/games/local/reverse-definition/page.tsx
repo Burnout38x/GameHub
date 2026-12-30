@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTurnClock } from '@/components/local/useTurnClock';
 import { LocalResults, LocalScores } from '@/components/local/LocalScores';
 import LocalSetup from '@/components/local/LocalSetup';
 import LocalProgress from '@/components/local/LocalProgress';
@@ -95,9 +96,10 @@ export default function ReverseDefinitionPage() {
   }
 
   function answer(option: string) {
-    if (done || active === null) return;
+    const remaining = secondsLeft();
+    if (!remaining || done || active === null) return;
     if (option === q.answer) {
-      const pts = 100 + timeLeft * 5;
+      const pts = 100 + remaining * 5;
       setScores((s) => s.map((v, i) => (i === active ? v + pts : v)));
       setChosen(option);
       setDone(true);
@@ -114,19 +116,10 @@ export default function ReverseDefinitionPage() {
     setPhase('setup');
   }
 
-  // The clock owns ticks; input edits and score updates must not restart it.
-  const onTick = useEffectEvent(() => {
-    if (timeLeft > 1) setTimeLeft(timeLeft - 1);
-    else if (active !== null && !done) {
-      setTimeLeft(0);
-      miss('Time is up.');
-    }
-  });
-  useEffect(() => {
-    if (phase !== 'play' || active === null || done) return;
-    const timer = setInterval(() => onTick(), 1000);
-    return () => clearInterval(timer);
-  }, [phase, active, done]);
+  const secondsLeft = useTurnClock(
+    phase === 'play' && active !== null && !done ? 'running' : 'stopped', index, duration, setTimeLeft,
+    () => miss('Time is up.'),
+  );
 
   if (phase === 'setup') {
     return (

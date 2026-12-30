@@ -7,25 +7,8 @@ import { deadlinePassed, roundDeadline } from '@/lib/game-utils';
 import { canChallengeTurn, chainLink } from '@/lib/server/multiplayer-rules';
 import { normalize, isAssociationWord } from '@/lib/local-games/logic';
 
-interface ChainState {
-  chain: { word: string; by: string | null; name: string | null }[];
-  turnIndex: number;
-  challengedTurn?: number;
-  rejectedLinks?: string[];
-  skipped?: boolean;
-  finalReview?: boolean;
-  challenge: {
-    word: string;
-    prev: string;
-    submitterId: string;
-    submitterName: string;
-    challengerId: string;
-    challengerName: string;
-    votes: Record<string, 'weak' | 'strong'>;
-  } | null;
-  deadline?: string;
-  lastChallenge?: Record<string, unknown> | null;
-}
+import { tallyChain, type ChainState } from '@/lib/server/chain-vote';
+import { commitPuzzleMove } from '@/lib/server/puzzle-move';
 
 /**
  * POST /api/rooms/[code]/chain — Word Association Chain.
@@ -37,7 +20,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   const loaded = await loadRoomContext(params.code);
   if (loaded instanceof NextResponse) return loaded;
   const ctx = loaded;
-  const { admin, userId, room, game, players, me } = ctx;
+  const { userId, room, game, players, me } = ctx;
 
   if (!me) return jsonError('You are not in this room', 403);
   if (game.type !== 'chain') return jsonError('Wrong endpoint');
@@ -49,48 +32,19 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
 
   async function advanceTurn(update: Partial<ChainState>, scoreDelta?: { id: string; score: number }) {
     const turnIndex = state.turnIndex + 1;
-    if (scoreDelta) {
-      await admin.from('room_players').update({ score: scoreDelta.score }).eq('id', scoreDelta.id);
-    }
-    if (turnIndex >= room.total_rounds && update.chain && players.length >= 3) {
-      const { error } = await admin.from('rooms').update({
-        round_state: { ...state, ...update, turnIndex, skipped: false, challenge: null, finalReview: true, deadline: null },
-        turn_player_id: nextTurnPlayer(players, room.turn_player_id),
-      }).eq('id', room.id).eq('current_round', room.current_round);
-      if (error) return jsonError(error.message, 500);
-      return NextResponse.json({ ok: true, finalReview: true });
-    }
-    if (turnIndex >= room.total_rounds) {
-      await admin
-        .from('rooms')
-        .update({ round_state: { ...state, ...update, turnIndex, skipped: !update.chain, challenge: null } })
-        .eq('id', room.id);
-      const { data: fresh } = await admin
-        .from('room_players')
-        .select('*')
-        .eq('room_id', room.id)
-        .order('joined_at');
-      await finishGame({ ...ctx, players: fresh ?? players });
-      return NextResponse.json({ ok: true, finished: true });
-    }
-    const { error } = await admin
-      .from('rooms')
-      .update({
-        round_state: {
-          ...state,
-          ...update,
-          turnIndex,
-          skipped: !update.chain,
-          challenge: null,
-          ...(room.answer_seconds ? { deadline: roundDeadline(room.answer_seconds) } : {}),
-        },
-        turn_player_id: nextTurnPlayer(players, room.turn_player_id),
-        current_round: turnIndex,
-      })
-      .eq('id', room.id)
-      .eq('current_round', room.current_round);
-    if (error) return jsonError(error.message, 500);
-    return NextResponse.json({ ok: true });
+    if (scoreDelta) update.puzzleScores = { ...state.puzzleScores, [scoreDelta.id]: scoreDelta.score };
+    const last = turnIndex >= room.total_rounds;
+    const finalReview = last && !!update.chain && players.length >= 3;
+    const finish = last && !finalReview;
+    return commitPuzzleMove(ctx, {
+      state: {
+        ...state, ...update, turnIndex, skipped: !update.chain, challenge: null, finalReview,
+        deadline: room.answer_seconds && !last ? roundDeadline(room.answer_seconds) : null,
+      },
+      turn: finish ? room.turn_player_id : nextTurnPlayer(players, room.turn_player_id),
+      round: last ? room.current_round : turnIndex,
+      finish,
+    }, { finalReview });
   }
 
   if (body.accept === true) {
@@ -109,59 +63,11 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
       return jsonError("You're involved — you don't vote", 403);
     if (ch.votes[userId]) return jsonError('Already voted', 409);
 
-    const votes = { ...ch.votes, [userId]: body.vote as 'weak' | 'strong' };
-    const eligible = players.filter(
-      (p) => p.profile_id !== ch.submitterId && p.profile_id !== ch.challengerId
-    );
-    if (Object.keys(votes).length < eligible.length) {
-      const { error } = await admin
-        .from('rooms')
-        .update({ round_state: { ...state, challenge: { ...ch, votes } } })
-        .eq('id', room.id)
-        .eq('current_round', room.current_round);
-      if (error) return jsonError(error.message, 500);
-      return NextResponse.json({ ok: true, waiting: true });
-    }
-
-    const weak = Object.values(votes).filter((v) => v === 'weak').length;
-    const succeeded = weak > Object.values(votes).length - weak;
-    const submitter = players.find((p) => p.profile_id === ch.submitterId);
-    const challenger = players.find((p) => p.profile_id === ch.challengerId);
-    if (succeeded) {
-      if (submitter)
-        await admin.from('room_players').update({ score: Math.max(0, submitter.score - 1) }).eq('id', submitter.id);
-      if (challenger)
-        await admin.from('room_players').update({ score: challenger.score + 1 }).eq('id', challenger.id);
-    } else {
-      if (challenger)
-        await admin.from('room_players').update({ score: Math.max(0, challenger.score - 1) }).eq('id', challenger.id);
-      if (submitter)
-        await admin.from('room_players').update({ score: submitter.score + 1 }).eq('id', submitter.id);
-    }
-    const { error } = await admin
-      .from('rooms')
-      .update({
-        round_state: {
-          ...state,
-          chain: succeeded ? state.chain.slice(0, -1) : state.chain,
-          ...(succeeded ? { rejectedLinks: [...(state.rejectedLinks ?? []), chainLink(ch.prev, ch.word)] } : {}),
-          challenge: null,
-          lastChallenge: {
-            word: ch.word, succeeded,
-            challengerName: ch.challengerName, submitterName: ch.submitterName,
-            lostPoint: !!(succeeded ? submitter : challenger)?.score,
-          },
-          ...(room.answer_seconds ? { deadline: roundDeadline(room.answer_seconds) } : {}),
-        },
-      })
-      .eq('id', room.id)
-      .eq('current_round', room.current_round);
-    if (error) return jsonError(error.message, 500);
-    if (state.finalReview) {
-      await finishGame(ctx);
-      return NextResponse.json({ ok: true, succeeded, finished: true });
-    }
-    return NextResponse.json({ ok: true, succeeded });
+    const next = tallyChain({
+      ...state, challenge: { ...ch, votes: { ...ch.votes, [userId]: body.vote } },
+    }, players, room.answer_seconds);
+    return commitPuzzleMove(ctx, { state: next, finish: !!state.finalReview && !next.challenge },
+      next.challenge ? { waiting: true } : { succeeded: next.lastChallenge?.succeeded });
   }
 
   // ----- Start a challenge (turn player, before submitting their word) -----
@@ -176,27 +82,18 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     const last = state.chain[state.chain.length - 1];
     if (!players.some(player => player.profile_id === last.by)) return jsonError('That player has left.', 409);
     if (!last.by || last.by === userId) return jsonError("You can't challenge that word", 409);
-    const { error } = await admin
-      .from('rooms')
-      .update({
-        round_state: {
-          ...state,
-          challengedTurn: state.turnIndex,
-          challenge: {
-            word: last.word,
-            prev: state.chain[state.chain.length - 2].word,
-            submitterId: last.by,
-            submitterName: last.name,
-            challengerId: userId,
-            challengerName: me.display_name,
-            votes: {},
-          },
+    return commitPuzzleMove(ctx, {
+      state: {
+        ...state, challengedTurn: state.turnIndex,
+        challenge: {
+          word: last.word, prev: state.chain[state.chain.length - 2].word,
+          submitterId: last.by, submitterName: last.name,
+          challengerId: userId, challengerName: me.display_name, votes: {},
+          ...(state.deadline && room.answer_seconds && !state.finalReview
+            ? { remainingMs: Math.max(0, Date.parse(state.deadline) - Date.now()) } : {}),
         },
-      })
-      .eq('id', room.id)
-      .eq('current_round', room.current_round);
-    if (error) return jsonError(error.message, 500);
-    return NextResponse.json({ ok: true });
+      },
+    });
   }
 
   if (state.finalReview) return jsonError('Review the final word before finishing', 409);
@@ -208,7 +105,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
     const turnPlayer = players.find((p) => p.profile_id === room.turn_player_id);
     return advanceTurn(
       { lastChallenge: null },
-      turnPlayer ? { id: turnPlayer.id, score: Math.max(0, turnPlayer.score - 1) } : undefined
+      turnPlayer ? { id: turnPlayer.profile_id, score: Math.max(0, (state.puzzleScores?.[turnPlayer.profile_id] ?? turnPlayer.score) - 1) } : undefined
     );
   }
 
@@ -232,7 +129,7 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
       chain: [...state.chain, { word, by: userId, name: me.display_name }],
       lastChallenge: null,
     },
-    { id: me.id, score: me.score + 1 }
+    { id: userId, score: (state.puzzleScores?.[userId] ?? me.score) + 1 }
   );
 }
 

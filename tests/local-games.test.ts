@@ -80,8 +80,15 @@ test('competitive results give tied players equal ranks', () => {
 test('word chain requires a single word and supports accented letters', () => {
   for (const word of ['ocean', 'café', '東京', 'ice-cream']) assert.ok(isAssociationWord(word));
   for (const word of ['123', 'two words', 'a', '!!!']) assert.equal(isAssociationWord(word), false);
-  assert.notEqual(validateNames(['Ana', ' Ana ']), '');
-  assert.notEqual(validateNames(['Ana', ' ']), '');
+});
+
+test('handoffs require distinct visible names even after whitespace and Unicode folding', () => {
+  for (const name of [' Ana ', 'A\u200bna', 'ＡＮＡ', '\u200b', '\u2060\ufe0f', ' ']) {
+    assert.notEqual(validateNames(['Ana', name]), '');
+  }
+  assert.notEqual(validateNames(['Ada Joy', 'Ada   JOY']), '');
+  assert.notEqual(validateNames(['Léa', 'Le\u0301a']), '');
+  assert.equal(validateNames(['Léa', 'Lea', '🌊', '🌞']), '');
 });
 
 test('partner question choices remain distinct for private answers and guesses', () => {

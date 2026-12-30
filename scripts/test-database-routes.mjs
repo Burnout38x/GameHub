@@ -69,7 +69,12 @@ for(const game of games){
       await act(current(b),code,'pick',{kind:'truth',fromRound:round});
       b=await snap(host,code);
     }
-    if(game.slug==='two-minute-challenge'){
+    if(game.config.pickTruthOrDare){
+     const actorId=b.room.turn_player_id,judge=people.find(p=>p.id!==actorId);
+     const decide=(p,answer)=>request(p,`/api/rooms/${code}/answer`,{answer,actorId,fromRound:round});
+     assert.equal((await decide(current(b),'Completed')).status,403);
+     assert.equal((await decide(judge,'Approve')).status,200);
+    }else if(game.slug==='two-minute-challenge'){
      const actorId=b.room.turn_player_id,judge=people.find(p=>p.id!==actorId);
      const decide=(p,answer)=>request(p,`/api/rooms/${code}/answer`,{answer,actorId,fromRound:round});
      assert.equal((await decide(judge,'Approve')).status,409);
@@ -208,8 +213,16 @@ await act(host,emojiCode,'start');await act(host,emojiCode,'predict',{answer:'ðŸ
 b=await snap(host,emojiCode);assert.equal(b.room.round_state.stage,'decide');assert.ok(b.players.every(p=>p.score===0));
 await act(current(b),emojiCode,'predict',{decision:'different'});
 console.log('PASS distinct emoji memories require adjudication and do not auto-score');
-const finalCode=await create(chain,3,1);await act(host,finalCode,'start');await act(host,finalCode,'chain',{word:'water'});await act(partner,finalCode,'chain',{challenge:true});await act(third,finalCode,'chain',{vote:'weak'});
-b=await snap(host,finalCode);assert.equal(b.room.status,'finished');assert.equal(b.players.find(p=>p.profile_id===host.id).score,0);assert.equal(b.players.find(p=>p.profile_id===partner.id).score,1);
+const finalCode=await create(chain,3,1);
+await act(host,finalCode,'start');
+await act(host,finalCode,'chain',{word:'water'});
+await act(partner,finalCode,'chain',{word:'stream'});
+await act(third,finalCode,'chain',{word:'armchair'});
+await act(host,finalCode,'chain',{challenge:true});
+await act(partner,finalCode,'chain',{vote:'weak'});
+b=await snap(host,finalCode);
+assert.equal(b.room.status,'finished');
+assert.deepEqual(b.players.map(p=>p.score),[2,1,0]);
 console.log('PASS final Word Chain link is challengeable before results finalize');
 assert.equal((await request(fourth,`/api/rooms/${finalCode}`)).status,403);
 console.log('PASS unrelated signed-in user cannot read private playing or finished room');

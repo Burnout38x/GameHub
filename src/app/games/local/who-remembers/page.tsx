@@ -4,7 +4,7 @@ import Link from 'next/link';
 import LocalSetup from '@/components/local/LocalSetup';
 import LocalProgress from '@/components/local/LocalProgress';
 import { shuffle } from '@/lib/game-utils';
-import { memoryMatch } from '@/lib/local-games/logic';
+import { memoryMatch, validateNames } from '@/lib/local-games/logic';
 import { MEMORY_CATEGORIES, MEMORY_PROMPTS, type MemoryPrompt } from '@/lib/local-games/who-remembers-bank';
 
 type Phase = 'setup' | 'answer' | 'pass' | 'compare' | 'result';
@@ -52,7 +52,7 @@ export default function WhoRemembersPage() {
   function start() {
     const a = p1.trim();
     const b = p2.trim();
-    if (!a || !b || a.toLowerCase() === b.toLowerCase()) {
+    if (validateNames([a, b])) {
       return setError('Enter two different partner names.');
     }
     const n = Number(count);
@@ -120,6 +120,8 @@ export default function WhoRemembersPage() {
   function quit() {
     if (!confirm('End this game?')) return;
     clearTimeout(autoTimeout.current ?? undefined);
+    setInput('');
+    setAnswers(['', '']);
     setPhase('setup');
   }
 
@@ -172,6 +174,7 @@ export default function WhoRemembersPage() {
           <p className="mt-2 text-sm leading-relaxed text-white/60">{passText.text}</p>
           <button className="btn mt-6" onClick={() => setPhase('answer')}>I&apos;m ready</button>
         </div>
+        <button className="btn-danger mt-4" onClick={quit}>End game</button>
       </div>
     );
   }
@@ -207,6 +210,7 @@ export default function WhoRemembersPage() {
             </div>
           )}
         </div>
+        <button className="btn-danger mt-4" onClick={quit}>End game</button>
       </div>
     );
   }
@@ -271,7 +275,7 @@ export default function WhoRemembersPage() {
           aria-label="Your private answer"
           placeholder="Type your private answer"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => { setInput(e.target.value); setStatus(''); }}
         />
         <button className="btn w-full max-w-lg !py-3" onClick={save}>Save private answer</button>
         {status && <div role="status" className="text-sm font-bold text-white/80">{status}</div>}

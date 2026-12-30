@@ -1,9 +1,11 @@
-import { TWO_MINUTE } from '@/lib/two-minute';
+import { peerJudged } from '@/lib/two-minute';
 import { isSameOriginRequest } from '@/lib/server/request-origin';
 import { withRoomLock } from '@/lib/server/room-lock';
 export const maxDuration = 30;
 import { NextResponse } from 'next/server';
 import { loadRoomContext, jsonError, finishGame, nextTurnPlayer } from '@/lib/server/room-actions';
+import { tallyChain, type ChainState } from '@/lib/server/chain-vote';
+import { commitPuzzleMove } from '@/lib/server/puzzle-move';
 import { revealRound } from '@/lib/server/round-scores';
 import { isTurnBased, roundDeadline } from '@/lib/game-utils';
 import { forfeitSiege, parseOnlineSiege } from '@/lib/fortress/online';
@@ -68,6 +70,20 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   // Playing: remove the player (their answers/score history stays), then keep the game sane.
   const remaining = players.filter((p) => p.profile_id !== userId);
 
+  // Recount any votes before removing the seat. A departure can settle the final word.
+  if (game.type === 'chain' && remaining.length >= 2) {
+    const state = room.round_state as unknown as ChainState;
+    const next = state.challenge ? tallyChain(state, remaining, room.answer_seconds) : { ...state };
+    const finish = !!state.finalReview && !next.challenge &&
+      (!!state.challenge || remaining.length < 3 || state.chain.at(-1)?.by === userId);
+    const pass = room.turn_player_id === userId;
+    if (pass && room.answer_seconds && !state.finalReview) next.deadline = roundDeadline(room.answer_seconds);
+    return commitPuzzleMove(ctx, {
+      leaving: userId, state: next, finish,
+      turn: pass ? nextTurnPlayer(players, userId) : room.turn_player_id,
+    });
+  }
+
   // Live games drop the player from the match itself, so turns and rounds carry on without them.
   const live = engineFor(game.type, game.slug);
   const liveState = live?.parse(room.round_state);
@@ -121,12 +137,6 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
 
   const updates: Record<string, any> = {};
   if (room.host_id === userId) updates.host_id = remaining[0].profile_id;
-  if (game.type === 'chain' && (room.round_state?.challenge || room.turn_player_id === userId)) {
-    updates.round_state = {
-      ...room.round_state, challenge: null,
-      ...(room.answer_seconds ? { deadline: roundDeadline(room.answer_seconds) } : {}),
-    };
-  }
   const cards = game.type === 'quiz' || game.type === 'prompt';
   const turnBased = isTurnBased(game.slug, game.type, room.mode);
   if (cards && turnBased && room.round_phase === 'revealed') {
@@ -151,7 +161,7 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     if (error) return jsonError('Could not update this room.', 503);
   }
   // A departing judge can change the majority. Re-evaluate with only the seats still present.
-  if (cards && (!turnBased || (game.slug === TWO_MINUTE && room.turn_player_id !== userId)) && room.round_phase === 'answering')
+  if (cards && (!turnBased || (peerJudged(game.slug) && room.turn_player_id !== userId)) && room.round_phase === 'answering')
     await revealRound({ ...ctx, players: remaining });
   return NextResponse.json({ ok: true });
 }

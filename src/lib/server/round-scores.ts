@@ -1,4 +1,4 @@
-import { challengeDecision, TWO_MINUTE } from '@/lib/two-minute';
+import { challengeDecision, approvalPoints, peerJudged } from '@/lib/two-minute';
 import { deadlinePassed, isTurnBased } from '@/lib/game-utils';
 import type { RoomPlayer, RoundAnswer } from '@/lib/types';
 import { activeAnswers } from './multiplayer-rules';
@@ -13,12 +13,13 @@ export function scoreRound(
   { room, game, players }: Pick<RoomContext, 'room' | 'game' | 'players'>,
   answers: Pick<RoundAnswer, 'profile_id' | 'answer' | 'points'>[],
 ) {
-  if (game.slug === TWO_MINUTE) {
-    const verdict = challengeDecision(room, players, answers);
+  if (peerJudged(game.slug)) {
+    const verdict = challengeDecision(room, players, answers,game.slug);
     if (!verdict) return null;
     const scores = players.map(player => {
       const start = room.round_state.openingScores?.[player.profile_id] ?? player.score;
-      return start + Number(verdict.result === 'Approved' && player.profile_id === room.turn_player_id);
+      const approved = verdict.result === 'Approved' && player.profile_id === room.turn_player_id;
+      return start + (approved ? approvalPoints(room,game.slug) : 0);
     });
     return { scores, consensus: false, verdict };
   }

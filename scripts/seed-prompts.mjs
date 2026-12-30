@@ -190,9 +190,10 @@ async function main() {
     add('doctor-dash', HARD_MEDICAL.test(q.question + ' ' + q.answer) ? 'hard' : 'easy', q);
 
   const riddles = extractArray('riddle_rush_app.html', 'originalRiddles') || [];
-  for (const r of riddles) add('riddle-rush', 'hard', r);
+  const clues = JSON.parse(readFileSync(new URL('./content/riddle-clues.json', import.meta.url), 'utf8'));
+  for (const r of riddles) add('riddle-rush', 'hard', { ...r, question: clues[r.question] ?? r.question });
   for (const [question, answer, options] of EASY_RIDDLES)
-    add('riddle-rush', 'easy', { question, answer, options });
+    add('riddle-rush', 'easy', { question: clues[question] ?? question, answer, options });
 
   const movies = extractArray('emoji_movie_guess_app.html', 'originalMovies') || [];
   for (const [i, m] of movies.entries())

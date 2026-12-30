@@ -72,6 +72,8 @@ async function openPlayer(browser, { cookie }) {
 async function request(page, code, path = '', expected = 200, data) {
   const response = await page.request.fetch(app + '/api/rooms/' + code + path, {
     method: data ? 'POST' : 'GET', data, headers: { Origin: app }, maxRedirects: 0,
+    // Playwright may reuse a keep-alive connection that closed between long scenes.
+    maxRetries: data ? 0 : 2,
   });
   assert.equal(response.status(), expected, `${path || 'snapshot'} returned ${response.status()}`);
   return response.json();

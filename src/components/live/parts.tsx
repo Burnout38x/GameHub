@@ -59,6 +59,7 @@ export function Podium({ rows, unit }: { rows: BoardRow[]; unit: Unit }) {
             <span className="text-2xl" aria-hidden="true">{['👑', '🥈', '🥉'][index]}</span>
             <span className="max-w-full text-sm font-black [overflow-wrap:anywhere]">{row.name}</span>
             <span className="text-xs font-bold text-white/65">{score(row.points, unit)}</span>
+            {row.note && <span className="text-xs text-white/75">{row.note}</span>}
             <div className={`${s.block} ${[s.p1, s.p2, s.p3][index]}`} aria-hidden="true">{index + 1}</div>
           </li>
         ))}

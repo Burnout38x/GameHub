@@ -21,10 +21,17 @@ export function levenshtein(a: string, b: string): number {
   return dp[m][n];
 }
 
+/** Compare the names players will see on the handoff screen, keeping the original for display. */
+export function playerNameKey(name: string): string {
+  return name.normalize('NFKC').replace(new RegExp('\\p{Default_Ignorable_Code_Point}', 'gu'), '')
+    .trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 export function validateNames(names: string[], min = 2): string {
-  if (names.some((name) => !name.trim())) return 'Enter a name for every player.';
+  const keys = names.map(playerNameKey);
+  if (keys.some((key) => !key)) return 'Enter a name for every player.';
   if (names.length < min) return `Enter at least ${min} player names.`;
-  if (new Set(names.map((x) => x.trim().toLowerCase())).size !== names.length)
+  if (new Set(keys).size !== names.length)
     return 'Each player needs a different name.';
   return '';
 }
