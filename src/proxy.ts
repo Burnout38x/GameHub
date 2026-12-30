@@ -39,6 +39,10 @@ export async function proxy(request: NextRequest) {
   if (user && (path === '/login' || path === '/register')) {
     return NextResponse.redirect(new URL(returnPath(request.nextUrl.searchParams.get('next')), request.url));
   }
+  if (path === '/reset-password') {
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    response.headers.set('Cache-Control', 'private, no-store');
+  }
   return response;
 }
 

@@ -6,7 +6,7 @@ import AccountSpread from '@/components/AccountSpread';
 import ChangePasswordForm from '@/components/ChangePasswordForm';
 import { ACCOUNT_UNAVAILABLE, RECOVERY_INVALID, accountUnavailable } from '@/lib/account-errors';
 
-type Recovery = { id: string; email?: string } | { error: string };
+import type { Recovery } from '@/lib/supabase/recovery';
 
 async function openRecovery(): Promise<Recovery> {
   const url = new URL(window.location.href);
@@ -14,9 +14,28 @@ async function openRecovery(): Promise<Recovery> {
   const fragment = new URLSearchParams(url.hash.slice(1));
   // Remove one-time credentials before rendering links or accepting input.
   if (url.search || url.hash) window.history.replaceState(window.history.state, '', url.pathname);
-  if (codes.length !== 1 || !codes[0] || url.searchParams.has('error') || fragment.has('error')) {
+  const query = url.searchParams;
+  if ([query, fragment].some(p => p.has('error') || p.has('error_code') || p.has('error_description'))) {
+    if ([query, fragment].some(p => p.get('error_code') === 'otp_expired')) {
+      return { error: 'This one-time link has expired or was already opened. Request a new link and open it only once.' };
+    }
     return { error: RECOVERY_INVALID };
   }
+  if (query.has('access_token') || query.has('refresh_token') || fragment.has('code')) {
+    return { error: RECOVERY_INVALID };
+  }
+  if (fragment.has('access_token') || fragment.has('refresh_token') || fragment.has('type')) {
+    const one = (name: string) => fragment.getAll(name).length === 1 && fragment.get(name);
+    const access = one('access_token');
+    const refresh = one('refresh_token');
+    if (codes.length || query.has('type') || one('type') !== 'recovery' || !access || !refresh ||
+        one('token_type') !== 'bearer') return { error: RECOVERY_INVALID };
+    const { verifyEmailSession } = await import('@/lib/supabase/recovery');
+    return verifyEmailSession(access, refresh);
+  }
+
+  // Keep existing PKCE emails working in the browser that requested them.
+  if (codes.length !== 1 || !codes[0]) return { error: RECOVERY_INVALID };
 
   const { createClient } = await import('@/lib/supabase/client');
   const { auth } = createClient();
@@ -28,6 +47,9 @@ async function openRecovery(): Promise<Recovery> {
     // A previous login can survive a failed exchange. Require a new recovery
     // event for this exact exchange, never an existing cookie alone.
     const { data, error } = await auth.exchangeCodeForSession(codes[0]);
+    if (error?.code === 'pkce_code_verifier_not_found') {
+      return { error: 'This older link needs the same browser that requested it. Request a new link to reset on this device.' };
+    }
     if (error || !data.user || data.user.id !== recoveredId) {
       return { error: accountUnavailable(error) ? ACCOUNT_UNAVAILABLE : RECOVERY_INVALID };
     }
@@ -50,7 +72,7 @@ export default function ResetPasswordPage() {
   return (
     <AccountSpread>
       {result && 'id' in result ? (
-        <ChangePasswordForm accountId={result.id} email={result.email} mode="recovery" />
+        <ChangePasswordForm accountId={result.id} email={result.email} recoveryAuth={result.recoveryAuth} mode="recovery" />
       ) : (
         <div className="account-form">
           <h1>{result ? 'Reset link unavailable' : 'Checking your link…'}</h1>
