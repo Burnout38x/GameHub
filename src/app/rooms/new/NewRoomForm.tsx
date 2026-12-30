@@ -22,7 +22,7 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
   const [gameSlug, setGameSlug] = useState(initialSlug);
   const [difficultyChoice, setDifficultyChoice] = useState<{ slug: string; value: string } | null>(null);
   const [battleMode, setBattleMode] = useState<'duel' | 'coop'>('duel');
-  const [rounds, setRounds] = useState('10');
+  const [rounds, setRounds] = useState(() => games.find(g=>g.slug===initialSlug)?.type === 'guess' ? '3' : '10');
   const [theme, setTheme] = useState('');
   const [mode, setMode] = useState('classic');
   const [isPublic, setIsPublic] = useState(false);
@@ -45,7 +45,7 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
   const isTruthOrDare = !!game?.pickTruthOrDare;
   const liveType = isLiveType(game?.type) ? game.type : null;
   // Truth or Dare defaults to the everyone-friendly deck; adult decks are an explicit choice.
-  const difficulty = difficultyChoice?.slug === gameSlug ? difficultyChoice.value : isTruthOrDare ? 'easy' : 'mixed';
+  const difficulty = difficultyChoice?.slug === gameSlug ? difficultyChoice.value : isTruthOrDare || game?.type === 'guess' ? 'easy' : 'mixed';
   const setDifficulty = (value: string) => setDifficultyChoice({ slug: gameSlug, value });
   const canSpotlight = game && !liveType ? spotlightEligible(game.slug, game.type) : false;
   const effectiveMode = canSpotlight ? mode : 'classic';
@@ -68,7 +68,7 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
     setGameSlug(slug);
     setDifficultyChoice(null);
     setTimerChoice(null);
-    setRounds('10');
+    setRounds(games.find(g=>g.slug===slug)?.type === 'guess' ? '3' : '10');
     setTheme('');
     setMode('classic');
     setBattleMode('duel');
@@ -148,7 +148,16 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
             </select>
           </>}
         </>}
-        {liveType && <LiveRoomOptions type={liveType} value={liveOptions} onChange={setLiveOptions} />}
+        {game?.type === 'guess' && <>
+          <label className="field-label" htmlFor="difficulty">Difficulty</label>
+          <select id="difficulty" className="input" value={difficulty} onChange={e => setDifficulty(e.target.value)}>
+            <option value="easy">Easy · Shared guesses</option><option value="hard">Hard · Private guesses</option>
+          </select>
+          <p className="mt-2 text-sm text-white/70">{game.slug === 'animal-guess'
+            ? difficulty === 'hard' ? 'Rare animals. Start with one vague clue. Only you see your guesses.' : 'Familiar animals. Start with two clues and the word length.'
+            : difficulty === 'hard' ? '1 to 1,000. Only you see your guesses and hints. Keep going until someone gets it.' : '1 to 100. Every hint narrows the range for everyone.'}</p>
+        </>}
+        {liveType && <LiveRoomOptions slug={gameSlug} type={liveType} value={liveOptions} onChange={setLiveOptions} />}
         {isMarket && <p className="mt-2 text-sm text-white/80">10 market days · One turn per player each day</p>}
         {isPredict && <p className="mt-2 text-sm text-white/80">{game.slug === 'who-remembers' ? 'Both players answer each question. Take turns reviewing differences.' : 'Swap roles each round so both players get equal turns.'}</p>}
         {isMemory && themes.length > 0 && <>

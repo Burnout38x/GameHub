@@ -3,6 +3,7 @@ import { MAX_ANGLE, MIN_ANGLE } from '@/lib/fortress/content';
 import { launcherPosition, type BodyState, type WorldState } from '@/lib/fortress/world';
 import type { FramePose } from '@/lib/fortress/physics';
 import { PIG_BONUS, lagoonPosition, type Course, type Ball, type Throw, type LagoonReplay } from '@/lib/lagoon/engine';
+import { targetAt, type Mark } from '@/lib/lagoon/target';
 import styles from './lagoon.module.css';
 import { BirdArt, PigArt } from './Flock';
 import type { LagoonFrame } from './arena3d';
@@ -84,13 +85,14 @@ function readReplay(replay: LagoonReplay) {
 
 interface SceneProps {
   fort: boolean; paused: boolean; course: Course; wind: number; world: WorldState; aim: Throw; replay?: LagoonReplay; frame: number; ready: boolean;
+  mark?: Mark; onMark: (point: Mark | null) => void;
   onAbility?: () => void;
   watchPull?: boolean;
   onDraw?: (drawing: boolean) => void;
   onAim: (aim: Throw) => void; onLaunch: (aim: Throw) => void;
 }
 
-export default function LagoonScene({ fort, paused, course, wind, world, aim, replay, frame, ready, watchPull, onDraw, onAbility, onAim, onLaunch }: SceneProps) {
+export default function LagoonScene({ mark, onMark, fort, paused, course, wind, world, aim, replay, frame, ready, watchPull, onDraw, onAbility, onAim, onLaunch }: SceneProps) {
   const [closeup, setCloseup] = useState<WorldState | null>(null);
   const inspect = ready && closeup === world;
   const [orbit, setOrbit] = useState(0);
@@ -98,6 +100,7 @@ export default function LagoonScene({ fort, paused, course, wind, world, aim, re
   const pan = useRef<{id:number; x:number; y:number; start:number; pitch:number} | null>(null);
   const [rendered, setRendered] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const project=useRef<((x:number,y:number)=>Mark|null) | null>(null);
   const help = useId();
   const latest = useRef<LagoonFrame | null>(null);
   const drag = useRef<{ id: number; x: number; y: number; reach: number; start: Throw } | null>(null);
@@ -214,7 +217,8 @@ export default function LagoonScene({ fort, paused, course, wind, world, aim, re
     latest.current = {
       fort, paused, course, world, aim, wind, frame, inspect, orbit, tilt, drawing: pulling, gripping: input === 'grip',
       abilityFrame:replay?.abilityFrame, fps: replay?.fps ?? 30, loaded,
-      flying:!!replay, ball, poses:pose?.poses, removed, events,
+      activation: replay?.abilityFrame === undefined ? undefined : timeline[replay.abilityFrame]?.ball,
+      mark, flying:!!replay, ball, poses:pose?.poses, removed, events,
       trail: timeline.slice(Math.max(0,frame-10),frame).reverse().flatMap(item=>item.ball?[item.ball]:[]),
     };
   });
@@ -232,7 +236,7 @@ export default function LagoonScene({ fort, paused, course, wind, world, aim, re
     surface.addEventListener('webglcontextlost',fallback);
     void import('./arena3d').then(({openArena})=>{
       if (disposed) return;
-      stop=openArena(surface,()=>latest.current!,()=>setRendered(true));
+      stop=openArena(surface,()=>latest.current!,find=>{ project.current=find; setRendered(true); });
     }).catch(fallback);
     return () => {
       disposed = true;
@@ -240,7 +244,7 @@ export default function LagoonScene({ fort, paused, course, wind, world, aim, re
       stop?.();
     };
   }, []);
-  return <div className={styles.stage} data-course={course} data-inspect={inspect} data-pulling={pulling} data-renderer={rendered?'3d':'illustrated'}>
+  return <div className={styles.stage} data-marked={!!mark} data-course={course} data-inspect={inspect} data-pulling={pulling} data-renderer={rendered?'3d':'illustrated'}>
     <canvas ref={canvas} aria-hidden="true" className={styles.view} />
     <span id={help} className="sr-only">
       {inspect ? 'Drag or use the arrow keys to rotate the view. Press Escape to aim.' :
@@ -259,13 +263,13 @@ export default function LagoonScene({ fort, paused, course, wind, world, aim, re
     onPointerDown={e => {
       if (!e.isPrimary || e.button !== 0) return;
       if (onAbility) { onAbility(); return; }
-      if (inspect && rendered) {
+      if (inspect) {
         e.currentTarget.setPointerCapture(e.pointerId);
         pan.current = { id:e.pointerId, x:e.clientX, y:e.clientY, start:orbit, pitch:tilt };
         return;
       }
       if (!ready) return;
-      if (inspect) { setCloseup(null); return; }
+
       if (drag.current) return;
       e.preventDefault();
       keys.current = null;
@@ -279,9 +283,24 @@ export default function LagoonScene({ fort, paused, course, wind, world, aim, re
     onPointerMove={e => {
       const p = pan.current;
       if (p && p.id === e.pointerId && inspect) {
-        orbitCamera(p.start + (p.x-e.clientX)*3.2/e.currentTarget.clientWidth, p.pitch + (e.clientY-p.y)*1.16/e.currentTarget.clientHeight);
+        if (rendered) orbitCamera(p.start + (p.x-e.clientX)*3.2/e.currentTarget.clientWidth, p.pitch + (e.clientY-p.y)*1.16/e.currentTarget.clientHeight);
       } else pull(e,false);
-    }} onPointerUp={e => { if (pan.current?.id === e.pointerId) pan.current = null; pull(e,true); }}
+    }} onPointerUp={e => {
+      const p=pan.current;
+      if (p?.id === e.pointerId) {
+        pan.current=null;
+        if (inspect && Math.hypot(p.x-e.clientX,p.y-e.clientY)<8) {
+          const svg=e.currentTarget;
+          const rect=svg.getBoundingClientRect();
+          const local=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+          const point=rendered ? project.current?.((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height)
+            : targetAt(local.x/10+22,(342-local.y)/10);
+          if(point)onMark(point);
+        }
+        return;
+      }
+      pull(e,true);
+    }}
     onLostPointerCapture={e => { if (drag.current?.id === e.pointerId || pan.current?.id === e.pointerId) cancel(); }}
     onPointerCancel={e => { if (drag.current?.id === e.pointerId || pan.current?.id === e.pointerId) cancel(); }}>
     {!rendered && <>
@@ -304,6 +323,21 @@ export default function LagoonScene({ fort, paused, course, wind, world, aim, re
       </g>}
       <Sling wind={wind} aim={aim} ready={loaded} drawing={pulling}/>
       {world.bodies.map(body => !removed.has(body.id) && <Piece fort={fort} key={body.id} body={body} pose={pose?.poses.get(body.id)} />)}
+      {mark && <g transform={`translate(${X(mark.x)} ${Y(mark.y)})`} fill="none" stroke="#ffe19b" strokeWidth="2">
+        <circle r="9" stroke="#14293b" strokeWidth="4"/><circle r="9"/><path d="M-14 0h8M6 0h8M0 -14v8M0 6v8"/>
+      </g>}
+      {replay?.abilityFrame!==undefined && frame>=replay.abilityFrame && frame-replay.abilityFrame<replay.fps*.76 && (()=>{
+        const launch=timeline[replay.abilityFrame]?.ball;
+        if(!launch)return null;
+        const t=(frame-replay.abilityFrame)/(replay.fps*.76);
+        const burst=aim.ammo==='bomb', dive=aim.ammo==='stone';
+        return <g transform={`translate(${X(launch[1]/100)} ${Y(launch[2]/100)})`} opacity={1-t} strokeLinecap="round" fill="none">
+          {Array.from({length:burst?18:4},(_,i)=>burst?
+            <path key={i} stroke={i%2?'#ffa238':'#fff2b0'} strokeWidth={4*(1-t)} transform={`rotate(${i*20})`} d={`M${8+t*62} 0h${15*(1-t)}`}/>:
+            <path key={i} stroke={i%2?'white':dive?'#52ddea':'#cdb8ff'} strokeWidth="2.3" transform={`translate(${t*22} ${i*6-12}) scale(1 ${dive?1:-1})`}
+              d={dive?'M-17 -5Q5 -6 20 32':'M-14 -5Q0 -11 11 3T25 3Q22 -2 18 4'}/>)}
+        </g>;
+      })()}
       {ball && <>
         {timeline.slice(Math.max(0, frame - 12), frame).reverse().map(({ball: b}, i) => b && <circle key={i} cx={X(b[1]/100)} cy={Y(b[2]/100)} r={5.6 - i * .36} fill="#fff9c9" stroke="#8e391f" strokeWidth="1.1" opacity={.9 - i * .055} />)}
         {replay?.abilityFrame !== undefined && frame >= replay.abilityFrame && frame - replay.abilityFrame < 12 &&
@@ -336,7 +370,11 @@ export default function LagoonScene({ fort, paused, course, wind, world, aim, re
       </svg>
       <span>{inspect ? 'Aim' : 'Towers'}</span>
     </button>}
-    {inspect && rendered && <span className={styles.orbit}>Drag to orbit and tilt</span>}
+    {inspect && <div className={styles.orbit}>
+      {mark ? <button type="button" onClick={()=>onMark(null)}>Clear target</button> :
+        <span>Tap a target{rendered ? ' · Drag to orbit' : ''}</span>}
+      {mark && <button type="button" onClick={towers}>Aim here →</button>}
+    </div>}
     {replay && hits > 0 && <span aria-live="polite" className={styles.hits}>
       +{hits * PIG_BONUS} · {hits === 1 ? '1 pig' : hits + ' pigs'} out
     </span>}

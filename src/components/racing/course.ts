@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { bend, ROAD, TRACK } from '@/lib/racing/engine';
+import { padArt } from './padArt';
 
 export { ROAD };
 const EDGE = 12;
@@ -183,7 +184,7 @@ function gantry(group:T.Group,batch:Batch,s:number,length:number) {
   }
 }
 
-export function createCourse(scene:T.Scene,length=TRACK) {
+export function createCourse(scene:T.Scene,length=TRACK,showPads=true) {
   const solid=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   const tar=new T.MeshBasicMaterial({map:asphalt(),side:T.DoubleSide});
   const chunks=new Map<number,T.Group>();
@@ -192,6 +193,13 @@ export function createCourse(scene:T.Scene,length=TRACK) {
     for(let s=start;s<start+100;s+=4) {
       const a=station(s).at, b=station(s+4).at;
       road.face(a(-EDGE),a(EDGE),b(EDGE),b(-EDGE),0xffffff,1,s/24,(s+4)/24);
+      if (showPads) {
+        const stripes = padArt.get(s);
+        if (stripes) for (const { ink, lift, points } of stripes) {
+          const [p,q,r,t] = points.map(([x,depth]) => a(x,lift).lerp(b(x,lift),depth));
+          batch.face(p,q,r,t,parseInt(ink.slice(1),16));
+        }
+      }
       if(pylons.includes(s)) crossing(batch,s);
       if(s===28 || (s>0 && s<=length && (s%800===0 || s===length-200))) gantry(group,batch,s,length);
       const onBridge=pylons.some(d=>Math.abs(d-s)<53);

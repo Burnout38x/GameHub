@@ -38,7 +38,7 @@ function tyreDust(scene:T.Scene) {
 }
 
 /** Rendering never mutates the physics, input stream or clock. */
-export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[],length=TRACK) {
+export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[],length=TRACK,showPads=true) {
   const renderer = new T.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
   const scene = new T.Scene();
   const skyMap = sky();
@@ -51,7 +51,7 @@ export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[],length=T
   const rim=new T.DirectionalLight(0xd7ecff,1.32);
   rim.position.set(24,15,20);
   scene.add(ambient,sun,rim);
-  const displayCourse=createCourse(scene,length);
+  const displayCourse=createCourse(scene,length,showPads);
   const smoke=tyreDust(scene);
   const shade=new T.MeshBasicMaterial({
     map:texture(96,96,c=>{
@@ -118,7 +118,7 @@ export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[],length=T
     displayCourse(me.distance);
     const dt=clamp(time-previous,0,.12);
     previous=time;
-    boost+=((me.boost>0?1:0)-boost)*(1-Math.exp(-dt*8));
+    boost+=((me.boost > 0 ? 1 : me.rush ? .75 : 0)-boost)*(1-Math.exp(-dt*8));
     const reduced=motion.matches;
     const pace=clamp(me.speed/65,0,1);
     for(let i=0;i<models.length;i++){
@@ -140,7 +140,7 @@ export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[],length=T
       const sideSlip=clamp(car.lateral*.076+car.steer*.052,-.2,.2);
       group.position.copy(point.at(car.x*ROAD,.016));
       group.rotation.set(point.pitch,-point.yaw-sideSlip,0,'YXZ');
-      update(distance,car.steer,car.braking,car.boost>0,time);
+      update(distance,car.steer,car.braking,car.boost>0 || !!car.rush,time);
     }
     smoke(me,time);
     // Let the player move across the frame a little while steering. The camera
@@ -148,7 +148,11 @@ export function createDriveView(canvas:HTMLCanvasElement, drivers:Car[],length=T
     const course=station(me.distance);
     const x=me.x*ROAD;
     const view=station(me.distance+(low?1.2:-7.5));
-    const behind=low?x:clamp(x*.87-(reduced?0:me.lateral*.24),-8.65,8.65);
+    // The outer gravel lane extends beyond the steering buttons on
+    // small displays. Follow more closely at the shoulder while keeping
+    // the camera inside the guardrail and leaving the centre view alone.
+    const shoulder=T.MathUtils.smoothstep(Math.abs(me.x),.72,1.32);
+    const behind=low?x:clamp(x*(.87+.065*shoulder)-(reduced?0:me.lateral*.24),-10.05,10.05);
     camera.position.copy(view.at(behind,low?1.17:3.06+(reduced?0:pace*.12)));
     const look=station(me.distance+19);
     camera.lookAt(look.at(x*(low ? .94 : .75)+bend(me.distance+33)*.53,.07));

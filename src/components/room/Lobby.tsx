@@ -117,7 +117,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
             : 'The count adjusts for equal turns when players join.'}
           {rounds !== room.total_rounds && ` Adjusted from ${room.total_rounds} turns.`}
         </p>}
-        {live && <LiveLobbyInfo type={live} room={room} />}
+        {live && <LiveLobbyInfo slug={game.slug} type={live} room={room} />}
         {!live && <div className="mt-4 flex flex-wrap gap-2 text-xs">
           {isBattle ? <span className="pill">{room.mode === 'coop' ? `🤝 Co-op vs Machine · ${BATTLE_DIFFICULTY_LABELS[room.difficulty].split(' — ')[0]}` : '⚔️ 1v1 Duel'}</span> : <span className="pill">{lengthLabel}</span>}
           {game.type === 'memory' && <span className="pill">{room.round_state?.theme ?? 'Random theme'}</span>}
@@ -126,6 +126,7 @@ export default function Lobby(props: RoomBundle & { code: string; inRoom: boolea
           {game.config?.pickTruthOrDare && <span className="pill">{TRUTH_OR_DARE_VIBES[room.difficulty]?.short ?? 'Classic'}</span>}
           <span className="pill">{room.is_public ? 'Public room' : 'Private room'}</span>
           {spotlightEligible(game.slug, game.type) && <span className="pill">{room.mode === 'spotlight' ? 'Spotlight mode' : 'Classic mode'}</span>}
+          {game.type === 'guess' && <span className="pill">{room.difficulty === 'hard' ? 'Hard · Private guesses' : 'Easy · Shared guesses'}</span>}
           {['quiz', 'code'].includes(game.type) && <span className="pill">{game.type === 'code' ? `Code length: ${room.difficulty === 'easy' ? 4 : room.difficulty === 'hard' ? 6 : 5} digits` : `${room.difficulty} difficulty`}</span>}
           {['quiz', 'chain'].includes(game.type) && <span className="pill">{room.answer_seconds ? `${room.answer_seconds}s timer` : 'No timer'}</span>}
         </div>}

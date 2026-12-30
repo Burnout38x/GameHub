@@ -10,18 +10,18 @@ type Point = THREE.Vector3;
 // are authored in sRGB and converted to linear once when the course changes.
 const light = {
   jetty: {
-    zenith: 0x1361bf, sky: 0x43c0f1, haze: 0x8fdcea, horizon: 0xffecc4, halo: 0xffda77,
-    deep: 0x067ab7, water: 0x04bec4, sandbar: 0x57f5cb, glint: 0xffeda3,
+    zenith: 0x2d526f, sky: 0x83aabe, haze: 0xcbd4cc, horizon: 0xffecc4, halo: 0xffda77,
+    deep: 0x164660, water: 0x287c89, sandbar: 0x76c4b0, glint: 0xffeda3,
     cloud: 0xfffaf2, city: 0xffffff, windows: 0xcfe1ca,
   },
   arches: {
-    zenith: 0x60459d, sky: 0xf48591, haze: 0xffad80, horizon: 0xffdf83, halo: 0xff952d,
-    deep: 0x594ba5, water: 0x1472a2, sandbar: 0x58cac5, glint: 0xffb34b,
+    zenith: 0x534b69, sky: 0xd48a78, haze: 0xe6b692, horizon: 0xffdf83, halo: 0xff952d,
+    deep: 0x334762, water: 0x245573, sandbar: 0x58cac5, glint: 0xffb34b,
     cloud: 0xffcd97, city: 0xf6b2cc, windows: 0xffd776,
   },
   spire: {
-    zenith: 0x101146, sky: 0x4047a3, haze: 0x7669bb, horizon: 0xf58caf, halo: 0x9abaff,
-    deep: 0x263885, water: 0x086598, sandbar: 0x24c6c1, glint: 0x87eaff,
+    zenith: 0x0b1b32, sky: 0x304970, haze: 0x746e8f, horizon: 0xf58caf, halo: 0x9abaff,
+    deep: 0x0b253d, water: 0x164569, sandbar: 0x24c6c1, glint: 0x87eaff,
     cloud: 0x8d8ac1, city: 0x9182c4, windows: 0xffe7a4,
   },
 };

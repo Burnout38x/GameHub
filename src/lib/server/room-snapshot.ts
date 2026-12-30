@@ -23,6 +23,10 @@ export function sanitizeSnapshot(
     room.round_state = { closedReason: room.round_state.closedReason };
     return { room, game, players, answers: [], prompt: null };
   }
+  if (game.type === 'guess' && room.difficulty === 'hard') {
+    const history = room.round_state.guesses;
+    room.round_state.guesses = Array.isArray(history) ? history.filter(entry => entry.by === userId) : [];
+  }
   if (game.type === 'chain' && room.round_state.challenge) {
     const challenge = room.round_state.challenge;
     // Other voters can see participation, but cannot copy a vote.
@@ -38,7 +42,7 @@ export function sanitizeSnapshot(
     else delete room.round_state.replay;
   }
   // Live games: each phone sees only its own view (no trivia answers, no other Whot hands).
-  const live = engineFor(game.type);
+  const live = engineFor(game.type, game.slug);
   if (live) {
     const state = room.status === 'lobby' ? null : live.parse(room.round_state);
     const { closedReason, nextRoomCode, setup } = room.round_state;

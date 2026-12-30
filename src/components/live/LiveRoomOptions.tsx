@@ -1,4 +1,5 @@
 'use client';
+import { pairRules, pairLength } from '@/lib/pairs/types';
 import ModeSelect from '@/components/duet/ModeSelect';
 import { lengths, type DuetMode } from '@/lib/duet/types';
 import { tripLengths } from '@/lib/postcards/types';
@@ -61,9 +62,16 @@ export const LIVE_PLAYER_NOTE: Record<LiveType, string> = {
   whot: 'Your cards stay private on your phone.',
 };
 
-export default function LiveRoomOptions({ type, value, onChange }: { type: LiveType; value: LiveOptions; onChange: (next: LiveOptions) => void }) {
+export default function LiveRoomOptions({ type, slug = '', value, onChange }: { slug?: string; type: LiveType; value: LiveOptions; onChange: (next: LiveOptions) => void }) {
   const set = (patch: Partial<LiveOptions>) => onChange({ ...value, ...patch });
   const request = liveRequest(type, value);
+  if (type === 'duet' && pairRules[slug]) return <>
+    <p className="mt-2 text-sm text-white/80">{pairRules[slug].small}</p>
+    <label className="field-label" htmlFor="rounds">Match length</label>
+    <select id="rounds" className="input" value={request.totalRounds} onChange={e=>set({rounds:e.target.value})}>
+      {lengths.map(n=><option key={n} value={n}>{pairLength(slug,n)}</option>)}
+    </select>
+  </>;
   if (type === 'racing') return <p className="mt-2 text-sm">{LIVE_PLAYER_NOTE.racing}</p>;
   if (type === 'lagoon') return <>
     <p className="mt-2 text-sm">{LIVE_PLAYER_NOTE.lagoon}</p>

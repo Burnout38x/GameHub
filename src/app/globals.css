@@ -103,7 +103,7 @@ main { overflow-wrap: anywhere; }
 }
 [data-theme="light"] .glass-sm, [data-theme="light"] .input, [data-theme="light"] .option-btn { background-color: #233b3510; }
 [data-theme="light"] .input { color: var(--ink); }
-[data-theme="light"] header { background-color: #fcf7edf2; }
+[data-theme="light"] body > header { background-color: #fcf7edf2; }
 /* Important utilities live in native layers in v4. Theme overrides belong to
    the earliest layer so explicit important text colors stay readable in light mode. */
 @layer theme {

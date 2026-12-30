@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bend, car, drive, encodeRun, decodeRun, HZ, MAX_TICKS, NITRO, RIGHT, LEFT, BRAKE, position, startingGrid, paceCar, TRACK } from '../src/lib/racing/engine';
+import { bend, car, drive, encodeRun, decodeRun, HZ, MAX_TICKS, NITRO, RIGHT, LEFT, BRAKE, position, startingGrid, paceCar, TRACK, pads, nextPad } from '../src/lib/racing/engine';
 
 function race(guide: boolean, nitro: boolean) {
   const me = car();
@@ -29,10 +29,10 @@ test('Eko Circuit rewards cornering and boost timing. A clean run can win from l
 test('Shared race replays exactly and rejects invalid, incomplete or extended challenges', () => {
   const { inputs, me } = race(true, true);
   const hash = encodeRun(inputs);
-  assert.match(hash, /^#eko3-/);
-  assert.deepEqual(decodeRun(hash), { inputs, ms: me.finish, version: 3 });
+  assert.match(hash, /^#eko4-/);
+  assert.deepEqual(decodeRun(hash), { inputs, ms: me.finish, version: 4 });
   assert.equal(startingGrid(true)[0].id, 6);
-  for (const invalid of ['', '#eko1-!', '#eko1-a', '#eko1-' + 'B'.repeat(4001), '#eko2-?', hash.replace('#eko3-', '#eko4-'),
+  for (const invalid of ['', '#eko1-!', '#eko1-a', '#eko1-' + 'B'.repeat(4001), '#eko2-?', hash.replace('#eko4-', '#eko5-'),
     encodeRun([BRAKE]), encodeRun([...inputs, 0]), encodeRun(inputs.slice(0, -1))]) {
     assert.equal(decodeRun(invalid), null);
   }
@@ -66,7 +66,13 @@ test('v2 links retain the original 2.4 km finish while new recordings use the ex
   assert.equal(decodeRun(encodeRun(inputs,3)),null);
 });
 
-test('v3 ghost input is independent of the challenger and stops at the original finish', () => {
+test('v3 runs still use the original course without pads or a time change', () => {
+  const inputs = Array(3761).fill(0);
+  assert.deepEqual(decodeRun(encodeRun(inputs,3)),{inputs,ms:125359,version:3});
+  assert.equal(decodeRun(encodeRun(inputs,4)),null);
+});
+
+test('v4 ghost input is independent of the challenger and stops at the original finish', () => {
   const original = race(true, true);
   const run = decodeRun(encodeRun(original.inputs));
   assert.ok(run);
@@ -79,6 +85,51 @@ test('v3 ghost input is independent of the challenger and stops at the original 
   drive(ghost, BRAKE, run.inputs.length, run.version);
   assert.deepEqual(ghost, { ...original.me, id: 6 });
   assert.equal(position(challenger, [ghost]), 2);
+});
+
+test('the inside line awards one timed burst, a nitro refill and a streak that breaks on a miss', () => {
+  const driver = car();
+  assert.equal(pads.length,14);
+  for (const [index,pad] of pads.entries()) {
+    assert.equal(Math.sign(pad.x),Math.sign(bend(pad.at)));
+    const hit = index !== 5;
+    Object.assign(driver,{distance:pad.at-1,x:hit?pad.x:0,speed:50,charge:40,rush:0});
+    drive(driver,0,index);
+    assert.equal(driver.rush,hit ? HZ : 0);
+    assert.equal(driver.pads, index < 5 ? index+1 : index);
+    assert.equal(driver.chain,index < 5 ? index+1 : index-5);
+    assert.equal(driver.charge>=60,hit);
+  }
+  assert.equal(driver.longest,8);
+  drive(driver,BRAKE,100);
+  assert.equal(driver.rush,0);
+  assert.equal(driver.pads,13);
+});
+
+test('following the telegraphed line beats the pro field and replays exactly', () => {
+  const me=car(), inputs:number[]=[];
+  let steering=0;
+  for(let i=0;i<MAX_TICKS&&!me.finish;i++){
+    const pad=nextPad(me.distance);
+    const target=pad && pad.at-me.distance<75 ? pad.x : 0;
+    const correction=bend(me.distance+15)*.8+(target-me.x)*3-me.steer;
+    if(i%5===0) steering=correction>.15 ? RIGHT : correction<-.15 ? LEFT : 0;
+    const nitro=me.charge===100 && me.speed>=60 && Math.abs(bend(me.distance))<.3;
+    const mask=steering | (nitro ? NITRO : 0);
+    inputs.push(mask);
+    drive(me,mask,i);
+  }
+  assert.ok(me.pads!>=10);
+  assert.ok(me.finish! < race(true,true).me.finish!);
+  assert.equal(decodeRun(encodeRun(inputs))?.ms,me.finish);
+  let previous=Infinity;
+  for(const level of ['rookie','sport','pro'] as const) {
+    const rivals=startingGrid(false);
+    for(let i=0;i<MAX_TICKS&&!rivals[0].finish;i++)rivals.forEach(c=>paceCar(c,i,level));
+    assert.ok(rivals[0].finish! < previous);
+    assert.ok(position(me,rivals)===1);
+    previous=rivals[0].finish!;
+  }
 });
 test('Braking cancels boosts, shoulders lose speed, held steering stays in bounds', () => {
   const me = car();

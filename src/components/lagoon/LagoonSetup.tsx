@@ -27,7 +27,7 @@ export function Guide({ count, solo = false }: Pick<Settings, 'count'> & { solo?
         <Portrait ammo={id} /><b>{name}</b><small>{BIRD_ABILITIES[id].name}</small>
       </span>)}
     </span>
-    <span className={styles.tip}>Tap in flight to use your bird’s skill. {count === 6 ? 'Your flock returns after scene three.' : 'Use each bird once.'}</span>
+    <span className={styles.tip}>Inspect the towers and tap a target for a timing guide. Tap in flight to use your skill.{solo && " Retry one shot before the final turn."} {count === 6 ? 'Your flock returns after scene three.' : 'Use each bird once.'}</span>
   </>;
 }
 

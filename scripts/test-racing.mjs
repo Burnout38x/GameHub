@@ -29,6 +29,7 @@ try {
   await btn(page, 'Start sprint').tap();
   await page.getByText('Turn your phone sideways').waitFor();
   await page.locator('dialog[data-renderer="'+(canvasOnly?'canvas':'3d')+'"]').waitFor();
+  assert.equal(await page.locator('dialog[open]').getAttribute('data-circuit'),'4');
   await shot(page, 'portrait');
   await page.setViewportSize({ width: 568, height: 320 });
   await btn(page, 'Start countdown').tap();
@@ -79,11 +80,16 @@ try {
       assert.fail('Unexpected pause before '+marker+' m at '+await clock.getAttribute('value'));
     }
     console.log('Crossed '+marker+' metres.');
-    if (marker===300) await shot(page,'turn');
+    if (marker===300) {
+      await shot(page,'turn');
+      await page.getByLabel('Boost pads').waitFor();
+      assert.match(await page.getByLabel('Boost pads').innerText(),/^\d+\/14$/);
+    }
   }
   await link.waitFor({ timeout: 26000 });
   const href = await link.inputValue();
-  assert.match(href, /#eko3-/);
+  assert.match(href, /#eko4-/);
+  await page.getByText('Best streak', {exact:false}).waitFor();
   const time = await page.locator('main b').first().innerText();
   await shot(page, 'result');
   await btn(page, 'Pass to the next driver').tap();
@@ -94,6 +100,8 @@ try {
   await page.getByRole('link', { name: /Single player/i }).click();
   await page.waitForURL(url + '?mode=solo');
   await btn(page, 'Chase your best').waitFor();
+  await btn(page, 'Pro').tap();
+  assert.equal(await btn(page, 'Pro').getAttribute('aria-pressed'),'true');
   await btn(page, 'Start sprint').tap();
   await page.getByText('/ 6', { exact: true }).waitFor();
   await btn(page, 'Leave race').tap();

@@ -5,7 +5,7 @@ type Point = [number, number, number];
 const sides = [-1, 1];
 const cream = 0xfff4cf;
 const ink = 0x16182e;
-const featherFinish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .52 });
+const featherFinish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78 });
 const eyeFinish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .19 });
 
 // Batch the different colours of a moving part into a single indexed mesh.
@@ -94,9 +94,9 @@ function eyes(spacing: number, z: number, angle: number, size: number, iris: num
 }
 
 const colors = {
-  stone: { crown: 0x00bac4, shade: 0x06487c, throat: 0xff8625, wing: 0x0083af, shine: 0x56ffec, scarf: 0xed3454, iris: 0x117097 },
-  iron:  { crown: 0x8240c7, shade: 0x292050, throat: 0xffebc0, wing: 0x50309d, shine: 0xe398ff, scarf: 0x00cfb2, iris: 0x6d329f },
-  bomb:  { crown: 0xffbb0b, shade: 0xa62736, throat: 0xff6921, wing: 0xf05c14, shine: 0xfff784, scarf: 0x00839d, iris: 0x973146 },
+  stone: { crown: 0x138e95, shade: 0x06487c, throat: 0xff8625, wing: 0x0083af, shine: 0x56ffec, scarf: 0xed3454, iris: 0x117097 },
+  iron:  { crown: 0x514991, shade: 0x292050, throat: 0xffebc0, wing: 0x50309d, shine: 0xe398ff, scarf: 0x00cfb2, iris: 0x6d329f },
+  bomb:  { crown: 0xd79b22, shade: 0xa62736, throat: 0xff6921, wing: 0xf05c14, shine: 0xfff784, scarf: 0x00839d, iris: 0x973146 },
 };
 
 // Profiles run from the face to the bill tip. Each ring has an elliptical
@@ -151,6 +151,11 @@ function wing(ammo: Ball, side: number) {
     part.plume(i === 2 ? c.shine : c.crown, [side * .37, .035 - .105 * i, -.15],
       [side * .405, -.018 - .148 * i, -.84 + .086 * i], .077, .108);
   }
+  for(let i=0;i<7;i++){
+    const a=i/7;
+    part.plume(i%3 ? c.shade:c.wing,[side*.29,.09-a*.35,-.41],
+      [side*(.5+a*.26),.13-a*.7,-1.68+.58*a],.06,.078,.02);
+  }
   const mesh = part.mesh(side === 1 ? 'right' : 'left');
   mesh.position.set(side * .46, -.068, .102);
   return mesh;
@@ -188,14 +193,14 @@ function makeBird(ammo: Ball) {
   body.plume(c.shine, [0,.855,.326], [0,horn ? 1.37 : 1.21,sun ? -.79 : -.49], .158,.118,.077);
   bill(body, ammo);
 
-  // Wide neckerchief, tied on the visible side, with two trailing ends.
-  body.oval(c.scarf, [0,-.02,.12], [.762,.14,.852], [-.073,0,0]);
-  body.plume(c.scarf, [-.608,.013,.19], [-.835,.268,-1.17], .16,.112,.143);
-  body.plume(c.scarf, [-.637,.003,.201], [-.952,.029,-.977], .143,.102,.057);
-  body.oval(c.scarf, [-.699,-.016,.243], [.183,.159,.17]);
-  body.oval(0xffd660, [-.82,.011,.293], [.064,.069,.067]);
+  // A tapered gorget and overlapping coverts follow the neck and back.
+  for(const side of sides)for(let i=0;i<6;i++){
+    const a=i/6;
+    body.plume(i%2?c.shade:c.crown,[side*(.5+a*.14),.47-a*.4,.04],
+      [side*(.58+a*.1),.29-a*.5,-.59],.08,.043,.012);
+  }
 
-  const face = eyes(.366,.696,.528,.258,c.iris,.126);
+  const face = eyes(.405,.735,.74,.175,c.iris,.126);
   face.position.y = .489;
   flock.add(body.mesh('body'), face, wing(ammo, -1), wing(ammo, 1));
   flock.name = 'bird';
@@ -206,7 +211,7 @@ function makeBird(ammo: Ball) {
 export type Crew = 'sailor' | 'lookout' | 'captain';
 
 function makePig(rank: Crew) {
-  const pink = 0xff92a1, rose = 0xd4436d, navy = 0x193e75, gold = 0xffbc32;
+  const pink = 0xd88a83, rose = 0xd4436d, navy = 0x193e75, gold = 0xffbc32;
   const captain = rank === 'captain', lookout = rank === 'lookout';
   const jacket = captain ? 0x22244f : lookout ? 0xb91946 : navy;
   const body = new Sculpt(), piglet = new THREE.Group();
@@ -224,7 +229,7 @@ function makePig(rank: Crew) {
   }
   body.line(pink,.052,...curl);
   head.oval(pink,[0,.104,.145],[.92,.766,.786]);
-  head.oval(0xffaab0,[0,-.087,.378],[.827,.522,.603]);
+  head.oval(0xe5a799,[0,-.087,.378],[.827,.522,.603]);
   for (const side of sides) {
     body.oval(pink, [side * .478,-.737,.319], [.274,.25,.275]);
     body.oval(0x843b54, [side * .478,-.848,.425], [.227,.145,.207]);
@@ -236,7 +241,7 @@ function makePig(rank: Crew) {
     }
     head.plume(0xff869c, [side * .544,.443,.081], [side * 1.007,.971,.051], .222,.256,.076);
     head.plume(rose, [side * .621,.564,.224], [side * .968,.887,.169], .137,.151,.026);
-    head.oval(0xff7487,[side * .594,-.046,.803],[.164,.099,.055],[0,side * .655,0]);
+    head.oval(0xc4786c,[side * .594,-.046,.803],[.164,.099,.055],[0,side * .655,0]);
     for (const i of [-1, 1]) {
       head.oval(0xffd8c6,[side * (.587 + .049 * i),-.024 - .026 * i,.86 - .025 * i],[.023,.022,.025]);
     }
@@ -286,7 +291,7 @@ function makePig(rank: Crew) {
   hat.position.set(lookout ? 0 : .063,.758,.113);
   hat.rotation.set(.045,-.021,captain ? -.07 : lookout ? .052 : -.17);
 
-  const gaze = eyes(.367,.852,.367,.231,0x633759,-.084);
+  const gaze = eyes(.367,.864,.367,.17,0x633759,-.084);
   gaze.position.y = .305;
   face.add(head.mesh('cheeks'),hat,gaze);
   face.name = 'face';
@@ -313,10 +318,10 @@ export function bird(ammo: Ball): THREE.Group { return animal(ammo); }
 export function pig(rank: Crew = 'sailor'): THREE.Group { return animal(rank); }
 
 /** The caller owns the outer group's trajectory, angle and world scale. */
-export function animateAnimal(group: THREE.Group, time: number, flying: boolean): void {
+export function animateAnimal(group: THREE.Group, time: number, flying: boolean, power?: Ball, age = 0): void {
   const model = group.children[0];
   // The arena passes zero in reduced-motion mode. Keep a calm, open-eyed pose.
-  const t = time === 0 ? 0 : time + group.id * .43;
+  const t = time === 0 ? 0 : time + (flying ? 0 : group.id * .43);
   const blink = (t % 3.23) - .107;
   const gaze = model.getObjectByName('eyes')!;
   gaze.scale.y = Math.min(1, Math.max(.06, Math.abs(blink) * 11));
@@ -326,15 +331,20 @@ export function animateAnimal(group: THREE.Group, time: number, flying: boolean)
     face.rotation.z = .047 * Math.cos(t * 1.3);
     face.position.y = Math.sin(t * 3) * .018;
   } else {
-    const beat = Math.sin(t * 21);
+    const dive=power==='stone', lift=power==='iron';
+    const pulse=Math.sin(Math.PI*Math.min(1,Math.max(0,age/.74)));
+    const beat = lift ? Math.cos(age*10) : Math.sin(t * 14);
+    const spread=dive?1-.91*pulse:lift?1+.7*pulse:1;
+    model.scale.set(1, dive?1-.2*pulse:1, dive?1+.22*pulse:1);
+    model.rotation.z = lift ? Math.sin(age*8)*pulse*.33 : 0;
     // The eye nearest the camera stays visible when the view swings behind
     // the launcher. Unfold into a forward-facing glide once airborne.
     model.rotation.y = flying ? .96 + .04 * beat : .69 + .065 * Math.sin(t * 1.83);
     model.rotation.x = flying ? -.096 : .044 * Math.sin(t * 2.65);
     for (const side of sides) {
       const vane = model.getObjectByName(side > 0 ? 'right' : 'left')!;
-      vane.rotation.set(flying ? .44 * beat : .044 * Math.sin(t * 3.1), flying ? -side * .6 : 0,
-        side * (flying ? .92 + .774 * beat : .073 * Math.cos(t * 3.1)));
+      vane.rotation.set(flying ? spread * .56 * beat : .044 * Math.sin(t * 3.1), flying ? -side * .75 * spread : 0,
+        side * (flying ? spread * (.71 + .68 * beat) : .073 * Math.cos(t * 3.1)));
     }
   }
 }

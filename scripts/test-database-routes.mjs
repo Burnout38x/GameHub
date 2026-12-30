@@ -102,7 +102,7 @@ for(const game of games){
   const deck=(await secret(code)).cards;assert.ok(b.room.round_state.cards.every(c=>!c.name&&!c.emoji));
   const pairs=new Map();deck.forEach((c,i)=>pairs.set(c.name,[...(pairs.get(c.name)??[]),i]));
   for(const pair of pairs.values()){b=await snap(host,code);const p=current(b);await act(p,code,'memory',{index:pair[0]});await act(p,code,'memory',{index:pair[1]});}
- }else if(game.type==='guess') await act(current(b),code,'guess',{value:(await secret(code)).value});
+ }else if(game.type==='guess') await act(current(b),code,'guess',{value:(await secret(code)).value,turn:0});
  else if(game.type==='code') await act(current(b),code,'crack',{guess:(await secret(code)).code.join('')});
  else if(game.type==='rule'){
   assert.equal(b.room.total_rounds,2);

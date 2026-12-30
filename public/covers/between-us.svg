@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" fill="none">
+<defs>
+ <radialGradient id="sky" cx=".46" cy=".34" r=".75"><stop stop-color="#c9526b"/><stop offset="1" stop-color="#36143d"/></radialGradient>
+ <linearGradient id="shine" x2=".4" y2="1"><stop stop-color="#fff8db"/><stop offset="1" stop-color="#ffc5a3"/></linearGradient>
+ <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.5" fill="white" opacity=".22"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0H600V400H0Z"/>
+<path fill="url(#dots)" d="M0 0H600V400H0Z"/>
+<circle cx="300" cy="200" r="172" stroke="#ffc5a3" stroke-width="1.5" opacity=".38"/>
+<circle cx="300" cy="200" r="187" stroke="#ffc5a3" stroke-width="3" stroke-dasharray="2 19" opacity=".6"/>
+<path fill="#fff6cf" d="M118 74l6 18 17 5-17 5-6 17-6-17-17-5 17-5zM469 247l8 25 24 7-24 8-8 25-7-25-25-8 25-7zM433 46l3 10 10 3-10 3-3 10-3-10-10-3 10-3z"/>
+<g transform="rotate(-10 300 200)">
+<rect x="152" y="119" width="296" height="200" rx="20" fill="#622043"/>
+<rect x="152" y="107" width="296" height="200" rx="20" fill="url(#shine)"/>
+<path d="M153 292L300 184L446 292" fill="#ffa695"/>
+<path d="M154 121L282 232Q300 245 318 232L446 121" fill="#ee927e"/>
+<path d="M154 116L282 211Q300 224 318 211L446 116" fill="#ffefd2"/>
+<path d="M300 247C280 229 218 190 245 154Q272 123 300 158Q331 123 355 154C383 191 319 232 300 247Z" fill="#b61a51" stroke="#ffdb98" stroke-width="7"/>
+<path d="M254 179Q253 159 273 159" stroke="#ff8da1" stroke-width="9" stroke-linecap="round"/></g>
+</svg>

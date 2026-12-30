@@ -1,4 +1,5 @@
 import { bend, ROAD, TRACK, type Car } from '@/lib/racing/engine';
+import { padArt } from './padArt';
 
 type Ctx = CanvasRenderingContext2D;
 type Ink = string | CanvasGradient;
@@ -355,7 +356,7 @@ function racer(c: Ctx, sprite: HTMLCanvasElement, car: Car, p: Section, time: nu
   c.globalAlpha = opacity;
   ellipse(c, '#0b071a90', 0, -.045, .56, .086);
   ellipse(c, '#050518c7', 0, -.047, .46, .065);
-  if (car.boost > 0) {
+  if (car.boost > 0 || car.rush) {
     ellipse(c, '#16e7ffa6', 0, -.018, .44, .05);
     for (const side of [-1, 1]) {
       const x = .327 * side;
@@ -382,7 +383,7 @@ function onBridge(z: number) {
   return (z >= 36 && z <= 224) || (z >= 956 && z <= 1144) || (z >= 1856 && z <= 2044) || (z >= 2312 && z <= 2500) || (z >= 3544 && z <= 3736) || (z >= 4520 && z <= 4712);
 }
 
-export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], time: number, length=TRACK, contact=false): void {
+export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], time: number, length=TRACK, contact=false, showPads=true): void {
   if (w <= 0 || h <= 0) return;
   let art = cache.get(ctx);
   if (!art || art.w !== w || art.h !== h) {
@@ -391,7 +392,7 @@ export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], ti
   }
   const position = Math.min(me.distance, length);
   const turn = bend(position);
-  const nitro = Math.min(1, me.boost * 3);
+  const nitro = Math.min(1, Math.max(me.boost * 3, me.rush ? .75 : 0));
   const horizon = h * HORIZON;
   const focal = Math.min(h * 1.42, w * 1.04) * (1 - nitro * .07);
   const roadOffset = me.x * ROAD * .85;
@@ -454,6 +455,17 @@ export function paint(ctx: Ctx, w: number, h: number, me: Car, rivals: Car[], ti
       }
     }
     if (tile % 3 === 0) band(ctx,a,b,-.08,.08,'#ffdf95');
+    if (showPads) {
+      const stripes = padArt.get(a.station);
+      if (stripes) for (const stripe of stripes) {
+        ctx.fillStyle = stripe.ink;
+        ctx.beginPath();
+        for (const [side,t] of stripe.points) {
+          ctx.lineTo((a.x + side*a.scale)*(1-t) + (b.x + side*b.scale)*t, a.y + (b.y-a.y)*t);
+        }
+        ctx.fill();
+      }
+    }
     if (a.station === length) {
       const mid = { ...a, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, scale: (a.scale + b.scale) / 2 };
       const edge = { ...a, x: (a.x + mid.x) / 2, y: (a.y + mid.y) / 2, scale: (a.scale + mid.scale) / 2 };
