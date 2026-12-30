@@ -1,0 +1,113 @@
+.practice {
+  width: min(100%, 58rem);
+  margin: 0 auto 3rem;
+}
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem 0;
+  font-size: 0.92rem;
+}
+.bar a {
+  font-weight: 700;
+  padding-block: 0.6rem;
+}
+.bar a:last-child,
+.bar strong {
+  color: var(--accent-cool);
+}
+.bar a:hover {
+  text-decoration: underline;
+}
+.setup,
+.options,
+.summary,
+.run {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.options,
+.summary {
+  padding: clamp(1rem, 4vw, 1.6rem);
+}
+.options h2,
+.run h1 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 850;
+  letter-spacing: -0.035em;
+}
+.options p {
+  line-height: 1.6;
+  font-size: 0.95rem;
+}
+.options legend {
+  font-weight: 750;
+  margin-bottom: 0.55rem;
+}
+.options small {
+  display: block;
+  font-size: 0.82rem;
+  color: rgb(var(--ink-rgb) / 0.78);
+}
+.options fieldset small {
+  margin-top: 0.5rem;
+}
+.options fieldset div {
+  display: flex;
+  gap: 0.4rem;
+}
+.options fieldset button {
+  flex: 1;
+  min-height: 46px;
+  line-height: 1.25;
+  padding: 8px 4px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  border: 1px solid rgb(var(--ink-rgb) / 0.25);
+}
+.options fieldset button[aria-pressed='true'] {
+  background: var(--accent-cool);
+  border-color: transparent;
+  color: #052126;
+}
+.run {
+  max-width: 34rem;
+  margin: auto;
+}
+.run h1,
+.summary,
+.options > small {
+  text-align: center;
+}
+.summary strong {
+  font-size: 2.3rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.run h1 {
+  outline: none;
+}
+@media (min-width: 760px) {
+  .setup {
+    grid-template-columns: 0.94fr 1.06fr;
+    align-items: start;
+    gap: 1.6rem;
+  }
+}
+@media (max-width: 759px) {
+  .setup {
+    max-width: 32rem;
+    margin: auto;
+  }
+  .practice {
+    max-width: 34rem;
+  }
+  .setup img {
+    max-height: 10rem;
+  }
+}

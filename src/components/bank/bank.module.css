@@ -344,3 +344,132 @@
     max-width: 90dvh;
   }
 }
+
+.roster {
+  margin: .55rem .16rem 0;
+  color: #dbecfe;
+  font-size: .86rem;
+}
+.roster summary {
+  cursor:pointer;
+  line-height:1.5;
+  padding:.46rem .5rem;
+  border-radius:.7rem;
+  background:#2e405e88;
+  overflow-wrap:anywhere;
+}
+.roster summary strong { margin-right:.7rem; color:var(--mint); }
+.roster ol {
+  display:grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap:.28rem;
+  margin-top:.45rem;
+}
+.roster li {
+  display:flex;
+  align-items:center;
+  gap:.55rem;
+  padding:.4rem .55rem;
+  background:#08132c80;
+  border:1px solid transparent;
+  border-radius:.65rem;
+}
+.roster li i { width:.55rem; height:.55rem; border-radius:50%; flex:none; }
+.roster li span { flex:1; overflow-wrap:anywhere; min-width:0; }
+.roster li[data-playing=true] { border-color:var(--mint); }
+.roster li[data-left=true] { color:#b6c4d7; }
+.results .breakdown { line-height:1.6; }
+.archive {
+  display:grid;
+  align-items:center;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:.57rem;
+  text-align:left;
+}
+.archive > * { min-width:0; }
+.archive button { padding-inline: .7rem; font-size:.88rem; }
+.archive select { text-overflow:ellipsis; }
+.solo { max-width:56rem; margin-inline:auto; }
+.intro {
+  --mint:#61f7d6;
+  display:grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  overflow:hidden;
+  background:linear-gradient(135deg,#143555,#0d1732 72%);
+  color:#f4f9fe;
+  border:1px solid #405570;
+  border-radius:1.6rem;
+  box-shadow:0 1.25rem 3rem #040b232e;
+}
+.cover {
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-end;
+  background:linear-gradient(180deg,#07204200 32%,#0a1a38 100%),url('/covers/bank-shot-bay.svg') center 28%/133% auto no-repeat,#0f2743;
+  min-height:25rem;
+  padding:2rem;
+}
+.cover p,.summary > p:first-child {
+  font-size:.76rem;
+  font-weight:800;
+  letter-spacing:.13em;
+  text-transform:uppercase;
+  color:var(--mint);
+}
+.cover h1,.summary h1 {
+  font-size:clamp(2.5rem,5vw,4.3rem);
+  line-height:1.02;
+  letter-spacing:-.055em;
+  font-weight:820;
+  margin-top:.4rem;
+  text-wrap:balance;
+}
+.settings { display:grid; gap:1.28rem; padding:clamp(1.3rem,3.4vw,2.35rem); align-content:center; }
+.settings p { color:#d8e4f8; line-height:1.58; font-size:1rem; }
+.settings fieldset { min-width:0; }
+.settings legend { font-weight:750; margin-bottom:.6rem; }
+.settings fieldset > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; }
+.settings button {
+  font-weight:730;
+  font-size:.94rem;
+  min-height:48px;
+  border:1px solid #647c99;
+  background:#1c304c;
+  border-radius:.82rem;
+}
+.settings button[aria-pressed=true] { color:var(--mint); background:#193f4b; border-color:var(--mint); box-shadow:inset 0 0 0 1px var(--mint); }
+.settings .record { font-size:.85rem; color:#ffdc9a; font-weight:680; }
+.settings .play { background:var(--mint); color:#0f2832; font-size:1.06rem; min-height:52px; border:none; }
+.toolbar,.back { display:flex; align-items:center; min-height:44px; justify-content:space-between; }
+.toolbar { margin-bottom:.6rem; gap:.5rem; }
+.toolbar h1 { font-weight:840; font-size:clamp(1.1rem,3vw,1.6rem); letter-spacing:-.04em; }
+.toolbar button,.back { font-size:.88rem; color:var(--accent-cool); font-weight:720; }
+.toolbar button { min-height:44px; }
+.back { margin-top:.7rem; justify-content:center; }
+.summary { max-width:37rem; margin:auto; padding:clamp(1rem,3vw,2rem); display:grid; gap:.85rem; text-align:center; }
+.summary > p:first-child { color:var(--accent-cool); }
+.summary h1 { margin:0; }
+@media (max-width:700px) {
+  .intro { grid-template-columns:minmax(0,1fr); border-radius:1.3rem; }
+  .cover {
+    background:linear-gradient(90deg,#0e1c38 4%,#0e1c38b0 38%,#0b284422 80%),url('/covers/bank-shot-bay.svg') 148% center/81% auto no-repeat,#0d223f;
+    padding:1.3rem;
+    min-height:clamp(8rem,38vw,13rem);
+    justify-content:center;
+  }
+  .cover h1 { width:65%; max-width:8ch; font-size:clamp(2rem,7vw,3rem); }
+  .settings { gap:.95rem; padding:1.2rem; }
+  .settings p { font-size:.94rem; }
+  .settings button { font-size:.86rem; }
+  .roster { margin-top:.36rem; }
+  .roster summary { padding:.4rem .55rem; }
+  .roster summary strong { margin-right:.5rem; }
+}
+@media (max-width:399px) {
+  .archive { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:359px) {
+  .settings { padding:1rem; }
+  .settings fieldset > div { gap:.37rem; }
+  .settings button { font-size:.82rem; }
+}

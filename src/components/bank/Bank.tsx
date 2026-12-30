@@ -2,12 +2,12 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { callRoomApi } from '@/lib/room-api';
-import { ANGLE, FPS, LOW, PUCK, WIDTH, shoot, tableFor, type Frame } from '@/lib/bank/physics';
-import { totals, type Aim, type BankShot, type BankView } from '@/lib/bank/types';
+import { ANGLE, FPS, LOW, PUCK, WIDTH, shoot, tableAt, type Frame } from '@/lib/bank/physics';
+import { leftGame, schedule, totals, type Aim, type BankShot, type BankView, type Slot } from '@/lib/bank/types';
 import { Puck, TableArt, viewBox } from './TableArt';
 import styles from './bank.module.css';
 
-const colours = ['#61f7d6', '#ff9d74'];
+const colours = ['#61f7d6', '#ff9d74', '#b4baff', '#ffdc76', '#75d8ff', '#ffade2', '#c8fa81', '#f9b99c', '#dcb2ff', '#81f5fa'];
 const initial: Aim = { angle: 0, power: 46 };
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(n)));
 function line(frames: Frame[]) {
@@ -28,35 +28,18 @@ interface Props {
 }
 
 export default function Bank({ code, view: snapshot, userId, refresh, onComplete }: Props) {
-  const [server, setServer] = useState<BankView | null>(null);
+  const [server, setServer] = useState(snapshot);
   // A delayed poll may contain the state from before our POST. Never show
   // the previous player's controls again or replay their shot twice.
-  const view = server && server.version > snapshot.version ? server : snapshot;
-  const count = view.shots.length;
-  const [seen, setSeen] = useState(() => Math.max(0, count - 1));
-  const [manual, setManual] = useState<number | null>(null);
-  const [aim, update] = useState(initial);
+  if (snapshot.version > server.version) setServer(snapshot);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{turn: number; message: string} | null>(null);
   const locked = useRef(false);
-  const pending = seen < count && !view.forfeited;
-  const replay = pending ? seen : manual;
-  const turn = replay ?? Math.min(count, view.rounds - 1);
-  const seat = turn % 2;
-  const mine = view.players[seat].id === userId;
-  const active = mine && replay === null && !view.ended;
-  const scores = totals(view.shots.slice(0, pending ? seen : count));
-  const finished = snapshot.ended && (!pending || !!view.forfeited);
-  const complete = useEffectEvent(onComplete);
-  useEffect(() => {
-    if (finished) complete();
-  }, [finished]);
-
-  async function submit() {
-    if (!active || locked.current) return;
+  async function submit(turn: number, aim: Aim) {
+    if (locked.current) return;
     locked.current = true;
     setBusy(true);
-    setError('');
+    setError(null);
     let timer: number | undefined;
     try {
       // A stalled phone connection must not leave Shoot locked forever.
@@ -70,10 +53,11 @@ export default function Bank({ code, view: snapshot, userId, refresh, onComplete
           );
         }),
       ]);
-      if (response?.view?.variant === 'bank') setServer(response.view);
-      update(initial);
+      if (response?.view?.variant === 'bank') {
+        setServer((previous) => response.view.version > previous.version ? response.view : previous);
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save that shot. Please try again.');
+      setError({turn, message: cause instanceof Error ? cause.message : 'Could not save that shot. Please try again.'});
     } finally {
       window.clearTimeout(timer);
       locked.current = false;
@@ -81,11 +65,55 @@ export default function Bank({ code, view: snapshot, userId, refresh, onComplete
       refresh();
     }
   }
+
+  return <BankTable view={server} userId={userId} busy={busy} submit={submit} settled={snapshot.ended}
+    error={error?.turn === server.shots.length ? error.message : ''} onComplete={onComplete} />;
+}
+
+interface BoardProps {
+  view: BankView;
+  userId: string;
+  busy?: boolean;
+  settled?: boolean;
+  best?: number;
+  error?: string;
+  submit: (turn: number, aim: Aim) => void;
+  onComplete: () => void;
+}
+
+export function BankTable({view, userId, submit, onComplete, settled = view.ended, best, busy = false, error = ''}: BoardProps) {
+  const count = view.shots.length;
+  const [seen, setSeen] = useState(() => Math.max(0, count - 1));
+  const [manual, setManual] = useState<number | null>(null);
+  const [drawing, setDrawing] = useState({turn: count, aim: initial});
+  const slots = schedule(view);
+  const pending = seen < count && !view.forfeited;
+  const replay = pending ? seen : manual;
+  const turn = replay ?? Math.min(count, slots.length - 1);
+  const { seat, table } = slots[turn];
+  const mine = view.players[seat].id === userId;
+  const active = mine && replay === null && !view.ended;
+  const aim = drawing.turn === turn ? drawing.aim : initial;
+  const scores = totals(view, slots, pending ? seen : count);
+  const finished = settled && !pending;
+  const complete = useEffectEvent(onComplete);
+  useEffect(() => {
+    if (finished) complete();
+  }, [finished]);
+
   function done() {
     setManual(null);
-    setError('');
     if (pending) setSeen(seen + 1);
   }
+
+  const many = view.players.length > 2;
+  const solo = view.players.length === 1;
+  const next = slots[turn + 1]?.seat;
+  const own = view.players.findIndex((player) => player.id === userId);
+  const order = view.players.map((player, i) => ({...player, seat: i, left: leftGame(view, player.id)}));
+  const present = order.filter((player) => !player.left);
+  const leader = present.filter(p => p.seat !== own).sort((a,b) => scores[b.seat] - scores[a.seat])[0];
+  const featured = many ? [own, mine ? leader?.seat : seat] : [0, 1];
 
   return (
     <section
@@ -94,30 +122,47 @@ export default function Bank({ code, view: snapshot, userId, refresh, onComplete
       aria-label="Bank Shot Bay"
     >
       <header className={styles.header}>
-        {view.players.map((p, i) => (
-          <div key={p.id} data-on={i === seat} data-side={i}>
-            <span>{p.id === userId ? 'You' : p.name}</span>
+        {featured.map((i,side) => i === undefined || !view.players[i] ? null : (
+          <div key={view.players[i].id} data-on={i === seat} data-side={side}
+            style={i === seat ? {background: colours[i], color:'#102537'} : {color:colours[i]}}>
+            <span>{i === own ? 'You' : view.players[i].name}</span>
             <strong>{scores[i]}</strong>
           </div>
         ))}
+        {solo && <div data-side="1"><span>Best</span><strong>{best ?? 0}</strong></div>}
         <p>
           Table{' '}
           <b>
-            {Math.floor(turn / 2) + 1} / {view.rounds / 2}
+            {table + 1} / {view.rounds / 2}
           </b>
         </p>
       </header>
+      {many && <details className={styles.roster}>
+        <summary>
+          <strong>{present.length} players</strong>
+          <span>{next === undefined ? 'Final shot' : 'Next · ' + (next === own ? 'You' : view.players[next].name)}</span>
+        </summary>
+        <ol aria-label="Turn order">
+          {order.map(p=><li key={p.id} data-playing={p.seat===seat} data-left={p.left}>
+            <i style={{background:colours[p.seat]}} aria-hidden="true" />
+            <span>{p.seat===own?'You':p.name}</span>
+            <strong>{p.left?'Left':scores[p.seat]}</strong>
+          </li>)}
+        </ol>
+      </details>}
       <Round
         key={turn + '-' + (replay === null ? 'grid' : pending ? 'flight' : 'watch')}
         turn={turn}
+        slots={slots}
+        userId={userId}
         view={view}
         mine={mine}
         active={active}
         playing={replay !== null}
         busy={busy}
         aim={aim}
-        update={update}
-        shootNow={submit}
+        update={(aim) => setDrawing({turn, aim})}
+        shootNow={() => submit(turn, aim)}
         done={done}
         watch={() => setManual(count - 1)}
         error={error}
@@ -128,7 +173,9 @@ export default function Bank({ code, view: snapshot, userId, refresh, onComplete
 
 function Round({
   view,
+  userId,
   turn,
+  slots,
   mine,
   active,
   playing,
@@ -141,7 +188,9 @@ function Round({
   error,
 }: {
   view: BankView;
+  userId?: string;
   turn: number;
+  slots: Slot[];
   mine: boolean;
   active: boolean;
   playing: boolean;
@@ -153,9 +202,9 @@ function Round({
   watch: () => void;
   error: string;
 }) {
-  const seat = turn % 2;
+  const { seat, table: board } = slots[turn];
   const { seed, rounds } = view;
-  const table = useMemo(() => tableFor({ seed, rounds }, turn), [seed, rounds, turn]);
+  const table = useMemo(() => tableAt({ seed, rounds }, {seat, table:board}), [seed, rounds, seat, board]);
   const shot = playing ? view.shots[turn] : null;
   const { angle, power } = shot ?? aim;
   const { frames } = useMemo(() => shoot(table, { angle, power }), [angle, power, table]);
@@ -200,13 +249,12 @@ function Round({
   const colour = colours[seat];
   const next = view.players[seat].name;
   const previous = view.shots.at(-1);
-  const previousSeat = (view.shots.length + 1) % 2;
+  const previousSeat = slots[view.shots.length - 1]?.seat;
   const lastPlayer = view.players[previousSeat];
-  const lastMine = previousSeat === seat ? mine : !mine;
   const landed = playing && index === limit;
   // On the opener the player can see the landing. Later tables truncate
   // the last part of the glide so a long bank needs careful judgement.
-  const stop = turn < 2 ? frames.length : Math.ceil(frames.length * 0.74);
+  const stop = board === 0 ? frames.length : Math.ceil(frames.length * 0.74);
   const guide = frames.slice(0, stop);
   const last = guide.at(-1)!;
   const wake = frames.slice(Math.max(0, index - 13), index + 1);
@@ -245,7 +293,7 @@ function Round({
               strokeLinecap="round"
               strokeDasharray="1 10"
             />
-            {turn < 2 && (
+            {board === 0 && (
               <circle
                 cx={last.x}
                 cy={last.y}
@@ -314,7 +362,7 @@ function Round({
       <div className={styles.panel}>
         <div className={styles.title}>
           <p>
-            {table.name} · Shot {turn + 1}/{view.rounds}
+            {table.name} · Shot {turn + 1}/{slots.length}
           </p>
           <h2 aria-live="polite">
             {playing
@@ -386,12 +434,12 @@ function Round({
               </>
             )}
             {!active && !view.ended && (
-              <p className={styles.hint}>Watch their shot here. Each player gets one try on a mirrored table.</p>
+              <p className={styles.hint}>Watch their shot here. Everyone gets one try on each table.</p>
             )}
             {previous && !view.ended && (
               <div className={styles.last}>
                 <p>
-                  {lastMine ? 'You' : lastPlayer.name}
+                  {lastPlayer.id === userId ? 'You' : lastPlayer.name}
                   {' · '}
                   <strong>+{previous.points}</strong>
                   <small>{summary(previous)}</small>
@@ -417,10 +465,30 @@ function Round({
 }
 
 export function BankResults({ view }: { view: BankView }) {
-  const scores = totals(view.shots);
-  return (
+  const [choice, choose] = useState(Math.max(0, view.shots.length - 1));
+  const [watching, watch] = useState(false);
+  const slots = schedule(view);
+  const scores = totals(view,slots);
+  const many = view.players.length > 2;
+  const solo = view.players.length === 1;
+  const order = view.players.map((player,seat) => ({...player,seat,left:leftGame(view,player.id)}));
+  order.sort((a,b) => Number(a.left)-Number(b.left) || scores[b.seat]-scores[a.seat]);
+  const noop = () => {};
+  if (watching) return <div className={styles.game} data-bank-phase="replay">
+    <Round turn={choice} view={view} slots={slots} mine={solo} active={false} busy={false} playing
+      aim={initial} update={noop} shootNow={noop} watch={noop} error="" done={()=>watch(false)} />
+  </div>;
+  return <>
     <table className={styles.results} aria-label="Bank Shot scores">
       {view.forfeited && <caption>{view.players.find((p) => p.id === view.forfeited)?.name} left the match.</caption>}
+      {many ? <>
+        <thead><tr><th>Player</th><th>By table</th><th>Total</th></tr></thead>
+        <tbody>{order.map(p=><tr key={p.id}>
+          <th scope="row">{p.name}</th>
+          <td className={styles.breakdown}>{view.shots.filter((_,i)=>slots[i].seat===p.seat).map(s=>s.points).join(' · ') || '—'}</td>
+          <td>{p.left?'Left':scores[p.seat]}</td>
+        </tr>)}</tbody>
+      </> : <>
       <thead>
         <tr>
           <th>Table</th>
@@ -430,11 +498,11 @@ export function BankResults({ view }: { view: BankView }) {
         </tr>
       </thead>
       <tbody>
-        {Array.from({ length: Math.ceil(view.shots.length / 2) }, (_, i) => (
+        {Array.from({ length: Math.ceil(view.shots.length / view.players.length) }, (_, i) => (
           <tr key={i}>
-            <th>{tableFor(view, i * 2).name}</th>
-            {[0, 1].map((j) => (
-              <td key={j}>{view.shots[i * 2 + j]?.points ?? '—'}</td>
+            <th>{tableAt(view, {table:i, seat:0}).name}</th>
+            {view.players.map((p,j) => (
+              <td key={p.id}>{view.shots[i * view.players.length + j]?.points ?? '—'}</td>
             ))}
           </tr>
         ))}
@@ -442,10 +510,18 @@ export function BankResults({ view }: { view: BankView }) {
       <tfoot>
         <tr>
           <th>Total</th>
-          <td>{scores[0]}</td>
-          <td>{scores[1]}</td>
+          {scores.map((points,i)=><td key={i}>{points}</td>)}
         </tr>
       </tfoot>
+      </>}
     </table>
-  );
+    {!!view.shots.length && <div className={styles.archive}>
+      <select className="input" aria-label="Choose a shot" value={choice} onChange={e=>choose(Number(e.currentTarget.value))}>
+        {view.shots.map((s,i)=><option key={i} value={i}>
+          {slots[i].table+1} · {solo ? tableAt(view, slots[i]).name : view.players[slots[i].seat].name} · +{s.points}
+        </option>)}
+      </select>
+      <button type="button" className="btn-secondary" onClick={()=>watch(true)}>Replay shot</button>
+    </div>}
+  </>;
 }

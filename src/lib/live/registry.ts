@@ -20,7 +20,7 @@ export const ENGINES: Record<LiveType, LiveEngine<LiveBase, unknown>> = {
   whot: whotEngine as unknown as LiveEngine<LiveBase, unknown>,
 };
 
-// These games share the two-player room contract. Select rules from the trusted game row.
+// These games share the untimed room contract. Select rules from the trusted game row.
 const pairEngines = new Map<string, LiveEngine<LiveBase, unknown>>([
   ['between-us', pairEngine('heart')],
   ['tidebound', pairEngine('grid')],

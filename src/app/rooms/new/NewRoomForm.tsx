@@ -6,7 +6,8 @@ import RoomHeading from '@/components/room/RoomHeading';
 import Link from 'next/link';
 import styles from '@/components/room/RoomWelcome.module.css';
 import { playerRange, roomInstructions, roundUnit } from '@/lib/room-settings';
-import { spotlightEligible, isTurnBased } from '@/lib/game-utils';
+import { PRACTICE_GAMES } from '@/lib/game-library';
+import { spotlightEligible, isTurnBased, roomCapacity } from '@/lib/game-utils';
 import { TRUTH_OR_DARE_VIBES } from '@/lib/truth-or-dare';
 import { BATTLE_DIFFICULTY_LABELS } from '@/lib/fortress/rooms';
 import { isLiveType } from '@/lib/live/types';
@@ -31,7 +32,11 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
   const [busy, setBusy] = useState(false);
   const [liveOptions, setLiveOptions] = useState<LiveOptions>(defaultLiveOptions);
 
+  const [limit, setLimit] = useState<number | null>(null);
   const game = games.find((g) => g.slug === gameSlug);
+  const capacity = roomCapacity(game?.type, game?.slug);
+  const adjustable = game?.type === 'guess' || (game?.type === 'duet' && capacity > 2);
+  const seatLimit = adjustable ? limit ?? capacity : undefined;
   const defaultTimer = ['mystery-card', 'reverse-definition', 'mental-math-duel'].includes(gameSlug)
     ? '15' : gameSlug === 'word-chain' ? '12' : 'off';
   const timer = timerChoice?.slug === gameSlug ? timerChoice.value : defaultTimer;
@@ -66,6 +71,7 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
 
   function chooseGame(slug: string) {
     setGameSlug(slug);
+    setLimit(null);
     setDifficultyChoice(null);
     setTimerChoice(null);
     setRounds(games.find(g=>g.slug===slug)?.type === 'guess' ? '3' : '10');
@@ -85,8 +91,9 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
       const res = await fetch('/api/rooms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(liveType ? { gameId: game.id, isPublic, ...liveRequest(liveType, liveOptions) } : {
+        body: JSON.stringify(liveType ? { gameId: game.id, isPublic, seatLimit, ...liveRequest(liveType, liveOptions) } : {
           gameId: game.id,
+          seatLimit,
           difficulty,
           ...(isMemory && theme ? { setup: { theme } } : {}),
           totalRounds: Number(selectedRounds),
@@ -134,6 +141,13 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
         </div>
         {!game && !loadError && !!games.length && <p role="alert" className="mt-3 text-sm text-amber-200">That game is unavailable. Choose another to continue.</p>}
         {game && <div key={gameSlug} className={styles.options}>
+        {adjustable && <>
+          <label className="field-label" htmlFor="seats">Maximum players</label>
+          <select id="seats" className="input" value={seatLimit} onChange={(e) => setLimit(Number(e.target.value))}>
+            {Array.from({ length: capacity - 1 }, (_, i) => <option key={i} value={i + 2}>{i + 2} players</option>)}
+          </select>
+          <p className="mt-2 text-sm text-white/70">Includes you. {game.type === 'guess' ? 'Start whenever you’re ready.' : 'Start with two or more players.'}</p>
+        </>}
         {isBattle && <>
           <label className="field-label" htmlFor="battle-mode">Battle mode</label>
           <select id="battle-mode" className="input" value={battleMode} onChange={(e) => setBattleMode(e.target.value === 'coop' ? 'coop' : 'duel')}>
@@ -276,6 +290,7 @@ export default function NewRoomForm({ games, initialSlug, loadError }: {
         <button className="btn mt-5" disabled={busy || loading || !!loadError || !game}>
           {busy ? 'Creating…' : 'Create room →'}
         </button>
+        {PRACTICE_GAMES.some(item => item.slug === gameSlug) && <Link className="btn-secondary mt-3" href={`/play/${gameSlug}`}>Play solo</Link>}
       </form>
       <Link href="/games#online" className="setup-back setup-back-mobile">← Back to games</Link>
     </div>

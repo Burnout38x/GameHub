@@ -2,9 +2,11 @@ import { isRecord, seeded, shuffled, topScorers, type LiveBase, type LiveEngine 
 import { gameLength } from '../duet/types';
 import { prompts, topics, words } from './cards';
 import {
-  availablePoints,
+  attemptWord,
+  fresh,
+  islands,
+  claim,
   captain,
-  moves,
   territory,
   type Entry,
   type Islands,
@@ -19,6 +21,7 @@ interface State extends LiveBase {
   total: number;
   scores: number[];
   forfeited: string | null;
+  left?: string[];
   seen: string[];
   cards: string[];
   answer: string | null;
@@ -29,20 +32,10 @@ interface State extends LiveBase {
   puzzles: string[];
 }
 
-const fresh = (): Entry => ({ attempts: [], clue: false, letter: false, points: null });
-const complete = (state: State) => state.entries.every((e) => e.points !== null);
+const active = (state: State, i: number) => !state.left?.includes(state.players[i].id);
+const complete = (state: State) => state.entries.every((e, i) => !active(state, i) || e.points !== null);
 const wordAt = (state: State) => words.find((w) => w.id === state.cards[state.round])!;
-const sorted = (letters: string) => [...letters].sort().join('');
-
-function islands(random: () => number): Islands {
-  const side = [0, ...shuffled([1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4], random)];
-  const owners = Array(25).fill(-1);
-  owners[0] = 0;
-  owners[24] = 1;
-  return { owners, values: [...side, 3, ...side.reverse()], ferries: [true, true], last: null };
-}
-
-function scramble(word: string, random: () => number) {
+export function scramble(word: string, random: () => number) {
   let best = word,
     fixed = word.length;
   for (let i = 0; i < 16 && fixed; i++) {
@@ -82,7 +75,7 @@ function deal(variant: PairVariant, total: number, history: string[], random: ()
 
 function view(state: State, viewer: string): PairView {
   const { kind, variant, players, version, round, total, scores, ended, forfeited } = state;
-  const common = { kind, variant, players, version, round, total, scores, ended, forfeited };
+  const common = { left: state.left, kind, variant, players, version, round, total, scores, ended, forfeited };
   if (variant === 'grid') return { ...common, board: state.board };
   if (variant === 'heart') {
     const { text, topic } = prompts.find((p) => p.id === state.cards[round])!;
@@ -101,7 +94,7 @@ function view(state: State, viewer: string): PairView {
       locked: state.entries.map((e) => e.points !== null),
       ready: state.ready,
       result: complete(state)
-        ? { answer: card.answer, points: state.entries.map((e) => e.points!), clue: card.clue }
+        ? { answer: card.answer, points: state.entries.map((e) => e.points ?? 0), clue: card.clue }
         : null,
     },
   };
@@ -135,17 +128,32 @@ function applyHeart(s: State, seat: number, move: Record<string, unknown>) {
   step(s);
 }
 
+function skipDepartures(s: State) {
+  while (!s.ended && !active(s, captain(s.round, s.players.length))) step(s);
+}
 function applyGrid(s: State, seat: number, move: Record<string, unknown>) {
   const board = s.board!;
-  const { normal, jump } = moves(board, seat);
-  const cell = move.cell;
-  if (captain(s.round) !== seat || move.type !== 'claim' || typeof cell !== 'number') return 'Wait for your move.';
-  if (jump.includes(cell)) board.ferries[seat] = false;
-  else if (!normal.includes(cell)) return 'Choose an open, reachable island.';
-  board.owners[cell] = seat;
-  board.last = cell;
+  if (captain(s.round, s.players.length) !== seat || move.type !== 'claim' || typeof move.cell !== 'number')
+    return 'Wait for your move.';
+  if (!claim(board, seat, move.cell)) return 'Choose an open, reachable island.';
   s.scores = s.players.map((_, i) => territory(board, i));
   step(s);
+  skipDepartures(s);
+}
+function advanceWord(s: State) {
+  if (!s.ready.every((ready, i) => ready || !active(s, i))) return;
+  step(s);
+  if (!s.ended) {
+    s.entries = s.players.map(fresh);
+    s.ready = s.players.map(() => false);
+  }
+}
+function scoreWord(s: State) {
+  if (!complete(s)) return;
+  s.entries.forEach((entry, i) => {
+    if (active(s, i)) s.scores[i] += entry.points!;
+  });
+  if (s.round + 1 === s.total) s.ended = true;
 }
 
 function applyWord(s: State, seat: number, move: Record<string, unknown>) {
@@ -156,47 +164,31 @@ function applyWord(s: State, seat: number, move: Record<string, unknown>) {
   if (complete(s)) {
     if (move.type !== 'next' || s.ready[seat]) return 'Wait for the next word.';
     s.ready[seat] = true;
-    if (s.ready.every(Boolean)) {
-      step(s);
-      if (!s.ended) {
-        s.entries = [fresh(), fresh()];
-        s.ready = [false, false];
-      }
-    }
+    advanceWord(s);
     return;
   }
-  if (mine.points !== null) return 'Your word is locked.';
-  if (move.type === 'clue' && !mine.clue) mine.clue = true;
-  else if (move.type === 'letter' && !mine.letter) mine.letter = true;
-  else if (move.type === 'pass') mine.points = 0;
-  else if (move.type === 'solve') {
-    const text = typeof move.text === 'string' ? move.text.trim().toLowerCase() : '';
-    if (sorted(text) !== sorted(card.answer)) return 'Use every letter exactly once.';
-    if (mine.attempts.includes(text)) return 'Already tried. Rearrange the letters.';
-    const points = availablePoints(mine);
-    mine.attempts.push(text);
-    if (text === card.answer) mine.points = points;
-    else if (mine.attempts.length >= 3) mine.points = 0;
-  } else return 'That option is unavailable.';
-  if (complete(s)) {
-    s.entries.forEach((entry, i) => {
-      s.scores[i] += entry.points!;
-    });
-    if (s.round + 1 === s.total) s.ended = true;
-  }
+  const error = attemptWord(mine, move, card.answer);
+  if (error) return error;
+  scoreWord(s);
 }
 
 export function pairEngine(variant: PairVariant): LiveEngine<State, { seen: string[] }> {
+  const maxPlayers = { heart: 2, grid: 4, word: 10 }[variant];
   return {
     type: 'duet',
     minPlayers: 2,
-    maxPlayers: 2,
+    maxPlayers,
     parseSetup: (raw) => ({
       seen: isRecord(raw) && Array.isArray(raw.seen) ? raw.seen.filter((x) => typeof x === 'string') : [],
     }),
     create({ players, rounds, setup, seed }) {
-      if (players.length !== 2 || players[0].id === players[1].id) return { error: 'Invite a second player.' };
-      const total = gameLength(rounds) / (variant === 'word' ? 2 : 1);
+      if (
+        players.length < 2 ||
+        players.length > maxPlayers ||
+        new Set(players.map((p) => p.id)).size !== players.length
+      )
+        return { error: 'Check the player list.' };
+      const total = (gameLength(rounds) / 2) * (variant === 'grid' ? players.length : variant === 'heart' ? 2 : 1);
       const random = seeded(seed);
       return {
         kind: 'duet',
@@ -205,15 +197,15 @@ export function pairEngine(variant: PairVariant): LiveEngine<State, { seen: stri
         players,
         round: 0,
         total,
-        scores: [0, 0],
+        scores: players.map(() => 0),
         ended: false,
         forfeited: null,
         ...deal(variant, total, setup.seen, random),
         answer: null,
         verdict: null,
-        entries: [fresh(), fresh()],
-        ready: [false, false],
-        ...(variant === 'grid' ? { board: islands(random) } : {}),
+        entries: players.map(fresh),
+        ready: players.map(() => false),
+        ...(variant === 'grid' ? { board: islands(random, players.length) } : {}),
       };
     },
     parse(raw) {
@@ -222,7 +214,9 @@ export function pairEngine(variant: PairVariant): LiveEngine<State, { seen: stri
         raw.kind !== 'duet' ||
         raw.variant !== variant ||
         !Array.isArray(raw.players) ||
-        raw.players.length !== 2 ||
+        raw.players.length < 2 ||
+        raw.players.length > maxPlayers ||
+        (raw.left !== undefined && !Array.isArray(raw.left)) ||
         !Array.isArray(raw.cards) ||
         !Number.isSafeInteger(raw.version) ||
         typeof raw.round !== 'number' ||
@@ -230,7 +224,13 @@ export function pairEngine(variant: PairVariant): LiveEngine<State, { seen: stri
         typeof raw.total !== 'number' ||
         raw.round < 0 ||
         raw.round >= raw.total ||
-        !Array.isArray(raw.scores)
+        !Array.isArray(raw.scores) ||
+        raw.scores.length !== raw.players.length ||
+        (variant === 'word' &&
+          (!Array.isArray(raw.entries) ||
+            raw.entries.length !== raw.players.length ||
+            !Array.isArray(raw.ready) ||
+            raw.ready.length !== raw.players.length))
       )
         return null;
       if (
@@ -249,6 +249,7 @@ export function pairEngine(variant: PairVariant): LiveEngine<State, { seen: stri
       if (
         state.ended ||
         seat === -1 ||
+        state.left?.includes(id) ||
         !isRecord(move) ||
         move.round !== state.round ||
         (variant !== 'word' && move.version !== state.version)
@@ -267,7 +268,17 @@ export function pairEngine(variant: PairVariant): LiveEngine<State, { seen: stri
     },
     advance: (state) => ({ state, changed: false }),
     remove(state, id) {
-      if (state.ended || !state.players.some((p) => p.id === id)) return { state, changed: false };
+      if (state.ended || state.left?.includes(id) || !state.players.some((p) => p.id === id))
+        return { state, changed: false };
+      if (state.players.length - (state.left?.length ?? 0) > 2) {
+        const s = structuredClone(state);
+        s.left = [...(s.left ?? []), id];
+        s.version++;
+        if (variant === 'grid') skipDepartures(s);
+        else if (complete(state)) advanceWord(s);
+        else scoreWord(s);
+        return { state: s, changed: true };
+      }
       return {
         state: { ...state, version: state.version + 1, ended: true, forfeited: id, answer: null },
         changed: true,
@@ -275,15 +286,18 @@ export function pairEngine(variant: PairVariant): LiveEngine<State, { seen: stri
     },
     settle(state) {
       if (!state.ended) return null;
-      const scores = Object.fromEntries(state.players.map((p, i) => [p.id, state.scores[i]]));
+      const scores = Object.fromEntries(
+        state.players.map((p, i) => [p.id, state.scores[i]] as const).filter(([id]) => !state.left?.includes(id)),
+      );
       return {
         scores,
-        winners: state.forfeited
-          ? state.players.filter((p) => p.id !== state.forfeited).map((p) => p.id)
-          : topScorers(scores),
+        winners: state.forfeited ? Object.keys(scores).filter((id) => id !== state.forfeited) : topScorers(scores),
       };
     },
-    rounds: (s) => s.total * (variant === 'word' ? 2 : 1),
-    progressed: (s) => s.round > 0 || s.answer !== null || (variant === 'word' && complete(s)),
+    rounds: (s) => (s.total * 2) / (variant === 'grid' ? s.players.length : variant === 'heart' ? 2 : 1),
+    progressed: (s) =>
+      variant === 'grid'
+        ? s.board?.last != null
+        : s.round > 0 || s.answer !== null || (variant === 'word' && complete(s)),
   };
 }

@@ -94,9 +94,11 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
       const saved = await saveLive(update.state.ended ? ctx : { ...ctx, players: remaining }, liveCtx, update.state);
       if (saved === 'error') return jsonError('Could not leave the game. Please retry.', 500);
       if (saved === 'conflict') return jsonError('This game changed. Please refresh.', 409);
+      // A departure can finish the final shared word or skip the last unplayed turn.
+      // Keep the rematch button available to a player still in the room.
+      if (room.host_id === userId) await admin.from('rooms').update({ host_id: remaining[0].profile_id }).eq('id', room.id);
       if (saved === 'finished') return NextResponse.json({ ok: true, closed: true });
       await admin.from('room_players').delete().eq('id', me.id);
-      if (room.host_id === userId) await admin.from('rooms').update({ host_id: remaining[0].profile_id }).eq('id', room.id);
       return NextResponse.json({ ok: true });
     }
   }

@@ -12,15 +12,31 @@ interface Props {
   send: Send;
 }
 
+const flags = ['◆', '●', '▲', '■'];
 function Totals({ view, seat }: { view: PairView; seat?: number }) {
   return (
     <ol className={styles.totals} aria-label="Scores">
       {view.players.map(({ id, name }, i) => (
-        <li key={id}>
-          <i aria-hidden="true">{i === 0 ? '◆' : '●'}</i>
+        <li
+          key={id}
+          data-left={view.left?.includes(id)}
+          data-seat={i}
+          aria-current={
+            view.board && !view.ended && captain(view.round, view.players.length) === i ? 'step' : undefined
+          }
+        >
+          <i aria-hidden="true">
+            {view.board
+              ? flags[i]
+              : view.word
+                ? (view.word.result ? view.word.ready[i] : view.word.locked[i])
+                  ? '✓'
+                  : i + 1
+                : flags[i]}
+          </i>
           <span>
             {name}
-            {seat === i ? ' · You' : ''}
+            {view.left?.includes(id) ? ' · Left' : seat === i && name !== 'You' ? ' · You' : ''}
           </span>
           <strong>{view.scores[i]}</strong>
         </li>
@@ -122,28 +138,43 @@ function Heart({ view, seat, send, busy }: Props) {
 function MapBoard({ view, seat, busy, send }: Props) {
   const [ferry, setFerry] = useState(false);
   const board = view.board!;
-  const current = captain(view.round);
+  const seats = view.players.length;
+  const n = Math.sqrt(board.values.length);
+  const current = captain(view.round, seats);
   const mine = current === seat && !view.ended;
   const { normal, jump, rescue } = moves(board, seat);
   const owned = lines(board, seat);
-  const turn = view.round + 1 < view.total && captain(view.round + 1) === current;
+  let next = view.round + 1;
+  while (next < view.total && view.left?.includes(view.players[captain(next, seats)].id)) next++;
+  const turn = next < view.total && captain(next, seats) === current;
   return (
     <>
       {!view.ended && (
         <p role="status">
           <b>{mine ? 'Your move' : view.players[current].name + ' to move'}</b>
-          {turn ? ' · 2 moves in a row' : view.round + 1 === view.total ? ' · Last move' : ' · 1 move'}
+          {turn ? ' · 2 moves in a row' : next === view.total ? ' · Last move' : ''}
         </p>
       )}
-      <div className={styles.ocean} aria-label="Islands">
+      <div
+        className={styles.ocean}
+        aria-label="Islands"
+        style={{ gridTemplateColumns: `repeat(${n},minmax(0,1fr))` }}
+        data-fleets={seats}
+      >
         {board.values.map((value, i) => {
           const owner = board.owners[i];
+          if (owner === -2) return <span key={i} aria-hidden="true" />;
+          const shift = (n - 1 - Math.floor(i / n)) / 2;
           const can = mine && (ferry ? jump : normal).includes(i);
-          const title = String.fromCharCode(65 + (i % 5)) + (Math.floor(i / 5) + 1);
+          const title = String.fromCharCode(65 + (i % n)) + (Math.floor(i / n) + 1);
           return (
             <button
               key={i}
+              style={
+                seats === 3 ? { transform: `translateX(calc(${shift * 100}% + ${shift} * var(--gap)))` } : undefined
+              }
               data-cell={i}
+              data-left={owner >= 0 && view.left?.includes(view.players[owner].id)}
               data-owner={owner}
               data-value={value}
               data-last={board.last === i}
@@ -154,7 +185,7 @@ function MapBoard({ view, seat, busy, send }: Props) {
               onClick={() => send('claim', { cell: i })}
             >
               <span>{value || '⚓'}</span>
-              {owner !== -1 && <i aria-hidden="true">{owner ? '●' : '◆'}</i>}
+              {owner !== -1 && <i aria-hidden="true">{flags[owner]}</i>}
             </button>
           );
         })}
@@ -179,7 +210,9 @@ function MapBoard({ view, seat, busy, send }: Props) {
               ? 'Surrounded! Sail to any open island.'
               : ferry
                 ? 'Tap a highlighted island to jump two spaces.'
-                : 'Claim adjacent islands. Own three in a row or column for +3. Your ferry jumps two spaces once.'}
+                : seats === 3
+                  ? 'Own three in a row or along either diagonal for +3. The anchor counts.'
+                  : 'Own three in a row or column for +3. Your anchor counts. The ferry jumps two spaces once.'}
           </p>
         </>
       )}
@@ -195,11 +228,13 @@ function Reveal({ view }: { view: PairView }) {
       <h2>{result.answer}</h2>
       <p>{result.clue}</p>
       <div>
-        {view.players.map((player, i) => (
-          <span key={player.id}>
-            {player.name} <strong>+{result.points[i]}</strong>
-          </span>
-        ))}
+        {view.players.map((player, i) =>
+          view.left?.includes(player.id) ? null : (
+            <span key={player.id}>
+              {player.name} <strong>+{result.points[i]}</strong>
+            </span>
+          ),
+        )}
       </div>
     </section>
   );
@@ -211,7 +246,10 @@ function Vault({ view, seat, busy, send }: Props) {
   const [text, setText] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [offset, setOffset] = useState(0);
-  const partner = view.players[1 - seat].name;
+  const waiting = view.players.filter(
+    (p, i) => !view.left?.includes(p.id) && !(word.result ? word.ready[i] : word.locked[i]),
+  );
+  const partner = waiting.length === 1 ? waiting[0].name : waiting.length + ' players';
   if (word.result)
     return (
       <>
@@ -226,7 +264,7 @@ function Vault({ view, seat, busy, send }: Props) {
       <section className={styles.reveal}>
         <b>{mine.points ? 'Vault opened' : 'Vault sealed'}</b>
         <h2>+{mine.points}</h2>
-        <p role="status">Waiting for {partner}. The word stays hidden until both players finish.</p>
+        <p role="status">Waiting for {partner}. The word stays hidden until everyone finishes.</p>
       </section>
     );
   const order = [...(letters.slice(offset) + letters.slice(0, offset))];
@@ -346,7 +384,7 @@ export default function PairPlay({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
-  const seat = view.players[0].id === userId ? 0 : 1;
+  const seat = view.players.findIndex((player) => player.id === userId);
   const entry = view.word?.mine;
   const sequence = entry ? entry.attempts.length + Number(entry.clue) + Number(entry.letter) : undefined;
   const send: Send = async (type, data = {}) => {
@@ -370,17 +408,39 @@ export default function PairPlay({
       }
     }
   };
-  const props = { view, seat, busy, send };
+  if (seat < 0) return null;
+  return <PairBoard view={view} seat={seat} busy={busy} send={send} error={error} />;
+}
+
+export function PairBoard({ error, ...props }: Props & { error?: string }) {
+  const { view, seat } = props;
+  const entry = view.word?.mine;
   const game = { heart: 'Between Us', grid: 'Tidebound', word: 'Word Vault' }[view.variant];
   return (
     <section className={styles.game} data-pair={view.variant} data-round={view.round} aria-label={game}>
       <header>
-        <h2>{game}</h2>
+        <h2>{game}{view.players[0].id === 'solo' ? ' · Solo' : ''}</h2>
         <b>
           {{ heart: 'Card', grid: 'Move', word: 'Word' }[view.variant]} {view.round + 1} / {view.total}
         </b>
       </header>
-      <Totals view={view} seat={seat} />
+      {view.word && view.players.length > 4 ? (
+        <details className={styles.roster}>
+          <summary>
+            Score {view.scores[seat]} ·{' '}
+            {
+              view.players.filter(
+                (p, i) =>
+                  !view.left?.includes(p.id) && (view.word!.result ? view.word!.ready[i] : view.word!.locked[i]),
+              ).length
+            }{' '}
+            of {view.players.length - (view.left?.length ?? 0)} {view.word.result ? 'ready' : 'finished'}
+          </summary>
+          <Totals view={view} seat={seat} />
+        </details>
+      ) : (
+        <Totals view={view} seat={seat} />
+      )}
       {view.variant === 'heart' ? (
         <Heart key={view.round} {...props} />
       ) : view.variant === 'grid' ? (

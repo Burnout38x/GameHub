@@ -86,9 +86,17 @@ export function gameCover(slug: string) {
   return coverSlugs.has(slug) ? `/covers/${slug}.webp` : '/brand/game-night.webp';
 }
 
-// These three routes are bundled with the app. A failed catalog query shouldn't
+// These routes are bundled with the app. A failed catalog query shouldn't
 // hide them. A successful query still respects the administrator's active list.
+export const PRACTICE_GAMES = [
+  { slug: 'animal-guess', name: 'Animal Guess Battle', emoji: '🐾', description: 'Identify a hidden animal with as few clues as possible.' },
+  { slug: 'number-guess', name: 'Number Guess Battle', emoji: '🔢', description: 'Find the hidden number with higher and lower hints.' },
+  { slug: 'bank-shot-bay', name: 'Bank Shot Bay', emoji: '🎯', description: 'Use the rails to bank the puck into the scoring rings.' },
+  { slug: 'tidebound', name: 'Tidebound', emoji: '⛵', description: 'Outplay a computer fleet for control of the islands.' },
+  { slug: 'word-vault', name: 'Word Vault', emoji: '🔐', description: 'Solve the scramble in three tries. Hints cost points.' },
+];
 export const SOLO_FALLBACK = [
+  ...PRACTICE_GAMES,
   { slug: 'whot', name: 'Whot!', emoji: '🃏', description: 'Match shapes and numbers against the Machine. Empty your hand first.' },
   { slug: 'fortress-feud', name: 'Fortress Feud', emoji: '🏰', description: 'Build a fortress and aim your shots in a quick battle or campaign.' },
   { slug: 'pocket-paradise', name: 'Pocket Paradise', emoji: '🏡', description: 'Build a neighborhood and fulfill resident wishes in twenty moves.' },

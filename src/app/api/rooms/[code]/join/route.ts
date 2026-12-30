@@ -14,9 +14,9 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   if (me) return NextResponse.json({ ok: true }); // already in — rejoin
   if (room.status !== 'lobby') return jsonError('Game already started', 409);
   if (ctx.game.slug === RETIRED_AFTER_DARK) return jsonError(AFTER_DARK_NOTICE, 410);
-  const maxPlayers = roomCapacity(ctx.game.type);
+  const maxPlayers = roomCapacity(ctx.game.type, ctx.game.slug, room.seat_limit);
   if (ctx.players.length >= maxPlayers)
-    return jsonError(maxPlayers === 2 ? 'This game is for exactly 2 players' : `Room is full (max ${maxPlayers})`, 409);
+    return jsonError(`Room is full (max ${maxPlayers})`, 409);
 
   const { data: profile } = await admin
     .from('profiles')
