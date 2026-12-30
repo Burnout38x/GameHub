@@ -11,6 +11,7 @@ assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(app.hostname) && app.prot
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
 const guest = await request.newContext();
 const mail = [];
+let legacyCookieName;
 const exchanges = [];
 const updates = [];
 const errors = [];
@@ -33,13 +34,16 @@ async function auth(route, url) {
   if (path === 'POST /auth/v1/recover') {
     const { email, code_challenge, code_challenge_method } = req.postDataJSON();
     assert.match(email, /@example\.invalid$/);
-    assert.equal(code_challenge_method, 's256');
+    assert.equal(code_challenge_method, null);
+    assert.equal(code_challenge, null);
+    legacyCookieName = 'sb-' + url.hostname.split('.')[0] + '-auth-token-code-verifier';
     const callback = new URL(url.searchParams.get('redirect_to'));
     assert.equal(callback.origin, app.origin);
     assert.equal(callback.pathname, '/reset-password');
     const code = 'mock-' + mail.length;
-    callback.searchParams.set('code', code);
-    mail.push({ code, email, callback: callback.href, challenge: code_challenge });
+    const session = emailSession(code,email);
+    callback.hash = session;
+    mail.push({ code, email, callback: callback.href });
     if (mail.length === 1) return reply(500, { message: 'Error sending recovery email' });
     return reply(200, {});
   }
@@ -56,7 +60,14 @@ async function auth(route, url) {
     sessions.set('Bearer ' + token, user);
     return reply(200, { access_token: token, refresh_token: 'mock-refresh', token_type: 'bearer', expires_in: 3600, user });
   }
-  if (path === 'POST /auth/v1/logout') return route.fulfill({ status: 204, headers });
+  if (path === 'POST /auth/v1/logout') {
+    assert.equal(url.searchParams.get('scope'), 'local');
+    sessions.delete(req.headers().authorization);
+    return route.fulfill({ status: 204, headers });
+  }
+  if (path === 'GET /auth/v1/user' && !sessions.has(req.headers().authorization)) {
+    return reply(401,{ message: 'Invalid session', error_code: 'session_not_found' });
+  }
   const user = sessions.get(req.headers().authorization);
   if (path === 'PUT /auth/v1/user') {
     updates.push(user?.id);
@@ -64,6 +75,26 @@ async function auth(route, url) {
   }
   if (user && (path === 'PUT /auth/v1/user' || path === 'GET /auth/v1/user')) return reply(200, user);
   throw new Error('Unexpected auth call: ' + path);
+}
+
+// Only the fake Auth server accepts these synthetic bearer tokens.
+function emailSession(id,email,method='otp',seconds=3600) {
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const payload = { sub:id, exp:Math.floor(Date.now()/1000)+seconds, amr:[{method}] };
+  const token = [encode({alg:'HS256',typ:'JWT'}),encode(payload),'bW9jaw'].join('.');
+  sessions.set('Bearer ' + token,{id,email,role:'authenticated',app_metadata:{},user_metadata:{}});
+  return new URLSearchParams({type:'recovery',access_token:token,refresh_token:'mock-refresh',token_type:'bearer',expires_in:'3600'}).toString();
+}
+
+async function legacyLink(page,email) {
+  const code = 'legacy-' + mail.length;
+  const verifier = 'example-legacy-verifier'.padEnd(64, 'x');
+  const value = 'base64-' + Buffer.from(JSON.stringify(verifier+'/recovery')).toString('base64url');
+  await page.context().addCookies([{name:legacyCookieName,value,url:app.origin}]);
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const message = { code, email, callback:app.origin + '/reset-password?code=' + code,challenge };
+  mail.push(message);
+  return message;
 }
 
 async function profile() {
@@ -110,7 +141,7 @@ async function requestLink(page, email) {
   }
   const status = page.locator('main').getByRole('status');
   assert.match(await status.innerText(), /if an account/i);
-  assert.match(await status.innerText(), /same browser/i);
+  assert.match(await status.innerText(), /another phone or browser/i);
   assert.ok(await page.getByRole('button', { name: 'Request another link' }).isEnabled());
   assert.equal(mail.at(-1).email, email);
   return mail.at(-1);
@@ -129,7 +160,7 @@ async function blocked(page, url) {
 async function openLink(page, message) {
   await page.goto(message.callback);
   await save(page).waitFor();
-  assert.equal(exchanges.filter(code => code === message.code).length, 1);
+  assert.equal(exchanges.filter(code => code === message.code).length, message.challenge ? 1 : 0);
   assert.equal(await fields(page).count(), 2);
   assert.equal(page.url(), app.origin + '/reset-password');
   assert.ok((await page.locator('main').innerText()).includes(message.email));
@@ -140,8 +171,9 @@ async function openLink(page, message) {
 try {
   const original = await profile();
   const isolated = await profile();
-  const first = await requestLink(original, 'player@example.invalid');
+  const fresh = await requestLink(original, 'player@example.invalid');
   assert.equal(mail.length, 2);
+  const first = await legacyLink(original, 'player@example.invalid');
   await blocked(isolated, first.callback);
   assert.deepEqual(exchanges, [], 'A browser without the verifier tried to consume the link');
   await openLink(original, first);
@@ -155,14 +187,14 @@ try {
   await blocked(tab, '/reset-password#error=access_denied&error_code=otp_expired');
   await blocked(tab, first.callback);
   assert.deepEqual(exchanges, [first.code], 'A used link was exchanged twice');
-  const expired = await requestLink(tab, first.email);
+  const expired = await legacyLink(tab, first.email);
   expired.expired = true;
   await blocked(tab, expired.callback);
   assert.deepEqual(exchanges, [first.code, expired.code]);
   assert.deepEqual(updates, []);
   await tab.close();
 
-  const second = await requestLink(isolated, 'teammate@example.invalid');
+  const second = await legacyLink(isolated, 'teammate@example.invalid');
   await openLink(isolated, second);
   // Simulate a change of account in another tab after the form was opened.
   await isolated.context().addCookies(cookies);
@@ -183,8 +215,34 @@ try {
   assert.equal(await fields(original).count(), 0);
   assert.deepEqual(updates, [first.code]);
   assert.deepEqual(exchanges, [first.code, expired.code, second.code]);
+  const phone = await profile();
+  // Already signed into a different account on the phone.
+  await phone.context().addCookies(cookies);
+  const authCookies = async () => (await phone.context().cookies(app.origin))
+    .filter(c => /-auth-token(?:\.\d+)?$/.test(c.name)).map(c => c.value);
+  const before = await authCookies();
+  const rejectFragment = async hash => {
+    await phone.goto('about:blank');
+    await blocked(phone,'/reset-password#' + hash);
+  };
+  const fragment = new URL(fresh.callback).hash.slice(1);
+  await rejectFragment(fragment.replace('type=recovery','type=signup'));
+  await rejectFragment(fragment+'&type=recovery');
+  await rejectFragment(fragment+'&error_code=otp_expired');
+  await rejectFragment(emailSession('password-login',fresh.email,'password'));
+  await rejectFragment(emailSession('expired',fresh.email,'otp',-60));
+  await rejectFragment(emailSession('unknown',fresh.email).replace('bW9jaw&','bW9jaA&'));
+  await phone.goto('about:blank');
+  await openLink(phone,fresh);
+  assert.deepEqual(await authCookies(),before);
+  assert.equal(await phone.evaluate(() => localStorage.getItem('gamehub-recovery')),null);
+  await Promise.all([phone.waitForResponse(r => r.url().includes('/logout')), save(phone).click()]);
+  await phone.getByRole('heading', {name:'Password changed'}).waitFor();
+  assert.deepEqual(updates,[first.code,fresh.code]);
+  assert.deepEqual(await authCookies(),before);
+  await rejectFragment(fragment);
   assert.deepEqual(errors, []);
-  console.log('PASS recovery mail failure, retry, PKCE, isolated profile, invalid links, changed session and one successful save.');
+  console.log('PASS cross-device recovery, isolated sessions, replay, invalid links, legacy PKCE, email failure, retry and verified password saves.');
 } finally {
   await browser.close();
   await guest.dispose();

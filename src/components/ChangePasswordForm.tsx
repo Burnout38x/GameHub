@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { RecoveryAuth } from '@/lib/supabase/recovery';
 import { useState } from 'react';
 import AccountAlert from './AccountAlert';
 import PasswordInput from './PasswordInput';
@@ -10,9 +11,10 @@ type Props = {
   accountId: string;
   email?: string;
   mode: 'profile' | 'recovery';
+  recoveryAuth?: RecoveryAuth;
 };
 
-export default function ChangePasswordForm({ accountId, email, mode }: Props) {
+export default function ChangePasswordForm({ accountId, email, mode, recoveryAuth }: Props) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
@@ -30,8 +32,7 @@ export default function ChangePasswordForm({ accountId, email, mode }: Props) {
     setPhase('busy');
     setError('');
     try {
-      const { createClient } = await import('@/lib/supabase/client');
-      const { auth } = createClient();
+      const auth = recoveryAuth ?? (await import('@/lib/supabase/client')).createClient().auth;
       // Verify with Auth again because a shared device can change accounts
       // after this form was opened. Never target a user supplied by the form.
       const { data: { user }, error: checkError } = await auth.getUser();
@@ -62,6 +63,8 @@ export default function ChangePasswordForm({ accountId, email, mode }: Props) {
       setPassword('');
       setConfirm('');
       setPhase('changed');
+      // End only the temporary recovery session. Never sign out a shared phone's regular account.
+      if (recoveryAuth) void recoveryAuth.signOut({ scope: 'local' }).catch(() => {});
     } catch {
       setError(ACCOUNT_UNAVAILABLE);
       setPhase('ready');
@@ -81,7 +84,9 @@ export default function ChangePasswordForm({ accountId, email, mode }: Props) {
     <div className="account-form">
       <h1>Password changed</h1>
       <p role="status">Use your new password the next time you log in, including on your other devices.</p>
-      <p className="mt-4"><Link href={fromProfile ? '/profile' : '/games'}>{fromProfile ? 'Back to profile' : 'Continue to games'} →</Link></p>
+      <p className="mt-4">{recoveryAuth
+        ? <Link href="/login">Log in with your new password →</Link>
+        : <Link href={fromProfile ? '/profile' : '/games'}>{fromProfile ? 'Back to profile' : 'Continue to games'} →</Link>}</p>
     </div>
   );
 
