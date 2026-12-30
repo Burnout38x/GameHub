@@ -264,8 +264,9 @@ async function truthOrDare(host, guest) {
   await picker.page.getByText('😈 Dare · +2').waitFor();
   await watcher.page.getByText('😈 Dare · +2').waitFor();
   await audit(picker.page, 'truth-or-dare-card');
-  await picker.page.getByRole('button', { name: 'Completed' }).click();
-  await picker.page.getByText(/\(\+2 points\)/).waitFor();
+  assert.equal(await picker.page.getByRole('button', { name: /Completed|Approve|Deny/ }).count(), 0);
+  await watcher.page.getByRole('button', { name: 'Approve' }).click();
+  await picker.page.getByText(/· \+2 points/).waitFor();
   const scores = (await admin.from('room_players').select('profile_id, score').eq('room_id', (await roomRow(code)).id)).data;
   assert.equal(scores.find(s => s.profile_id === picker.id).score, 2);
   pass('truth or dare: pick reveals a matching card, dares score double');

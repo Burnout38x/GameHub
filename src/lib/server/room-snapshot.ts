@@ -1,4 +1,4 @@
-import { challengeBallots, challengeDecision, TWO_MINUTE } from '@/lib/two-minute';
+import { challengeBallots, challengeDecision, peerJudged } from '@/lib/two-minute';
 import type { Game, Prompt, Room, RoomPlayer, RoundAnswer } from '@/lib/types';
 import { activeAnswers } from './multiplayer-rules';
 import { hasPicked } from '@/lib/truth-or-dare';
@@ -75,9 +75,9 @@ export function sanitizeSnapshot(
       prompt.content.options = [...prompt.content.options].sort();
     }
   }
-  const judging = game.slug === TWO_MINUTE;
-  const visibleAnswers = judging ? challengeBallots(room, players, input.answers) : activeAnswers(input.answers, players);
-  if (judging && !revealed) room.round_state.challengeReady = !!challengeDecision(room, players, visibleAnswers);
+  const judging = peerJudged(game.slug);
+  const visibleAnswers = judging ? challengeBallots(room, players, input.answers, game.slug) : activeAnswers(input.answers, players);
+  if (judging && !revealed) room.round_state.challengeReady = !!challengeDecision(room, players, visibleAnswers, game.slug);
   // Keep individual ballots private after the group result is published.
   const answers = visibleAnswers.map((answer) =>
     revealed && !judging ? answer : {

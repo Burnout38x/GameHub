@@ -5,7 +5,7 @@ import type { RoomBundle } from './RoomClient';
 import { useRoundAction, useRoundDeadline } from './useRoundAction';
 import { shuffle, isTurnBased } from '@/lib/game-utils';
 
-export default function QuizPlay({ room, game, players, answers, prompt, userId, refresh }: RoomBundle) {
+export default function QuizPlay({ room, game, players, answers, prompt, userId, refresh, clockOffset }: RoomBundle) {
   const { busy, error, send } = useRoundAction({ room, refresh });
   const [showHint, setShowHint] = useState(false);
 
@@ -27,7 +27,7 @@ export default function QuizPlay({ room, game, players, answers, prompt, userId,
   const turnAnswer = answers.find((a) => a.profile_id === room.turn_player_id);
 
   const { seconds: secondsLeft, retrying } = useRoundDeadline(
-    { room, refresh }, revealed ? null : room.round_state?.deadline, 'advance',
+    { room, refresh, clockOffset }, revealed ? null : room.round_state?.deadline, 'advance',
   );
   const canAnswer = !revealed && !myAnswer && (!turnBased || isMyTurn) && secondsLeft !== 0;
   const awaitingReveal = !revealed && (turnBased ? !!turnAnswer : waitingFor === 0);

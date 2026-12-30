@@ -1,9 +1,11 @@
 'use client';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTurnClock } from '@/components/local/useTurnClock';
 import Link from 'next/link';
 import LocalSetup from '@/components/local/LocalSetup';
 import LocalProgress from '@/components/local/LocalProgress';
 import { makeProblem, type MathProblem } from '@/lib/local-games/math-gen';
+import { validateNames } from '@/lib/local-games/logic';
 
 type Phase = 'setup' | 'play' | 'result';
 
@@ -48,7 +50,7 @@ export default function MentalMathDuelPage() {
   function start() {
     const a = p1.trim();
     const b = p2.trim();
-    if (!a || !b || a.toLowerCase() === b.toLowerCase()) {
+    if (validateNames([a, b])) {
       return setError('Enter two different player names.');
     }
     setError('');
@@ -81,10 +83,11 @@ export default function MentalMathDuelPage() {
   }
 
   function answer(player: number, value: number) {
-    if (doneRef.current || locked[player] || !problem) return;
+    const remaining = secondsLeft();
+    if (!remaining || doneRef.current || locked[player] || !problem) return;
     if (value === problem.answer) {
       markDone(true);
-      const pts = 100 + timeLeft * 5;
+      const pts = 100 + remaining * 5;
       setScores((s) => s.map((v, i) => (i === player ? v + pts : v)));
       setPicked((p) => p.map((v, i) => (i === player ? value : v)));
       setStatus(`${players[player]} wins the round! +${pts} points`);
@@ -113,19 +116,9 @@ export default function MentalMathDuelPage() {
     setPhase('setup');
   }
 
-  // The clock owns ticks; input edits and score updates must not restart it.
-  const onTick = useEffectEvent(() => {
-    if (timeLeft > 1) setTimeLeft(timeLeft - 1);
-    else if (problem && !doneRef.current) {
-      setTimeLeft(0);
-      finishRound(`Time is up. The answer was ${problem.answer}.`);
-    }
+  const secondsLeft = useTurnClock(phase === 'play' && !done ? 'running' : 'stopped', round, duration, setTimeLeft, () => {
+    if (problem && !doneRef.current) finishRound(`Time is up. The answer was ${problem.answer}.`);
   });
-  useEffect(() => {
-    if (phase !== 'play' || done) return;
-    const timer = setInterval(() => onTick(), 1000);
-    return () => clearInterval(timer);
-  }, [phase, round, done]);
 
   if (phase === 'setup') {
     return (

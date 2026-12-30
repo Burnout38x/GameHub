@@ -39,6 +39,8 @@ export interface RoomBundle {
   prompt: Prompt | null;
   userId: string;
   refresh: () => void;
+  /** Milliseconds from this tab's monotonic clock to the room's server time. */
+  clockOffset?: number;
 }
 
 export default function RoomClient({ code, userId }: { code: string; userId: string }) {
@@ -70,7 +72,15 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
         headers: last && last.code === code && last.userId === userId ? { 'If-None-Match': last.tag } : {},
       });
       if (generation !== generationRef.current) return;
-      if (response.status === 304) { setError(''); return; }
+      const serverTime = Number(response.headers.get('X-Room-Time'));
+      const clockOffset = serverTime > 0 ? serverTime - performance.now() : undefined;
+      if (response.status === 304) {
+        // Mobile browsers may suspend their monotonic clocks while asleep.
+        if (clockOffset !== undefined) setBundle(previous =>
+          previous && Math.abs((previous.clockOffset ?? 0) - clockOffset) > 500 ? { ...previous, clockOffset } : previous);
+        setError('');
+        return;
+      }
       const data = await response.json().catch(() => null);
       if (generation !== generationRef.current) return;
       if ([401, 403, 404].includes(response.status)) {
@@ -84,7 +94,7 @@ export default function RoomClient({ code, userId }: { code: string; userId: str
       if (!response.ok || !data?.room) throw new Error(data?.error || 'Could not load this room. Please retry.');
       const tag = response.headers.get('etag');
       lastSnapshot.current = tag ? { code, userId, tag } : null;
-      setBundle(data);
+      setBundle({ ...data, clockOffset });
       setError('');
     } catch (cause) {
       if (controller.signal.aborted || generation !== generationRef.current) return;

@@ -5,6 +5,7 @@ import LocalSetup from '@/components/local/LocalSetup';
 import LocalProgress from '@/components/local/LocalProgress';
 import { shuffle } from '@/lib/game-utils';
 import { validateNames } from '@/lib/local-games/logic';
+import { priorRuleExample } from '@/lib/round-rules';
 import { RULES, ruleAccepts, ruleDecoys, validRuleExample, type HiddenRule } from '@/lib/local-games/rule-bank';
 import PlayersEditor from '@/components/local/PlayersEditor';
 
@@ -20,7 +21,7 @@ export default function RuleDiscovererPage() {
   const [phase, setPhase] = useState<Phase>('setup');
   const [names, setNames] = useState<string[]>(['Player 1', 'Player 2', 'Player 3']);
   const [ruleType, setRuleType] = useState('mixed');
-  const [roundCount, setRoundCount] = useState('3');
+  const [cycles, setCycles] = useState(1);
   const [error, setError] = useState('');
 
   const [players, setPlayers] = useState<string[]>([]);
@@ -33,21 +34,22 @@ export default function RuleDiscovererPage() {
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<HiddenRule[]>([]);
+  const [ruledOut, setRuledOut] = useState<string[]>([]);
   const [guessStatus, setGuessStatus] = useState('');
   const usedRef = useRef<Set<string>>(new Set());
   const nextTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => clearTimeout(nextTimeout.current ?? undefined), []);
 
-  const rounds = Number(roundCount);
+  // Each rule can be solved immediately from the starter clues. Rotate
+  // openers independently of who happened to solve the previous rule.
+  const available = RULES.filter(rule => ruleType === 'mixed' || rule.kind === ruleType);
+  const maxCycles = Math.min(3, Math.floor(available.length / names.length));
+  const openersEach = Math.min(cycles, maxCycles);
+  const rounds = openersEach * names.length;
 
   function pickRule(): HiddenRule {
-    const pool = RULES.filter((r) => ruleType === 'mixed' || r.kind === ruleType);
-    let available = pool.filter((r) => !usedRef.current.has(r.id));
-    if (!available.length) {
-      usedRef.current.clear();
-      available = pool;
-    }
-    const chosen = shuffle(available)[available.length - 1];
+    const pool = available.filter((r) => !usedRef.current.has(r.id));
+    const chosen = shuffle(pool)[pool.length - 1];
     usedRef.current.add(chosen.id);
     return chosen;
   }
@@ -55,6 +57,7 @@ export default function RuleDiscovererPage() {
   function beginRound() {
     const r = pickRule();
     setRule(r);
+    setRuledOut([]);
     setChoices(shuffle([r, ...shuffle(ruleDecoys(r)).slice(0, 3)]));
     setEvidence([
       ...r.examples.slice(0, 2).map((value) => ({ value, accepted: true, system: true })),
@@ -87,6 +90,8 @@ export default function RuleDiscovererPage() {
     if (!validRuleExample(rule.kind, value)) {
       return setStatus(rule.kind === 'number' ? 'Enter a whole number between −1 billion and 1 billion.' : 'Use only letters A–Z for a word rule.');
     }
+    const prior = priorRuleExample(rule.kind, evidence, value);
+    if (prior) return setStatus(`Already ${prior.accepted ? 'accepted' : 'rejected'}. Try a new example.`);
     const accepted = ruleAccepts(rule, value);
     setEvidence((ev) => [{ value, accepted, system: false }, ...ev]);
     setStatus(`${value} is ${accepted ? 'accepted ✅' : 'rejected ❌'}.`);
@@ -107,14 +112,14 @@ export default function RuleDiscovererPage() {
   }
 
   function submitGuess(id: string) {
-    if (!rule || guessStatus) return;
+    if (!rule || guessStatus || ruledOut.includes(id)) return;
     if (id === rule.id) {
       setScores((s) => s.map((v, i) => (i === current ? v + 100 : v)));
       setGuessStatus(`Correct! The rule was “${rule.name}”. +100 points`);
       nextTimeout.current = setTimeout(() => {
         if (round < rounds) {
           setRound(round + 1);
-          setCurrent((current + 1) % players.length);
+          setCurrent(round % players.length);
           beginRound();
           setPhase('play');
         } else {
@@ -122,6 +127,7 @@ export default function RuleDiscovererPage() {
         }
       }, 1400);
     } else {
+      setRuledOut(prev => [...prev, id]);
       setScores((s) => s.map((v, i) => (i === current ? Math.max(0, v - 10) : v)));
       setGuessStatus(scores[current] ? `Wrong rule. You lose ${Math.min(scores[current], 10)} points.` : 'Wrong rule. Pass to the next player.');
       nextTimeout.current = setTimeout(() => {
@@ -143,7 +149,7 @@ export default function RuleDiscovererPage() {
     return (
       <LocalSetup slug="rule-discoverer" onStart={start} error={error}
         rules="Test one example or guess the hidden rule. A correct guess earns 100 points. A wrong guess costs up to 10 points and passes the turn."
-        summary={<>{names.length} players · {rounds} rounds · 4 choices per rule</>}>
+        summary={<>{names.length} players · {rounds} rounds · Each player starts {openersEach === 1 ? 'once' : openersEach + ' times'}</>}>
         <span className="field-label">Players ({names.length}/6)</span>
         <PlayersEditor names={names} onChange={setNames} />
 
@@ -155,8 +161,10 @@ export default function RuleDiscovererPage() {
         </select>
 
         <label className="field-label" htmlFor="rounds">Rounds</label>
-        <select id="rounds" className="input" value={roundCount} onChange={(e) => setRoundCount(e.target.value)}>
-          {['3', '5', '7'].map((r) => <option key={r} value={r}>{r}</option>)}
+        <select id="rounds" className="input" value={rounds} onChange={(e) => setCycles(Number(e.target.value) / names.length)}>
+          {Array.from({ length: maxCycles }, (_, i) => (i + 1) * names.length).map(n =>
+            <option key={n} value={n}>{n} rules · {n / names.length} {n === names.length ? 'first turn' : 'first turns'} each</option>
+          )}
         </select>
       </LocalSetup>
     );
@@ -176,17 +184,18 @@ export default function RuleDiscovererPage() {
               <button
                 key={r.id}
                 className="option-btn"
-                disabled={!!guessStatus}
+                disabled={!!guessStatus || ruledOut.includes(r.id)}
                 onClick={() => submitGuess(r.id)}
               >
-                <strong>{r.name}</strong>
-                <div className="mt-0.5 text-sm font-normal text-white/60">{r.desc}</div>
+                <strong>{r.name}{ruledOut.includes(r.id) && ' · Ruled out'}</strong>
+                <div className="mt-0.5 text-sm font-normal text-white/80">{r.desc}</div>
               </button>
             ))}
           </div>
           {!guessStatus && <button className="btn-secondary mt-4" onClick={() => setPhase('play')}>Review evidence</button>}
           {guessStatus && <div role="status" className="mt-4 text-sm font-bold text-white/85">{guessStatus}</div>}
         </div>
+        <button className="btn-danger mt-4" onClick={quit}>End game</button>
       </div>
     );
   }
@@ -213,7 +222,7 @@ export default function RuleDiscovererPage() {
             placeholder={rule?.kind === 'number' ? 'Enter a whole number' : 'Enter a word using A–Z'}
             value={input}
             disabled={busy}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => { setInput(e.target.value); setStatus(''); }}
           />
           <button type="submit" className="btn-secondary !py-3" disabled={busy}>Test example</button>
         </form>

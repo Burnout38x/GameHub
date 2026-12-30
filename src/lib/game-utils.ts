@@ -1,3 +1,5 @@
+import { peerJudged } from './two-minute';
+
 export function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -41,7 +43,7 @@ export function deadlinePassed(deadline: string | null | undefined, now: number 
 
 /** Minimum roster for online play. Solo practice is launched separately. */
 export function minimumRoomPlayers(type: string, slug?: string): number {
-  if (slug === 'would-you-rather' || slug === 'two-minute-challenge') return 2;
+  if (slug === 'would-you-rather' || peerJudged(slug)) return 2;
   return ['predict', 'battle', 'market', 'rule', 'chain', 'dilemma', 'whot', 'duet', 'postcard', 'lagoon', 'racing'].includes(type) ? 2 : 1;
 }
 

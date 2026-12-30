@@ -1,12 +1,13 @@
 'use client';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTurnClock } from '@/components/local/useTurnClock';
 import { LocalResults, LocalScores } from '@/components/local/LocalScores';
 import LocalSetup from '@/components/local/LocalSetup';
 import LocalProgress from '@/components/local/LocalProgress';
 import { isAssociationWord, normalize, resolveWordChallenge, validateNames } from '@/lib/local-games/logic';
 import PlayersEditor from '@/components/local/PlayersEditor';
 
-type Phase = 'setup' | 'play' | 'vote' | 'result';
+type Phase = 'setup' | 'play' | 'handoff' | 'vote' | 'result';
 
 const STARTERS = ['ocean', 'music', 'school', 'fire', 'dream', 'coffee', 'moon', 'travel', 'garden', 'money', 'movie', 'family', 'summer', 'phone', 'rain'];
 
@@ -33,6 +34,7 @@ export default function WordChainPage() {
   const [voters, setVoters] = useState<number[]>([]);
   const [votes, setVotes] = useState<string[]>([]);
   const [voteStatus, setVoteStatus] = useState('');
+  const voterInHand = useRef<number | null>(null);
   const nextTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -60,6 +62,7 @@ export default function WordChainPage() {
     setFinalReview(false);
     setLastAward(0);
     setLastSubmitter(null);
+    voterInHand.current = null;
     setWord('');
     setStatus('');
     setPaused(false);
@@ -82,37 +85,51 @@ export default function WordChainPage() {
 
   function submit(e?: React.FormEvent) {
     e?.preventDefault();
-    if (paused) return;
+    const remaining = secondsLeft();
+    if (!remaining || paused) return;
     if (!isAssociationWord(word)) return setStatus('Enter one word with at least two letters.');
     const w = normalize(word);
     if (w.length < 2) return setStatus('Enter a real word with at least two characters.');
     if (chain.map(normalize).includes(w)) return setStatus('That word has already been used.');
     setPaused(true);
     setChain([...chain, word.trim()]);
-    setScores((s) => s.map((v, i) => (i === current ? v + 10 + timeLeft : v)));
-    setLastAward(10 + timeLeft);
+    setScores((s) => s.map((v, i) => (i === current ? v + 10 + remaining : v)));
+    setLastAward(10 + remaining);
     setLastSubmitter(current);
     setCanChallenge(true);
     nextTimeout.current = setTimeout(() => nextTurn(true), 400);
   }
 
   function beginChallenge() {
+    if (!canChallenge || lastSubmitter === null || current === lastSubmitter || players.length < 3) return;
+    if (!finalReview) {
+      const remaining = secondsLeft();
+      if (!remaining) return;
+      setTimeLeft(remaining);
+    }
+    setCanChallenge(false);
     setPaused(true);
     setChallenger(current);
     const v = players.map((_, i) => i).filter((i) => i !== current && i !== lastSubmitter);
     setVoters(v);
     setVotes([]);
     setVoteStatus('');
-    setPhase('vote');
+    setPhase('handoff');
   }
 
-  function castVote(vote: string) {
+  function castVote(voter: number, vote: 'strong' | 'weak') {
+    // Lock this ballot before the next render. A second tap must never
+    // become a decision for the next person holding the phone.
+    if (voterInHand.current !== voter || voter !== voters[votes.length] ||
+        voter === challenger || lastSubmitter === null || voter === lastSubmitter) return;
+    voterInHand.current = null;
     const nowVotes = [...votes, vote];
+    setVotes(nowVotes);
     if (nowVotes.length < voters.length) {
-      setVotes(nowVotes);
+      setPhase('handoff');
       return;
     }
-    const result = resolveWordChallenge(scores, lastSubmitter!, challenger, lastAward, nowVotes);
+    const result = resolveWordChallenge(scores, lastSubmitter, challenger, lastAward, nowVotes);
     setScores(result.scores);
     if (result.succeeded) {
       const removed = chain[chain.length - 1];
@@ -121,38 +138,30 @@ export default function WordChainPage() {
     } else {
       setVoteStatus('Challenge fails. The connection stays.');
     }
-    setVotes(nowVotes);
-    setCanChallenge(false);
-    nextTimeout.current = setTimeout(() => {
-      setPhase(finalReview ? 'result' : 'play');
-      setStatus('');
-      setPaused(false);
-    }, 1300);
+  }
+
+  function returnPhone() {
+    setPhase(finalReview ? 'result' : 'play');
+    setStatus('');
+    setPaused(false);
   }
 
   function quit() {
     if (!confirm('End this game?')) return;
+    voterInHand.current = null;
     clearTimeout(nextTimeout.current ?? undefined);
     setPhase('setup');
   }
 
-  // The clock owns ticks; input edits and score updates must not restart it.
-  const onTick = useEffectEvent(() => {
-    if (timeLeft > 1) setTimeLeft(timeLeft - 1);
-    else {
-      setTimeLeft(0);
-      setPaused(true);
-      setScores((scores) => scores.map((score, i) => i === current ? Math.max(0, score - 5) : score));
-      setStatus(scores[current] ? `Time is up. ${players[current]} loses ${Math.min(scores[current], 5)} points.` : 'Time is up. No points this turn.');
-      setCanChallenge(false);
-      nextTimeout.current = setTimeout(() => nextTurn(false), 1000);
-    }
+  const clock = phase === 'play' && !paused ? 'running' :
+    phase === 'vote' || phase === 'handoff' ? 'paused' : 'stopped';
+  const secondsLeft = useTurnClock(clock, turn, duration, setTimeLeft, () => {
+    setPaused(true);
+    setScores((scores) => scores.map((score, i) => i === current ? Math.max(0, score - 5) : score));
+    setStatus(scores[current] ? `Time is up. ${players[current]} loses ${Math.min(scores[current], 5)} points.` : 'Time is up. No points this turn.');
+    setCanChallenge(false);
+    nextTimeout.current = setTimeout(() => nextTurn(false), 1000);
   });
-  useEffect(() => {
-    if (phase !== 'play' || paused) return;
-    const timer = setInterval(() => onTick(), 1000);
-    return () => clearInterval(timer);
-  }, [phase, turn, paused]);
 
   if (phase === 'setup') {
     return (
@@ -180,34 +189,55 @@ export default function WordChainPage() {
     );
   }
 
-  if (phase === 'vote') {
+  if (phase === 'handoff' || phase === 'vote') {
     const voter = voters[votes.length];
+    const weak = votes.filter(vote => vote === 'weak').length;
     return (
-      <div className="mx-auto mt-10 w-full max-w-xl">
-        <div className="glass p-8 text-center">
-          <div className="text-5xl">⚖️</div>
-          <div className="pill mx-auto mt-3">Challenge vote</div>
-          {voteStatus ? (
-            <h1 className="mt-3 text-2xl font-black tracking-tight">{voteStatus}</h1>
+      <div className="mx-auto mt-4 w-full max-w-xl" key={phase + votes.length}>
+        <div className="glass p-5 text-center sm:p-8">
+          <div className="text-4xl" aria-hidden="true">{phase === 'handoff' ? '📱' : '⚖️'}</div>
+          <div className="pill mx-auto mt-3">Challenge vote{!voteStatus && ` · ${votes.length + 1} of ${voters.length}`}</div>
+          {phase === 'handoff' ? (
+            <>
+              <h1 className="mt-3 text-2xl font-black tracking-tight">Pass to {players[voter]}</h1>
+              <p className="mt-3 text-sm text-white/80">
+                {players[challenger]} challenged {players[lastSubmitter!]}’s word. Only the other players vote.
+              </p>
+              <p className="mt-2 text-sm text-white/70">Keep your vote private. The turn clock is paused.</p>
+              <button className="btn mt-5" onClick={() => {
+                voterInHand.current = voter;
+                setPhase('vote');
+              }}>I’m ready to vote</button>
+            </>
+          ) : voteStatus ? (
+            <>
+              <h1 className="mt-3 text-2xl font-black tracking-tight">{voteStatus}</h1>
+              <p className="mt-3 text-sm text-white/80">
+                {weak} weak · {votes.length - weak} strong{weak * 2 === voters.length && ' · Tie keeps the word'}
+              </p>
+              {!finalReview && <p className="mt-3 font-semibold">Pass back to {players[current]} · {timeLeft}s left</p>}
+              <button className="btn mt-5" onClick={returnPhone}>{finalReview ? 'See results' : 'Resume my turn'}</button>
+            </>
           ) : (
             <>
               <h1 className="mt-3 text-2xl font-black tracking-tight">
                 {players[voter]}, cast your vote
               </h1>
-              <p className="mt-2 text-sm leading-relaxed text-white/60">
+              <p className="mt-2 text-sm leading-relaxed text-white/85">
                 Is “{chain[chain.length - 1]}” a reasonable association with “{chain[chain.length - 2]}”?
               </p>
               <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button className="option-btn !border-emerald-400/50 text-center" onClick={() => castVote('strong')}>
+                <button className="option-btn !border-emerald-400/50 text-center" onClick={() => castVote(voter, 'strong')}>
                   💪 Strong connection
                 </button>
-                <button className="option-btn !border-red-400/50 text-center" onClick={() => castVote('weak')}>
+                <button className="option-btn !border-red-400/50 text-center" onClick={() => castVote(voter, 'weak')}>
                   🥴 Weak connection
                 </button>
               </div>
             </>
           )}
         </div>
+        <button className="btn-danger mt-4" onClick={quit}>End game</button>
       </div>
     );
   }
@@ -242,7 +272,7 @@ export default function WordChainPage() {
               placeholder="Type a connected word"
               value={word}
               disabled={paused}
-              onChange={(e) => setWord(e.target.value)}
+              onChange={(e) => { setWord(e.target.value); setStatus(''); }}
             />
             <button className="btn !py-3" disabled={paused}>Submit word</button>
           </form>

@@ -5,7 +5,7 @@ import { codePoints } from '@/lib/round-rules';
 import { useRoundAction } from './useRoundAction';
 
 /** Code Crackers — the secret code is server-side; take turns, use the clues. */
-export default function CodePlay({ room, userId, refresh }: RoomBundle) {
+export default function CodePlay({ room, players, userId, refresh }: RoomBundle) {
   const { busy, error, send, setError } = useRoundAction({ room, refresh });
   const [digits, setDigits] = useState<number[]>([]);
 
@@ -40,7 +40,7 @@ export default function CodePlay({ room, userId, refresh }: RoomBundle) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="pill">
-          Turn {Math.min(turnCount + 1, maxTurns)}/{maxTurns} · +{codePoints(turnCount + 1)} if correct
+          Turn {Math.min(turnCount + 1, maxTurns)}/{maxTurns} · +{codePoints(turnCount + 1, players.length)} if correct
         </div>
       </div>
 

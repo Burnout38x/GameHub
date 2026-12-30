@@ -14,7 +14,8 @@ export function guessRange(state: {
 }
 
 export const numberPoints = (attempt: number) => Math.max(1, 11 - attempt);
-export const codePoints = (attempt: number) => Math.max(1, 10 - Math.floor((attempt - 1) / 2));
+export const codePoints = (attempt: number, players = 2) =>
+  Math.max(1, 10 - Math.floor((attempt - 1) / Math.max(2, players)));
 
 /** If nobody cracks the code, every seat should have had the same number of guesses. */
 export function codeTurnLimit(configured: unknown, players: number) {

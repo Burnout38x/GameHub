@@ -1,3 +1,4 @@
+import { commitPuzzleMove } from '@/lib/server/puzzle-move';
 import { animalCards, animalHints, matchesAnimal } from '@/lib/server/animal-cards';
 import { guessRange, numberPoints } from '@/lib/round-rules';
 import { isCurrentRound, nextPuzzleOpener } from '@/lib/server/multiplayer-rules';
@@ -68,62 +69,42 @@ async function handlePost(req: NextRequest, { params }: { params: { code: string
   const guesses = animal ? log.slice(-Math.max(32, players.length * 12)) : log;
 
   if (dir !== 'correct') {
-    const { error } = await admin
-      .from('rooms')
-      .update({
-        round_state: { ...state, guesses, turnCount: turn + 1,
-          ...(card ? animalHints(card, turn + 1, hard, players.length) : {}) },
-        turn_player_id: nextTurnPlayer(players, userId),
-      })
-      .eq('id', room.id);
-    if (error) return jsonError(error.message, 500);
-    return NextResponse.json({ ok: true, dir });
+    return commitPuzzleMove(ctx, {
+      state: { ...state, guesses, turnCount: turn + 1,
+        ...(card ? animalHints(card, turn + 1, hard, players.length) : {}) },
+      turn: nextTurnPlayer(players, userId),
+    }, { dir });
   }
 
   // Correct: only count guesses the player could see (min 1, max 10).
   const points = numberPoints(history.length + 1);
   const score = (state.puzzleScores?.[userId] ?? me.score) + points;
-  const { error: scoreError } = await admin.from('room_players').update({ score }).eq('id', me.id);
-  if (scoreError) return jsonError('Could not save your points. Please retry.', 503);
-
+  const puzzleScores = { ...state.puzzleScores, [userId]: score };
+  const lastWin = { name: me.display_name, secret, points };
   const nextRound = state.guessRound + 1;
   if (nextRound >= room.total_rounds) {
-    const { error: saveError } = await admin
-      .from('rooms')
-      .update({ round_state: { ...state, guesses, lastWin: { name: me.display_name, secret, points } } })
-      .eq('id', room.id);
-    if (saveError) return jsonError('Could not save the last round. Please retry.', 503);
-    await finishGame(ctx);
-    return NextResponse.json({ ok: true, dir, finished: true });
+    return commitPuzzleMove(ctx, {
+      state: { ...state, guesses, lastWin, puzzleScores }, finish: true,
+    }, { dir, points });
   }
 
-  // An immutable deck makes retrying a failed room update safe, even for legacy rooms.
+  // Upgrade single-secret rooms created before immutable decks were introduced.
+  let replacement;
   if (!deck) {
-    const numbers = Array.from({ length: room.total_rounds }, () => Math.floor(Math.random() * (state.max - state.min + 1)) + state.min);
+    const numbers = Array.from({ length: room.total_rounds }, () =>
+      Math.floor(Math.random() * (state.max - state.min + 1)) + state.min);
     numbers[state.guessRound] = secret;
-    const { error } = await admin.from('room_secrets').update({ secret: { value: secret, deck: numbers } }).eq('room_id', room.id);
-    if (error) return jsonError('Could not prepare the next number. Please retry.', 503);
+    replacement = { value: secret, deck: numbers };
   }
   const openerId = nextPuzzleOpener(players, state.openerId, userId);
-  const { error } = await admin
-    .from('rooms')
-    .update({
-      round_state: {
-        ...state,
-        guesses: [],
-        turnCount: 0,
-        ...(animal ? animalHints(animalCards.find(a => a.name === deck[nextRound])!, 0, hard, players.length) : {}),
-        guessRound: nextRound,
-        openerId,
-        puzzleScores: { ...state.puzzleScores, [userId]: score },
-        lastWin: { name: me.display_name, secret, points },
-      },
-      turn_player_id: openerId,
-      current_round: nextRound,
-    })
-    .eq('id', room.id);
-  if (error) return jsonError(error.message, 500);
-  return NextResponse.json({ ok: true, dir, points });
+  return commitPuzzleMove(ctx, {
+    state: {
+      ...state, guesses: [], turnCount: 0,
+      ...(animal ? animalHints(animalCards.find(a => a.name === deck[nextRound])!, 0, hard, players.length) : {}),
+      guessRound: nextRound, openerId, puzzleScores, lastWin,
+    },
+    turn: openerId, round: nextRound, secret: replacement,
+  }, { dir, points });
 }
 
 export async function POST(req: Request, context: { params: Promise<{ code: string }> }) {

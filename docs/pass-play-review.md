@@ -1,26 +1,45 @@
 # Pass-and-play review
 
-Reviewed the 11 original routes in `src/app/games/local` against `src/lib/local-games/catalog.ts`. Each setup now shows the game cover, rules, player controls, settings and a summary that updates before play. Timed games show the current round and remaining seconds. The five group games use shared score and ranking displays.
+All 13 games in [the local catalogue](../src/lib/local-games/catalog.ts) have a scripted playthrough in [test-local-games.mjs](../scripts/test-local-games.mjs). The runner visits each game in catalogue order and fails if an entry has no check. It checks the setup, follows the turns through a result, verifies the score and returns to settings. The arcade games also go through the mode chooser.
 
-| Game | What changed | What was checked |
+Truth or Dare and 2-Minute Challenge use online rooms. Their performer and judge permissions belong to the [room tests](../scripts/test-peer-judging.mjs). In a shared-device game, the app hides private decisions and names the next player. The group has to hand the device to that person.
+
+## Checks by game
+
+| Game | Rule or behaviour | What we tested |
 | --- | --- | --- |
-| Brain Bowl: Buzzer Duel | Duplicate names stop the deal. The login link returns to the duel. Keyboard shortcuts ignore held keys and modifiers. Each answer window starts with a fresh clock. Players can end a duel or retry a failed rematch. | Confirmed guest refusal. Played a six-question advanced Naija deck with a local test user. A wrong answer and an expired answer both allowed a steal. Verified the 300–100 result, rematch and exit. |
-| Mystery Card | Race and individual turns retain separate lengths. The summary shows the total questions and warns when a filtered pool needs a reshuffle. A two-column answer grid keeps the four choices close together. | Ran a five-question race and replay. Tested wrong-answer lockout, six-player deck sizes and equal turns in individual mode. |
-| Word Association Chain | Game length now completes a full cycle for all players. Voting preserves the clock and typed word. The final review hides the inactive input. | Played 15 turns to completion. Tested a four-player cycle, successful and failed challenges, repeats, timeouts and a final-word challenge. |
-| Reverse Definition | A new buzz clears the previous miss message. The answer clock appears only during an active attempt. Setup warns when a difficulty will repeat clues. | Played ten clues to completion. Tested expired buzzes, another player answering, all players missing, and the expert deck. |
-| Code Crackers | Undo removes one digit. The keypad blocks prohibited repeats and incomplete submissions. A failed game no longer claims a code was solved. | Played a one-round solve and replay. Tested six-digit entry, undo, starter rotation, exhaustion and a tie. |
-| Mental Math Duel | Both answer pads and scores remain side by side on phones. Both players see the solution when a puzzle ends. Setup explains penalties and bonuses. | Solved ten puzzles. Tested temporary lockouts, expired puzzles, distinct choices and solutions across every difficulty. |
-| Rule Discoverer | Invalid inputs leave the turn intact. Choices stay fixed and every wrong option contradicts visible evidence. Players can revisit clues. | Completed three rounds. Tested all 24 rules, wrong-domain input, reviewing evidence and cleanup of a pending turn. |
-| What Would You Do? | The setup shows total situations and warns about repeated topics. The final scoring button announces results. A confirmed exit returns to settings. | Rotated three hot seats, made private selections, marked correct guesses and confirmed tied standings and return to setup. |
-| Which of Us? | The setup lists mode and card count. A confirmed exit is available during handoff, selection and reveal. | Played six prediction cards with private handoffs. Passed one card, checked the next player's choices were blank, verified tied predictions and returned to settings. |
-| Know Your Partner | The selected categories show the available question count. Invalid counts block the start with guidance. The final guess advances outside the state updater. | Played both roles with five questions each. Checked handoff privacy, reveal modes, accuracy, reducing the count and replay. |
-| Who Remembers It Better? | Custom prompts are deduplicated and take priority. Punctuation and emoji differences can no longer produce an automatic match. Private inputs disable autocomplete and autocorrect. | Played five questions and replayed. Tested hidden answers, custom-only draws, ambiguous dates, close spellings, exact matches and disagreement scoring. |
+| Eko Circuit | The second driver races a replay of the first driver. The faster time wins. | Ran two 4.8 km sprints, used nitro and braking, paused and resumed, and compared the displayed times and gap to the saved runs. |
+| Lagoon Launch | Each pair of turns uses the same fort. Each player uses a bird once. The three scene scores add up to the match total. | Launched six shots. Checked the active player, available birds, each scorecard cell, winner, first and final shot replays and zeroed scores on rematch. |
+| Which of Us? | Players pick privately and can pass a card after the first choice. Passed cards do not count in the results. | Played six cards in each mode, alternated the first pick, passed the last card and verified 80% agreement and a 5–4 prediction result. |
+| Brain Bowl · Buzzer Duel | The first buzz locks out the other player. An incorrect or expired answer allows one steal. | Checked the signed-out response, signed in with a local fixture, dealt six questions and tested back-to-back buzzes, a steal, an unanswered question and a 300–0 finish. |
+| What Would You Do? | The hot-seat choice stays private during guesses. Only the other players can earn points for that turn. | Rotated three hot seats, checked the list of eligible guessers on every reveal and verified the 2–1–0 podium. |
+| Mystery Card | A suspended phone does not extend the deadline. In individual mode, the next clue and timer wait for the next player to tap **Reveal my clue**. | Played a five-question race with a wrong-answer lockout, penalty and timeout. Played four individual turns, waiting 30 seconds during each handoff. Both players still had the full time and tied at 240. |
+| Know Your Partner | The handoff hides answers. Players can end the session during handoff and feedback. | Played both roles, five questions each. Verified nine correct predictions out of ten, the instant feedback lock and exit during feedback. |
+| Code Crackers | The guess limit covers complete cycles. Each player's first guess is worth the same. A repeated code costs no turn. | With five players, checked a 15-turn budget, undo, feedback, a rejected duplicate, three opening players and a 130-point first-guess award. |
+| Word Association Chain | The author and challenger never vote. Every neutral voter has a private handoff. A majority removes the word and reverses its award. A tie keeps it. | Played 16 turns. Checked duplicate names and words, the two eligible voters, a hidden draft, the paused clock, a split vote and a successful challenge on the final word. |
+| Reverse Definition | A late answer cannot score. A miss locks out that player. The next buzzer gets a fresh answer clock. | Played ten clues, including an incorrect answer and an expired answer, and verified the 980–250–0 scores. |
+| Mental Math Duel | A wrong answer locks only that side for three seconds. A delayed tap cannot win an expired round. | Computed answers independently for ten puzzles, tested a lockout, an opponent win and a timeout, and verified 1190–140. |
+| Rule Discoverer | Each player opens the same number of rounds. Duplicate evidence leaves the turn intact. Incorrect rules stay ruled out. | Rotated four openers independently of the solvers. Rejected a decimal and an equivalent number with a leading zero. Reopened the same choices and finished with four equal scores. |
+| Who Remembers It Better? | Exact matches count automatically. Partners decide whether similar answers match. Exiting clears private answers and cancels pending scoring. | Used five custom memories, rejected blank input and compared exact, close and ambiguous answers. Checked three matches out of five and exit during handoff. |
 
-See [the release review](release-review.md) for the twelfth game, Lagoon Launch, and its link mode.
+The [component tests](../tests/local-game-flows.test.tsx) additionally cover stale input before the next timer tick, stale ballots, the two-player case with no neutral voter, four neutral votes in a six-player game, and leaving during a pending score update. The [logic tests](../tests/local-games.test.ts) check filtered decks, generated puzzles, distinct visible names, tied rankings and challenge scoring.
 
-## Verification scope
+## Reproduce the checks
 
-- Ran the local logic and React flow tests with `TSX_TSCONFIG_PATH=tsconfig.test.json node --import tsx --test tests/local-game*`.
-- Inspected each setup and active screen in headless Chromium at 320, 375 and 1366 pixels wide. Checked both dark and light themes and measured horizontal overflow. Checked representative play interactions and reached a result and a replay or settings screen for every game.
-- Used a local Next.js server, disposable authentication fixtures and the local Brain Bowl deck route. Some browser scenarios used controlled clocks or fixed draws to exercise scoring and timeout paths. No production users or rooms were changed.
-- The review covers these paths in Chromium. Real phone keyboards, other browsers and every combination of names and options remain unverified.
+Use a running Next.js instance on `127.0.0.1` with local test data. The browser runner blocks external requests. Brain Bowl needs a local test session in the same authentication fixture as that server. Set `GAMEHUB_QA_USERS` to a private JSON file containing an array of objects with a Playwright `cookie` and its loopback `url`. Other games work signed out.
+
+```sh
+TSX_TSCONFIG_PATH=tsconfig.test.json node --import tsx --test tests/local*.ts*
+
+export GAMEHUB_URL=http://127.0.0.1:3000
+export GAMEHUB_QA_USERS=/path/to/local-test-users.json
+export GAMEHUB_SHOTS=/tmp/gamehub-pass-play
+node --env-file=.env.local --import tsx scripts/test-local-games.mjs
+GAMEHUB_DESKTOP=1 node --env-file=.env.local --import tsx scripts/test-local-games.mjs
+```
+
+Append one or more slugs to run a subset. Set `CHROME_PATH` if Chromium is outside `/usr/bin/chromium`. The optional screenshot directory receives a JSON summary and the captured stages for each title. Desktop captures go in its `desktop` subdirectory.
+
+The mobile run checks the standard setup at 320 × 568, gameplay at 375 × 812 and the arcade games at 844 × 390. The bright-theme run uses 1280 × 800 with touch enabled. The runner checks for horizontal overflow and page errors. It uses a controlled clock and repeatable draws for selected tests. The two arcade games use their graphics fallbacks. See [the release review](release-review.md) for earlier coverage of Lagoon Launch links.
+
+These checks cover specific scenarios in Chromium. Real phone keyboards, other browsers, WebGL and every combination of settings require separate verification.

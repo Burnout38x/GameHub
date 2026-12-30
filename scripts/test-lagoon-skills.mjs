@@ -20,7 +20,7 @@ try {
   const player = await browser.newPage(options);
   const partner = await browser.newPage({ ...options, reducedMotion:'reduce' });
   for(const page of [player,partner]) {
-    page.setDefaultTimeout(14000);
+    page.setDefaultTimeout(45000);
     page.on('pageerror', e => errors.push(e.message));
   }
   const button=(page,name)=>page.getByRole('button',{name});
@@ -41,14 +41,20 @@ try {
   await capture(player,'lagoon',650);
   await player.getByRole('application', { name: /^Slingshot/ }).press('Enter');
   await abilityButton(player).waitFor();
-  await capture(player,'flight',220);
-  await player.locator('[data-renderer]').tap({position:{x:310,y:150}});
-  await abilityButton(player).waitFor({state:'detached'});
+  // A GPU screenshot can take longer than the flight on a software renderer.
+  // Tap during the actual window, then capture the effect.
+  await player.touchscreen.tap(310,150);
+  await player.getByText(/(Gust|Reef dive|Sun flare) activated/).waitFor();
+  await capture(player,'flight');
   await button(player,'Skip to result').tap();
   const link=await player.getByLabel('Turn link').inputValue();
   assert.match(new URL(link).hash,/^#v3-c-j-s35045/);
   await partner.goto(link);
-  await button(partner, 'Take your shot').waitFor();
+  console.log('Power recorded in link. Waiting for the second device to restore the shot.');
+  await button(partner, 'Take your shot').waitFor().catch(async error=>{
+    console.error(errors, (await partner.locator('body').innerText()).slice(0,380));
+    throw error;
+  });
   const score=p=>p.getByLabel('Scoreboard').innerText();
   assert.equal(await score(player),await score(partner));
   await button(partner,'Watch shot').tap();

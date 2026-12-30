@@ -84,7 +84,7 @@ test('Two-minute challenges tell the host that other players decide and solo sta
   const setup = form('two-minute-challenge');
   assert.ok(setup.getByText(/Only the other players can approve or deny/));
   assert.equal(playerRange(game('prompt', 'two-minute-challenge')), '2–10 players');
-  assert.equal(minimumRoomPlayers('prompt', 'truth-or-dare'), 1);
+  assert.equal(minimumRoomPlayers('prompt', 'truth-or-dare'), 2);
 });
 
 test('switching games resets incompatible timers, modes, decks and live settings', () => {

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { playerNameKey } from '@/lib/local-games/logic';
 import styles from './LocalSetup.module.css';
 
 export default function PlayersEditor({
@@ -22,7 +23,7 @@ export default function PlayersEditor({
   }, [names.length]);
 
   function addPlayer() {
-    const used = new Set(names.map(name => name.trim().toLowerCase()));
+    const used = new Set(names.map(playerNameKey));
     let next = names.length + 1;
     while (used.has(`player ${next}`)) next++;
     focusPlayer.current = names.length;
