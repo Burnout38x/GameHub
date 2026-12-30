@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { callRoomApi } from '@/lib/room-api';
-import { CURRENT, HZ, lengthFor, ticksFor, timeLabel } from '@/lib/racing/engine';
+import { CURRENT, HZ, lengthFor, pads, ticksFor, timeLabel } from '@/lib/racing/engine';
 import { received, type RacingView } from '@/lib/racing/live';
 import { secondsLeft, useLiveRoom } from '../live/useLiveRoom';
 import Track from './Track';
@@ -21,9 +21,11 @@ export function RacingResults({ view }: { view: RacingView }) {
     <ol aria-label="Race times">
       {ranked.map(({ id, name }) => {
         const { car } = drivers[id];
-        return <li key={id}><span>{name}</span>
+        return <li key={id}><div><span>{name}</span>
+          {view.circuit === CURRENT && !forfeited && <small>{car.pads} / {pads.length} boost pads</small>}
+          </div>
           <b>{forfeited === id ? 'Left the race' : car.finish !== null ? timeLabel(car.finish) :
-            forfeited ? 'Won by forfeit' : !view.ended ? Math.floor(car.distance / lengthFor(view.circuit ? CURRENT : 2) * 100) + '%' : 'Did not finish'}</b>
+            forfeited ? 'Won by forfeit' : !view.ended ? Math.floor(car.distance / lengthFor(view.circuit ?? 2) * 100) + '%' : 'Did not finish'}</b>
         </li>;
       })}
     </ol>
@@ -42,7 +44,7 @@ export default function EkoLive({ code, initial, userId, onFinished }: {
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState('');
   const driver = view.drivers[userId];
-  const limit = ticksFor(view.circuit ? CURRENT : 2);
+  const limit = ticksFor(view.circuit ?? 2);
   const seconds = secondsLeft(view.deadline, now || view.serverNow || 0, view.startAt ? limit / HZ + 9 : 45);
 
   async function leave() {

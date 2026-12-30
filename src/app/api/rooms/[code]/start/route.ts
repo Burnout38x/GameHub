@@ -8,6 +8,7 @@ import { deckKind, uniqueCards } from '@/lib/server/multiplayer-rules';
 import { openingScores } from '@/lib/server/round-scores';
 import { shuffle, chainTurnCount, ruleRoundCount, spotlightRoundCount, roundDeadline, isTurnBased, minimumRoomPlayers } from '@/lib/game-utils';
 import { createMarketDay } from '@/lib/market-day';
+import { animalCards, animalHints, dealAnimals } from '@/lib/server/animal-cards';
 import { randomInt } from 'node:crypto';
 import { buildRuleRound } from '@/lib/server/rule-round';
 import { createOnlineSiege } from '@/lib/fortress/online';
@@ -44,12 +45,12 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     turn_player_id: firstTurn,
   };
 
-  const live = engineFor(game.type);
+  const live = engineFor(game.type, game.slug);
   if (live) {
     if (players.length < live.minPlayers || players.length > live.maxPlayers)
       return jsonError(live.minPlayers === live.maxPlayers ? `This game needs exactly ${live.minPlayers} players` : `This game needs ${live.minPlayers}–${live.maxPlayers} players`, 409);
     let setup = room.round_state?.setup;
-    if (isUntimedPairGame(game.type)) {
+    if (isUntimedPairGame(game.type) && !['bank-shot-bay', 'tidebound'].includes(game.slug)) {
       // Read only deck history for these same two people, including games in a fresh room.
       const { data: previous, error } = await admin.from('rooms')
         .select('seen:round_state->seen, first:room_players!inner(profile_id), second:room_players!inner(profile_id)')
@@ -125,12 +126,20 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
     update.round_state = { theme, cards: cards.map(() => ({ matched: false })), flipped: [], lastPair: null, moves: 0, matched: 0, puzzleScores: openingScores(players) };
   } else if (game.type === 'guess') {
     const min = game.config?.min ?? 1;
-    const max = game.config?.max ?? 100;
-    const secret = Math.floor(Math.random() * (max - min + 1)) + min;
-    update.round_state = { min, max, guesses: [], guessRound: 0, openerId: firstTurn, puzzleScores: openingScores(players) };
+    const hard = room.difficulty === 'hard';
+    const animal = game.slug === 'animal-guess';
+    const max = hard ? 1000 : game.config?.max ?? 100;
+    const count = Math.min(10, room.total_rounds);
+    const deck = animal ? dealAnimals(hard, count, Math.random)
+      : Array.from({ length: count }, () => randomInt(min, max + 1));
+    update.total_rounds = count;
+    update.round_state = {
+      min, max, guesses: [], turnCount: 0, guessRound: 0, openerId: firstTurn, puzzleScores: openingScores(players),
+      ...(animal ? animalHints(animalCards.find(a => a.name === deck[0])!, 0, hard, players.length) : {}),
+    };
     const { error: secretError } = await admin
       .from('room_secrets')
-      .upsert({ room_id: room.id, secret: { value: secret } });
+      .upsert({ room_id: room.id, secret: { value: deck[0], deck } });
     if (secretError) return jsonError('Could not prepare the round. Please try again.', 500);
   } else if (game.type === 'code') {
     // Code length comes from the difficulty choice: easy=4, mixed=5, hard=6 digits.

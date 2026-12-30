@@ -2,15 +2,22 @@
 import { useEffect, useRef, useState } from 'react';
 import LocalSetup from '../local/LocalSetup';
 import Image from 'next/image';
-import { CURRENT, lengthFor, ticksFor, HZ, decodeRun, encodeRun, timeLabel, type Run } from '@/lib/racing/engine';
+import { CURRENT, lengthFor, ticksFor, HZ, decodeRun, encodeRun, pads, PAD_CHARGE, timeLabel, type Pace, type Run } from '@/lib/racing/engine';
 import Track, { type Race, type Result } from './Track';
 import styles from './race.module.css';
 
-const BEST = 'gamehub:eko:3';
+const BEST = 'gamehub:eko:' + CURRENT;
+const packs = {
+  rookie: 'A relaxed field with more time to recover from gravel.',
+  sport: 'Keep a clean line and use nitro to catch the leader.',
+  pro: 'The leaders take the inside line. Chain boost pads to beat them.',
+};
 
 export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 'local'; onBack?: () => void }) {
   const local = mode === 'local';
   const [best, setBest] = useState<Run | null>(null);
+  const [pace, setPace] = useState<Pace>('sport');
+  const [classic, setClassic] = useState<Run | null>(null);
   const [invitation, setInvitation] = useState<Run | null>(null);
   const [race, setRace] = useState<Race | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -27,7 +34,12 @@ export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 
       setNotice(hash && !run ? 'That challenge is incomplete. Ask your friend for a fresh race link.' : '');
       setRace(null);
       setResult(null);
-      try { setBest(decodeRun(localStorage.getItem(BEST) ?? '')); }
+      try {
+        const previous = decodeRun(localStorage.getItem('gamehub:eko:3') ?? '');
+        if (previous?.version === 3) setClassic(previous);
+        const personal = decodeRun(localStorage.getItem(BEST) ?? '');
+        setBest(personal?.version === CURRENT ? personal : null);
+      }
       catch { setNotice('Best times are only available while this page stays open.'); }
     }
     const timer = window.setTimeout(receive, 0);
@@ -38,7 +50,7 @@ export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 
     setResult(null);
     setNotice('');
     setCopy('');
-    setRace({ against, opponent, timeTrial: local && !against });
+    setRace({ against, opponent, timeTrial: local && !against, pace });
   }
   function quit() {
     setRace(null);
@@ -70,7 +82,7 @@ export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 
     }
   }
   const run = result?.run;
-  const version = race?.against?.version ?? invitation?.version ?? CURRENT;
+  const version = (race ? race.against : invitation)?.version ?? CURRENT;
   const seconds = ticksFor(version) / HZ;
   const length = lengthFor(version) / 1000;
   const gap = run && race?.against ? run.ms - race.against.ms : null;
@@ -88,11 +100,23 @@ export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 
       extra={<>
         {invitation && <button type="button" className="btn-secondary mt-3" onClick={() => start(null)}>Set a new time</button>}
         {!local && best && <button type="button" className="btn-secondary mt-3" onClick={() => start(best, 'Best')}>Chase your best</button>}
+        {!local && classic && <button type="button" className="btn-secondary mt-3" onClick={() => start(classic, 'Best')}>Chase classic time · {timeLabel(classic.ms)}</button>}
         {back}
       </>}>
+      {!local && <fieldset className={styles.pace}>
+        <legend>Rival speed</legend>
+        <div>{(['rookie','sport','pro'] as const).map(level =>
+          <button type="button" className="option-btn" key={level} aria-pressed={pace === level}
+            onClick={() => setPace(level)}>{level[0].toUpperCase() + level.slice(1)}</button>)}</div>
+        <p>{packs[pace]}</p>
+      </fieldset>}
       <div className={styles.how}>
+        {version === CURRENT ? <div className={styles.padGuide}>
+          <i aria-hidden="true"/><p><strong>{pads.length} boost pads</strong><br/>
+          Follow the teal arrows inside bends. Each pad gives a speed burst and {PAD_CHARGE}% nitro.</p>
+        </div> : <strong>Classic circuit · No boost pads</strong>}
         <strong>Auto acceleration · Non-contact</strong>
-        <p>Hold the arrows to steer and brake before bends. Tap Nitro for a burst of speed. Stay on the road to recharge.</p>
+        <p>Steer with the arrows. Brake before bends, then release and tap Nitro on the straights.</p>
         <p>Keyboard · ← → steer, ↓ brake, Space boost, C camera in 3D, P pause.</p>
         {!local && <strong>Personal best · {best ? timeLabel(best.ms) : 'No time yet'}</strong>}
       </div>
@@ -110,8 +134,12 @@ export default function EkoCircuit({ mode = 'solo', onBack }: { mode?: 'solo' | 
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
         {run ? <>
           <div className={styles.finish}><b>{timeLabel(run.ms)}</b> {result.total > 1 && result.place + ' / ' + result.total}</div>
-          <p>{gap === null ? result.total === 1 ? 'First driver' : 'Six-car sprint' : gap === 0 ? 'Same time to the millisecond' :
+          <p>{gap === null ? result.total === 1 ? 'First driver' : 'Six-car sprint · ' + (race?.pace ?? 'sport') : gap === 0 ? 'Same time to the millisecond' :
             (Math.abs(gap) / 1000).toFixed(3) + ' seconds ' + (gap < 0 ? 'ahead' : 'behind')} {record && ' · Personal best'}</p>
+          {version === CURRENT && <div className={styles.padResult}>
+            <span>Boost pads <strong>{result.hits} / {pads.length}</strong></span>
+            <span>Best streak <strong>{result.longest}</strong></span>
+          </div>}
           {local && <button onClick={() => start(run, 'Last run')}>Pass to the next driver →</button>}
           {!local && <button onClick={() => start(race!.against, race!.opponent)}>Race again</button>}
           <button onClick={share}>Share race link</button>

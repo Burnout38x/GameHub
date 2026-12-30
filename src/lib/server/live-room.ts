@@ -10,7 +10,7 @@ export const NO_STORE = { 'Cache-Control': 'private, no-store' };
 export interface LiveContext { engine: LiveEngine<LiveBase, unknown>; state: LiveBase }
 
 export function loadLive(ctx: RoomContext): LiveContext | NextResponse {
-  const engine = engineFor(ctx.game.type);
+  const engine = engineFor(ctx.game.type, ctx.game.slug);
   if (!engine) return jsonError('This room is not a live game', 409);
   if (ctx.room.status === 'lobby') return jsonError('The game has not started yet', 409);
   const state = engine.parse(ctx.room.round_state);

@@ -1,5 +1,5 @@
 import { isRecord, type LiveEngine, type LivePlayer, type LiveUpdate } from '../live/types';
-import { BRAKE, CURRENT, HZ, MAX_TICKS, drive, ticksFor, lengthFor, drivePair, gridCar, type Car } from './engine';
+import { BRAKE, CURRENT, HZ, MAX_TICKS, drive, ticksFor, lengthFor, drivePair, gridCar, pads, type Car } from './engine';
 
 const GRID_MS = 45_000;
 const COUNTDOWN_MS = 4_000;
@@ -20,7 +20,7 @@ export interface Driver {
 export interface RacingView {
   stream?: string;
   kind: 'racing';
-  circuit?: number;
+  circuit?: 3 | 4;
   serverNow?: number;
   version: number;
   players: LivePlayer[];
@@ -39,7 +39,7 @@ function parse(raw: unknown): RacingView | null {
     || !(raw.startAt === null || Number.isFinite(raw.startAt))
     || !Array.isArray(raw.players) || raw.players.length !== 2 || !isRecord(raw.drivers)) return null;
   const drivers = raw.drivers;
-  if (raw.circuit !== undefined && raw.circuit !== CURRENT) return null;
+  if (raw.circuit !== undefined && raw.circuit !== 3 && raw.circuit !== CURRENT) return null;
   const circuit = raw.circuit ?? 2;
   const length = lengthFor(circuit);
   for (const player of raw.players) {
@@ -53,6 +53,12 @@ function parse(raw: unknown): RacingView | null {
     if (typeof c.distance !== 'number' || c.distance < 0 || c.distance > length || !Number.isFinite(c.distance)
       || !Number.isFinite(c.speed) || !Number.isFinite(c.x)
       || !(c.finish === null || (c.distance === length && Number.isFinite(c.finish)))) return null;
+    if (circuit >= 4) {
+      const { pads: hits, chain, longest, rush } = c;
+      if (typeof hits !== 'number' || typeof chain !== 'number' || typeof longest !== 'number' || typeof rush !== 'number'
+        || ![hits, chain, longest, rush].every(Number.isInteger) || chain < 0 || chain > longest
+        || longest > hits || hits > pads.length || rush < 0 || rush > HZ) return null;
+    }
   }
   if (raw.players[0].id === raw.players[1].id) return null;
   return raw as unknown as RacingView;
@@ -82,7 +88,7 @@ function simulate(state: RacingView, elapsed: number, add?: { id: string; inputs
     if (!done(a)) a.ticks = tick+1;
     if (!done(b)) b.ticks = tick+1;
     const mask = (d: Driver) => parseInt(d.pending?.[tick - first] ?? brake,16);
-    drivePair(a.car,b.car,mask(a),mask(b),tick++);
+    drivePair(a.car,b.car,mask(a),mask(b),tick++,state.circuit);
     if (a.car.finish !== null && b.car.finish !== null) break;
   }
   for (const d of [a,b]) {
@@ -102,7 +108,7 @@ function act(state: RacingView, userId: string, move: unknown, now: number): Liv
   if (state.ended || now >= state.deadline) return advance(state, now);
   const current = state.drivers[userId];
   const { startAt } = state;
-  const version = state.circuit === CURRENT ? CURRENT : 2;
+  const version = state.circuit ?? 2;
   const maxTicks = ticksFor(version);
   if (move.type === 'ready') {
     if (current.ready) return unchanged(state);

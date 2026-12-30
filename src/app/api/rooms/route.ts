@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
   if (!(isBattle ? ['duel', 'coop'] : ['classic', 'spotlight']).includes(roomMode)) return jsonError('Bad mode');
   if (mode === 'spotlight' && !spotlightEligible(game.slug, game.type))
     return jsonError('Spotlight mode is not available for this game');
-  const live = engineFor(game.type);
+  const live = engineFor(game.type, game.slug);
   if (timer && game.type !== 'quiz' && game.type !== 'chain' && !live)
     return jsonError('Timers are not available for this game');
 
@@ -66,7 +66,8 @@ export async function POST(req: NextRequest) {
       game.config.themes[theme].length < pace.total_rounds)) {
     return jsonError('Choose a card theme with enough pairs for this board.');
   }
-  const roomDifficulty = game.config?.pickTruthOrDare && body.difficulty === undefined ? 'easy' : difficulty;
+  const roomDifficulty = game.type === 'guess' && difficulty !== 'hard' ? 'easy'
+    : game.config?.pickTruthOrDare && body.difficulty === undefined ? 'easy' : difficulty;
   if (['quiz', 'prompt', 'predict'].includes(game.type)) {
     let query = admin.from('prompts').select('content').eq('game_id', gameId);
     if (roomDifficulty !== 'mixed') query = query.eq('difficulty', roomDifficulty);

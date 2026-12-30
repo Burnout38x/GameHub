@@ -69,7 +69,7 @@ async function handlePost(_req: Request, { params }: { params: { code: string } 
   const remaining = players.filter((p) => p.profile_id !== userId);
 
   // Live games drop the player from the match itself, so turns and rounds carry on without them.
-  const live = engineFor(game.type);
+  const live = engineFor(game.type, game.slug);
   const liveState = live?.parse(room.round_state);
   if (live && liveState) {
     const liveCtx = { engine: live, state: liveState };

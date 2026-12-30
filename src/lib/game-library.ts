@@ -22,6 +22,11 @@ const taxonomy: Record<string, { category: GameCategory; audiences: GameAudience
   'pocket-paradise': { category: 'board', audiences: ['family', 'groups', 'couples'] },
   'market-day': { category: 'board', audiences: ['family', 'groups', 'couples'] },
   'eko-circuit': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
+  'animal-guess': { category: 'logic', audiences: ['family', 'groups', 'couples'] },
+  'between-us': { category: 'couples', audiences: ['couples'] },
+  'bank-shot-bay': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
+  'tidebound': { category: 'board', audiences: ['family', 'groups', 'couples'] },
+  'word-vault': { category: 'words', audiences: ['family', 'groups', 'couples'] },
   'lagoon-launch': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
   'fortress-feud': { category: 'strategy', audiences: ['family', 'groups', 'couples'] },
   'brain-bowl': { category: 'trivia', audiences: ['groups', 'couples', 'family'] },
@@ -76,6 +81,7 @@ const coverSlugs = new Set([
 ]);
 
 export function gameCover(slug: string) {
+  if (['animal-guess','between-us','bank-shot-bay','tidebound','word-vault'].includes(slug)) return `/covers/${slug}.svg`;
   if (slug === 'lagoon-launch') return '/covers/lagoon-launch.jpg';
   return coverSlugs.has(slug) ? `/covers/${slug}.webp` : '/brand/game-night.webp';
 }

@@ -1,8 +1,9 @@
 'use client';
+import type { WorldState } from '@/lib/fortress/world';
 
 import Link from 'next/link';
 import { SCENES, randomSeries } from '@/lib/lagoon/series';
-import { useEffect, useEffectEvent, useState, useRef } from 'react';
+import { useMemo, useEffect, useEffectEvent, useState, useRef } from 'react';
 import { useArcadeSignal } from '@/components/live/useArcadeSignal';
 import { isRecord } from '@/lib/live/types';
 import { boardAt } from '@/lib/lagoon/live';
@@ -14,6 +15,7 @@ import CourseArt from './CourseArt';
 import LagoonSetup, { Guide, ammo, courses, sides, type Settings } from './LagoonSetup';
 import LagoonScene from './LagoonScene';
 import { Portrait } from './Flock';
+import { skillWindow, type Mark } from '@/lib/lagoon/target';
 import styles from './lagoon.module.css';
 
 const windAim: Throw = { angle: 39, power: .39, ammo: 'stone' };
@@ -93,6 +95,8 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   const [session, setSession] = useState<Session | null>(() => online ? onlineTurn(online) : null);
   const [shownVersion, setShownVersion] = useState(online?.view.version);
   const [aim, setAim] = useState<Throw>(() => session ? session.remote ?? nextAim(session.match) : opening);
+  const [pin,setPin]=useState<{ board: WorldState; mark: Mark } | null>(null);
+  const [retrySpent,setRetrySpent]=useState(false);
   const [frame, setFrame] = useState(0);
   const [error, setError] = useState('');
   const [restoring, setRestoring] = useState<{ turn: number; total: number } | null>(null);
@@ -178,6 +182,11 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   },[stream,phase,turnNumber,signal,instance]);
   const ability = BIRD_ABILITIES[aim.ammo];
   const until = playing ? playing.replay.abilityUntil : -1;
+  const activeBoard=playing?playing.before.worlds[playing.before.seat]:session?.match.worlds[session.match.seat];
+  const mark=pin && pin.board===activeBoard ? pin.mark : undefined;
+  const shotWind=playing?lagoonWind(playing.before):0;
+  const windowHint=useMemo(()=>live && mark ? skillWindow(aim,shotWind,mark,until) : null,[live,mark,aim,shotWind,until]);
+  const inWindow=windowHint && frame>=windowHint.from && frame<=windowHint.to;
   const armed = live && frame <= until && !confirmExit;
   useEffect(() => {
     if (confirmExit) pause.current?.showModal();
@@ -353,7 +362,18 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
     setConfirmExit(false);
     setAim(opening);
   }
+  function retrySolo(){
+    if(!solo || online || retrySpent || !session?.last || session.phase!=='handoff')return;
+    const before=session.last.before;
+    setRetrySpent(true);
+    setFrame(0);
+    setSession({match:before,phase:'aim',moves:session.moves.slice(0,-1),last:null,received:false});
+    const shot=session.moves.at(-1)!;
+    setAim({ammo:shot.ammo,angle:shot.angle,power:shot.power});
+  }
   function start() {
+    setRetrySpent(false);
+    setPin(null);
     resetUrl();
     const series = count === 1 ? undefined : randomSeries(count);
     const match = createLagoon(series ? SCENES[series[0]].course : course, breeze, series, !series && course !== 'jetty');
@@ -433,7 +453,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
   };
   const lastOnline = online?.view.shots.at(-1);
   return <div className={styles.duel} data-phase={phase} data-online={!!online} data-solo={solo}>
-    <LagoonScene fort={fort} paused={confirmExit || summary} course={scene.course} wind={wind} world={world} replay={playing ? playing.replay : undefined} aim={session.explicitReplay && lastOnline ? lastOnline.move : aim} frame={frame}
+    <LagoonScene mark={phase==='aim' || armed ? mark:undefined} onMark={point=>setPin(point?{board:world,mark:point}:null)} fort={fort} paused={confirmExit || summary} course={scene.course} wind={wind} world={world} replay={playing ? playing.replay : undefined} aim={session.explicitReplay && lastOnline ? lastOnline.move : aim} frame={frame}
       watchPull={phase === 'waiting' && !session.remote ? !!session.pulling : undefined} onDraw={online ? setDrawing : undefined}
       onAbility={armed ? trigger : undefined} ready={phase === 'aim' && !confirmExit} onAim={setAim} onLaunch={launch} />
 
@@ -485,14 +505,15 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
           })}
         </div>
         <div className={styles.coach}>
-          <strong>Pull back and release</strong>
-          <small>Tap in flight for {ability.name}</small>
+          <strong>{mark?'Target marked':'Pull back and release'}</strong>
+          <small>{mark?'Watch the gold timing zone':'Tap in flight for '+ability.name}</small>
         </div>
       </div>
     </>}
     {playing && <div className={styles.flight}>
-      {armed ? <button className={styles.skill} onClick={trigger} aria-label={'Use ' + ability.name}>
-        <Portrait ammo={aim.ammo}/><span>{ability.name}<small>{ability.hint}</small></span>
+      {armed ? <button className={styles.skill} data-cue={!!inWindow} onClick={trigger} aria-label={'Use ' + ability.name}>
+        <Portrait ammo={aim.ammo}/><span>{ability.name}<small>{inWindow?'Tap now':mark && !windowHint?'Off target · tap to adjust':ability.hint}</small></span>
+        {windowHint && <b className={styles.zone} style={{right:100*windowHint.from/(until+1)+'%',width:100*(1+windowHint.to-windowHint.from)/(until+1)+'%'}}/>}
         <i style={{ transform: 'scaleX(' + (1 - frame/(until+1)) + ')' }}/>
       </button> : <p>{phase === 'spectating' ? 'Watching ' + players[seat] +
         (playing.replay.abilityFrame !== undefined && frame >= playing.replay.abilityFrame ? ' · ' + ability.name : '')
@@ -538,6 +559,7 @@ export default function LagoonLaunch({ mode: entry = 'local', onBack, online }: 
           {phase === 'handoff' && !needsLink && <button className={styles.primary} onClick={takeTurn}>
             {solo ? (nextScene ? 'Next scene' : 'Next shot') : mode === 'link' ? 'Take your shot' : `Pass to ${players[match.seat]}`} →
           </button>}
+          {solo && !retrySpent && phase==='handoff' && <button className={styles.secondary} onClick={retrySolo}>Retry shot · 1 left</button>}
           {match.ended && <button className={styles.primary} onClick={start}>Play again</button>}
           <button className={styles.secondary} onClick={watch}>Watch shot</button>
           {match.ended && <button className={styles.text} onClick={leave}>Change settings</button>}

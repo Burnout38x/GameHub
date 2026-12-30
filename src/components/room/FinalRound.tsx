@@ -12,7 +12,7 @@ export default function FinalRound({ room, game }: Pick<RoomBundle, 'room' | 'ga
   let detail: string;
 
   if (game.type === 'guess' && state.lastWin) {
-    heading = 'Final number';
+    heading = game.slug === 'animal-guess' ? 'Final animal' : 'Final number';
     value = String(state.lastWin.secret);
     detail = earned(state.lastWin.name, state.lastWin.points);
   } else if (game.type === 'code' && result) {

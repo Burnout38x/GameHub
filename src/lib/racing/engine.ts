@@ -3,22 +3,26 @@
 export const TRACK = 4800;
 export const ROAD = 8.2; // metres from the centre stripe to the edge
 export const RACE_SECONDS = 180;
-export const CURRENT = 3;
-export function lengthFor(version: Version) { return version < CURRENT ? 2400 : TRACK; }
-export function ticksFor(version: Version) { return version < CURRENT ? HZ * 100 : MAX_TICKS; }
+export const CURRENT = 4;
+export function lengthFor(version: Version) { return version < 3 ? 2400 : TRACK; }
+export function ticksFor(version: Version) { return version < 3 ? HZ * 100 : MAX_TICKS; }
 export const HZ = 30;
 export const MAX_TICKS = HZ * RACE_SECONDS;
 export const LEFT = 1, RIGHT = 2, BRAKE = 4, NITRO = 8;
-export type Version = 1 | 2 | 3;
+export type Version = 1 | 2 | 3 | 4;
+export type Pace = 'rookie' | 'sport' | 'pro';
 export type Car = {
   id: number; x: number; distance: number; speed: number; steer: number;
   lateral: number; slip: number; braking: boolean;
   boost: number; charge: number; nitroHeld: boolean; finish: number | null;
+  // New in v4. Older live checkpoints do not include these counters.
+  pads?: number; chain?: number; longest?: number; rush?: number;
 };
 export function car(id = 0): Car {
   return {
     id, x: 0, distance: 0, speed: 0, steer: 0, lateral: 0, slip: 0, braking: false,
     boost: 0, charge: 100, nitroHeld: false, finish: null,
+    pads: 0, chain: 0, longest: 0, rush: 0,
   };
 }
 const sectors = [
@@ -29,6 +33,33 @@ const sectors = [
   [2470, 2780, -.76], [2850, 3070, .82], [3090, 3240, -.92],
   [3330, 3590, .68], [3720, 3910, -.83], [3960, 4190, .97], [4240, 4510, -.88],
 ];
+
+// One pad on the inside of each turn, just beyond the apex. Centre the
+// timing line on a 4 m road segment so both renderers agree with the car.
+export const PAD_HALF_WIDTH = .29;
+export const PAD_CHARGE = 20;
+export const pads = sectors.map(([start, end, strength]) => ({
+  at: Math.round((start + .66 * (end - start)) / 4) * 4,
+  x: Math.sign(strength) * .5,
+}));
+export function nextPad(distance: number) {
+  return pads.find(pad => pad.at > distance);
+}
+function crossPad(c: Car, previous: number, previousX: number) {
+  const pad = nextPad(previous);
+  if (!pad || c.distance < pad.at) return;
+  // Judge the exact crossing, including when steering fast across the edge.
+  const across = previousX + (c.x - previousX) * (pad.at - previous) / (c.distance - previous);
+  if (Math.abs(across - pad.x) > PAD_HALF_WIDTH) {
+    c.chain = 0;
+    return;
+  }
+  c.pads = (c.pads ?? 0) + 1;
+  c.chain = (c.chain ?? 0) + 1;
+  c.longest = Math.max(c.longest ?? 0, c.chain);
+  c.charge = Math.min(100, c.charge + PAD_CHARGE);
+  if (!c.braking) c.rush = HZ;
+}
 export function bend(distance: number) {
   const z = ((distance % TRACK) + TRACK) % TRACK;
   for (const [start, end, strength] of sectors) {
@@ -80,7 +111,9 @@ const CRUISE = 65; // m/s
 const BOOST = 82;
 
 /** Fixed 30 Hz, metres forward and half-road widths laterally. */
-function simulate(c: Car, tick: number, target: number, braking: boolean, nitro: boolean, cruise = CRUISE, version: Version = CURRENT, tow = 0) {
+function simulate(c: Car, tick: number, target: number, braking: boolean, nitro: boolean, cruise = CRUISE, version: Version = CURRENT, tow?: number) {
+  const previous = c.distance, previousX = c.x;
+  const draft = tow ?? 0;
   const curve = bend(c.distance);
   const pace = c.speed / CRUISE;
   // Steer into a corner smoothly. Recentre quickly when a thumb is lifted.
@@ -94,16 +127,19 @@ function simulate(c: Car, tick: number, target: number, braking: boolean, nitro:
   const slip = clamp((load - .74) * 2.55 + .37 * scrub, 0, 1);
   c.slip += (slip > c.slip ? .19 : .12) * (slip - c.slip);
   const grip = (onGravel ? .67 : 1) * (1 - .21 * c.slip);
-  const widthScale = version < CURRENT ? 1 : 6.5 / ROAD;
+  const widthScale = version < 3 ? 1 : 6.5 / ROAD;
   // Preserve quick thumb corrections on the wider course.
-  const steering = version < CURRENT ? 1.82 : 2.16;
+  const steering = version < 3 ? 1.82 : 2.16;
   const lateral = (c.steer * steering * Math.min(1, pace * 2.25) * grip - 1.4 * curve * pace * pace) * widthScale;
   c.lateral += (lateral - c.lateral) * (onGravel ? .19 : .31);
   c.x = clamp(c.x + c.lateral / HZ, -1.32, 1.32);
   if (Math.abs(c.x) === 1.32) c.lateral = 0;
 
   const gravel = Math.abs(c.x) > 1;
-  if (braking || onGravel || gravel) c.boost = 0;
+  if (braking || onGravel || gravel) {
+    c.boost = 0;
+    if (version >= 4) c.rush = 0;
+  }
   else if (nitro && !c.nitroHeld && c.charge >= 100 && !c.boost) {
     c.boost = 2;
     c.charge = 0;
@@ -113,20 +149,23 @@ function simulate(c: Car, tick: number, target: number, braking: boolean, nitro:
   // cannot bank a second boost.
   if (!braking && !c.boost && Math.abs(c.x) < .75) {
     const rate = (3 + 17 * Math.abs(curve)) * Math.min(1, pace * 1.45) * (1 - .7 * c.slip);
-    c.charge = Math.min(100, c.charge + (rate + 12 * tow) / HZ);
+    c.charge = Math.min(100, c.charge + (rate + 12 * draft) / HZ);
   }
 
   const depth = clamp((Math.abs(c.x) - 1) / .32, 0, 1);
-  const limit = gravel ? 27 - 4 * depth : c.boost ? BOOST : cruise + tow * 7;
+  const rush = version >= 4 && !!c.rush;
+  const limit = gravel ? 27 - 4 * depth : c.boost ? BOOST : Math.min(BOOST, cruise + (rush ? 10 : 0) + draft * 7);
   const cruisePower = 13.4 - 7.4 * pace * pace;
   // The tyres can only put the extra torque down when the car has grip.
   const power = c.boost ? cruisePower + (1 + 15 * Math.min(1, pace)) * (1 - c.slip) : cruisePower;
-  const drag = 43 * c.slip ** 2 + 3.5 * scrub;
-  const acceleration = braking ? -22 : c.speed > limit ? (gravel ? -19 - 18 * depth : -8) : power + tow * 3.5;
+  const drag = (rush ? 14 : 43) * c.slip ** 2 + 3.5 * scrub;
+  const acceleration = braking ? -22 : c.speed > limit ? (gravel ? -19 - 18 * depth : -8) : power + draft * 3.5 + (rush ? 9 : 0);
   c.speed = clamp(c.speed + (acceleration - drag) / HZ, 0, Math.max(limit, c.speed));
   // Count whole steps so floating point residue cannot extend nitro a tick.
   c.boost = Math.max(0, Math.round(c.boost * HZ) - 1) / HZ;
+  if (rush) c.rush = (c.rush ?? 0) - 1;
   advance(c, tick, version);
+  if (version >= 4 && tow === undefined) crossPad(c, previous, previousX);
 }
 
 export function drive(c: Car, input: number, tick: number, version: Version = CURRENT) {
@@ -146,7 +185,7 @@ const drivers = [
   { speed: 46, lane: .54, apex: .19, anticipation: 7, boostAt: 1040 },
 ];
 
-export function paceCar(c: Car, tick: number) {
+export function paceCar(c: Car, tick: number, difficulty: Pace = 'sport') {
   if (c.finish !== null) return;
   const driver = drivers[c.id - 1];
   if (!driver) return; // Humans and their ghosts are always input-driven.
@@ -155,7 +194,8 @@ export function paceCar(c: Car, tick: number) {
   const line = driver.lane + driver.apex * (curve - .61 * next);
   const steer = clamp(.69 * curve + 1.45 * (line - c.x) - .27 * c.lateral, -1, 1);
   const nitro = c.distance > driver.boostAt && c.charge === 100 && Math.abs(curve) < .26 && Math.abs(next) < .51;
-  const cruise = driver.speed - Math.abs(next) * (.5 + c.id);
+  const pace = difficulty === 'rookie' ? -14 : difficulty === 'pro' ? 3.6 : -3.2;
+  const cruise = driver.speed + pace - Math.abs(next) * (.5 + c.id);
   simulate(c, tick, steer, false, nitro, cruise);
 }
 export function timeLabel(ms: number) {
@@ -174,7 +214,7 @@ export function encodeRun(inputs: number[], version: Version = CURRENT) {
   return '#eko' + version + '-' + btoa(bytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 export function decodeRun(hash: string): Run | null {
-  if (!/^#eko[123]-[a-zA-Z0-9_-]+$/.test(hash)) return null;
+  if (!/^#eko[1234]-[a-zA-Z0-9_-]+$/.test(hash)) return null;
   const version = Number(hash[4]) as Version;
   if (hash.length > 6 + Math.ceil(ticksFor(version) * 4 / 3)) return null;
   const inputs: number[] = [];
@@ -233,7 +273,8 @@ export function encounter(me: Car, other: Car): Encounter {
 
 // Run both cars on the same fixed tick. Neither seat can push a rival through
 // the barrier, teleport to the lead or score a finish by clipping a rear bumper.
-export function drivePair(a: Car, b: Car, leftInput: number, rightInput: number, tick: number) {
+export function drivePair(a: Car, b: Car, leftInput: number, rightInput: number, tick: number, version: Version = CURRENT) {
+  const ax = a.x, bx = b.x, startA = a.distance, startB = b.distance;
   const front = a.distance > b.distance ? a : b;
   const rear = front === a ? b : a;
   const behind = front.distance - rear.distance >= CAR_LENGTH - 1e-6;
@@ -242,17 +283,31 @@ export function drivePair(a: Car, b: Car, leftInput: number, rightInput: number,
   function steer(c: Car, mask: number, draft: number) {
     if (c.finish !== null) return;
     const target = Number(!!(mask & RIGHT)) - Number(!!(mask & LEFT));
-    simulate(c, tick, target, !!(mask & BRAKE), !!(mask & NITRO), CRUISE, CURRENT, draft);
+    simulate(c, tick, target, !!(mask & BRAKE), !!(mask & NITRO), CRUISE, version, draft);
   }
   steer(a, leftInput, tow);
   steer(b, rightInput, otherTow);
+  resolveContact(front, rear, behind, front === a ? wasLeft : !wasLeft, version);
+  // A bumper may stop a car just short of the timing line. Only award
+  // the crossing after both cars have settled into their final positions.
+  if (version >= 4) {
+    crossPad(a, startA, ax);
+    crossPad(b, startB, bx);
+  }
+}
+
+function resolveContact(front: Car, rear: Car, behind: boolean, wasLeft: boolean, version: Version) {
+  const a = front, b = rear;
   if (a.finish !== null || b.finish !== null || Math.abs(a.distance - b.distance) >= CAR_LENGTH ||
       Math.abs(a.x - b.x) * ROAD >= CAR_WIDTH) return;
   if (behind) {
     rear.distance = Math.max(0, front.distance - CAR_LENGTH);
     const closing = Math.max(0, rear.speed - front.speed);
     rear.speed = Math.max(0, Math.min(rear.speed, front.speed - closing * .13));
-    if (closing > 2) rear.boost = 0;
+    if (closing > 2) {
+      rear.boost = 0;
+      if (version >= 4) rear.rush = 0;
+    }
     return;
   }
   const left = wasLeft ? a : b;

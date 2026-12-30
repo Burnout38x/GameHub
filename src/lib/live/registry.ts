@@ -2,6 +2,8 @@ import type { LiveBase, LiveEngine, LiveType } from './types';
 import { lagoonEngine } from '@/lib/lagoon/live';
 import { racingEngine } from '@/lib/racing/live';
 import { postcardEngine } from '@/lib/postcards/engine';
+import { bankEngine } from '@/lib/bank/engine';
+import { pairEngine } from '@/lib/pairs/engine';
 import { duetEngine } from '@/lib/duet/engine';
 import { bowlEngine } from '@/lib/bowl/engine';
 import { dilemmaEngine } from '@/lib/dilemma/engine';
@@ -18,4 +20,15 @@ export const ENGINES: Record<LiveType, LiveEngine<LiveBase, unknown>> = {
   whot: whotEngine as unknown as LiveEngine<LiveBase, unknown>,
 };
 
-export const engineFor = (type: string): LiveEngine<LiveBase, unknown> | null => ENGINES[type as LiveType] ?? null;
+// These games share the two-player room contract. Select rules from the trusted game row.
+const pairEngines = new Map<string, LiveEngine<LiveBase, unknown>>([
+  ['between-us', pairEngine('heart')],
+  ['tidebound', pairEngine('grid')],
+  ['word-vault', pairEngine('word')],
+  ['bank-shot-bay', bankEngine],
+]);
+
+export function engineFor(type:string, slug=''):LiveEngine<LiveBase, unknown> | null {
+  if(type==='duet') return pairEngines.get(slug) ?? ENGINES.duet;
+  return ENGINES[type as LiveType] ?? null;
+}

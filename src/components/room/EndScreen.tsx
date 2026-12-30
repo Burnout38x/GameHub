@@ -94,7 +94,7 @@ export default function EndScreen({ room, game, players, userId, controlsOnly = 
             You earned {myScore} leaderboard {myScore === 1 ? 'point' : 'points'}.
             {game.type === 'racing' ? ' One point for finishing, plus one for a win.'
               : game.type === 'lagoon' ? ' Match points are divided by 100 and rounded.'
-              : game.type === 'bowl' ? ' Each correct answer counts once.' : game.type === 'dilemma' ? ' Match points are divided by 100 and rounded.' : ' Each hand won counts once.'}
+              : game.type === 'duet' ? '' : game.type === 'bowl' ? ' Each correct answer counts once.' : game.type === 'dilemma' ? ' Match points are divided by 100 and rounded.' : ' Each hand won counts once.'}
           </p>
         </div> : <section className="w-full min-w-0" aria-labelledby="final-scores-title">
           <h2 id="final-scores-title" className="mb-3 text-left text-sm font-bold text-white/70">{shared ? 'Shared points' : battle ? 'Leaderboard points' : 'Final scores'}</h2>

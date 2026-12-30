@@ -1,5 +1,6 @@
 import type { Game, Room } from './types';
 import { minimumRoomPlayers, roomCapacity, isTurnBased } from './game-utils';
+import { pairRules, pairLength } from './pairs/types';
 import { gameLength } from './duet/types';
 import { tripLength } from './postcards/types';
 import { MAX_QUESTIONS, MIN_QUESTIONS, DEFAULT_SECONDS } from './bowl/view';
@@ -32,12 +33,13 @@ export function roundUnit(game: GameKey) {
 }
 
 export function roomLength(game: GameKey, rounds: number) {
+  if (pairRules[game.slug]) return pairLength(game.slug, rounds);
   return `${rounds} ${roundUnit(game)}${rounds === 1 ? '' : 's'}`;
 }
 
 const instructions: Record<string, string> = {
   'lagoon-launch': 'Pull the bird back and release. Tap in flight for a special move. Take one shot each per scene. Highest total wins.',
-  'eko-circuit': 'Race head to head on the Lagos waterfront. Turn your phone sideways, get ready and beat your opponent to the finish.',
+  'eko-circuit': 'Race head to head on the Lagos waterfront. Take the teal line through bends for a boost and time your pass on the straight.',
   'doctor-dash': 'Choose the correct answer for a point. Check the medical fact after the reveal.',
   'emoji-movie': 'Read the emoji clue and pick the film. You can ask for a hint before locking in.',
   'riddle-rush': 'Solve the riddle and lock in one answer. Each correct choice earns a point.',
@@ -50,7 +52,8 @@ const instructions: Record<string, string> = {
   'truth-or-dare': 'Take turns choosing truth or dare. A completed truth earns one point and a dare earns two. You can always skip.',
   'two-minute-challenge': 'Take turns performing a two-minute challenge. Only the other players can approve or deny it. A majority must approve for one point. Ties score zero.',
   'memory-match': 'Flip two cards. A match earns a point and another turn. A miss passes play to the next person.',
-  'number-guess': 'Take turns narrowing the range. The right guess wins the round. Fewer guesses mean more points.',
+  'animal-guess': 'Name the animal from its clues. Each pass around the room unlocks another clue, then letters. Fewer guesses earn more points.',
+  'number-guess': 'Take turns guessing until someone hits the number. Easy shares a range. Hard gives you private hints and scores only your own attempts.',
   'know-your-partner': 'One player answers privately. The other earns a point for predicting the answer. Swap roles after each question.',
   'who-remembers': 'Write your memories privately. Matching answers earn a point each. Discuss differences together. Wins and streaks stay the same.',
   'code-crackers': 'Try a code with no repeated digits. Use the exact and misplaced counts to crack it in fewer turns.',
@@ -66,6 +69,7 @@ const instructions: Record<string, string> = {
 };
 
 export function roomInstructions(game: GameKey & { description: string }) {
+  if (pairRules[game.slug]) return pairRules[game.slug].body;
   return instructions[game.slug] ?? game.description;
 }
 
@@ -81,6 +85,7 @@ export function roomPace(type: Game['type'], rounds: number, seconds: number | n
     case 'market': return { total_rounds: 10, answer_seconds: null };
     case 'battle': return { total_rounds: 1, answer_seconds: null };
     case 'memory': return { total_rounds: Math.max(4, Math.min(20, rounds)), answer_seconds: null };
+    case 'guess': return { total_rounds: Math.min(10, rounds), answer_seconds: null };
     case 'code':
     case 'rule': return { total_rounds: Math.min(5, rounds), answer_seconds: null };
     case 'chain': return { total_rounds: Math.min(60, rounds), answer_seconds: seconds };

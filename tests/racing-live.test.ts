@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { LiveUpdate } from '../src/lib/live/types';
-import { BRAKE, car, drive, drivePair, encounter, gridCar, HZ, LEFT, MAX_TICKS, NITRO, RIGHT, ROAD, TRACK } from '../src/lib/racing/engine';
+import { BRAKE, car, drive, drivePair, encounter, gridCar, HZ, LEFT, MAX_TICKS, NITRO, RIGHT, ROAD, TRACK, pads } from '../src/lib/racing/engine';
 import { MAX_BATCH, received, racingEngine as engine, type RacingView } from '../src/lib/racing/live';
 import { controlsPacket, networkRace, type Network } from '../src/components/racing/networkRace';
 
@@ -193,6 +193,45 @@ test('stale broadcasts, wrong seats, malformed controls and hints from other rac
   assert.deepEqual(controlsPacket(valid,16000,0,110),{from:100,keys:'2008'});
   for (const bad of [{seat:0},{start:15999},{from:0},{from:151},{keys:'20x'},{keys:'0'.repeat(16)}])
     assert.equal(controlsPacket({...valid,...bad},16000,0,110),null);
+});
+
+test('pad awards wait for the resolved crossing, and older v3 rooms race without awards', () => {
+  const {at,x}=pads[0];
+  const front={...car(),distance:at+4.45,x};
+  const rear={...car(),distance:at-.3,x,speed:60};
+  drivePair(front,rear,BRAKE,0,0);
+  assert.ok(rear.distance<at);
+  assert.equal(rear.pads,0);
+  for (const version of [3,4] as const) {
+    let race=ready();
+    race.circuit=version;
+    Object.assign(race.drivers.a.car,{x,distance:at-1,speed:60});
+    if (version===3) {
+      for (const d of Object.values(race.drivers)) for (const k of ['pads','chain','longest','rush'] as const) delete d.car[k];
+    }
+    assert.ok(engine.parse(race));
+    race=accepted(move(race,'b','0'.repeat(9),17000));
+    race=accepted(move(race,'a','0'.repeat(9),17000));
+    assert.equal(race.drivers.a.car.pads, version===4 ? 1 : undefined);
+    assert.ok(engine.parse(JSON.parse(JSON.stringify(race))));
+  }
+});
+
+test('an unconfirmed crossing stays provisional after a reload and a missing rival stops being predicted at speed', () => {
+  const state=ready();
+  const net:Network={userId:'a',rival:'b',leaving:false,busy:true,seconds:0,error:null,view:state,send:async()=>false};
+  const me=car(),peer=car(6);
+  Object.assign(state.drivers.b.car,{distance:TRACK-1,speed:65});
+  const client=networkRace(me,peer);
+  net.view=engine.view(state,'a',state.startAt!+500) as RacingView;
+  client(net,0,()=>0);
+  assert.equal(peer.finish,null);
+  Object.assign(state.drivers.b.car,{distance:500,speed:60});
+  const rejoin=networkRace(me,peer);
+  net.view=engine.view(state,'a',state.startAt!+8100) as RacingView;
+  assert.equal(rejoin(net,0,()=>0).peerMissing,true);
+  assert.equal(peer.speed,0);
+  assert.ok(peer.distance<600);
 });
 
 test('network driver rejoins mid-race, tolerates lost packets, and never changes verified rival data', async () => {

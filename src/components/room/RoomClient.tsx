@@ -167,8 +167,8 @@ function RoomStage({ full, code, inRoom, connectionNotice }: {
   // goes directly to the results, as does a forfeit.
   const [seenFinish, setSeenFinish] = useState(room.status === 'finished');
   const view = room.round_state?.view;
-  const finalShot = inRoom && !seenFinish && view?.kind === 'lagoon' && view.ended &&
-    !view.forfeited && view.shots.length > 0 && view.players[(view.shots.length-1)%2].id !== userId;
+  const finalShot = inRoom && !seenFinish && (view?.kind === 'lagoon' || view?.variant === 'bank') && view.ended &&
+    !view.forfeited && view.shots.length > 0 && (view.variant === 'bank' || view.players[(view.shots.length-1)%2].id !== userId);
   if (room.status === 'finished' && room.round_state?.closedReason) return <div className="glass mx-auto max-w-xl p-6" role="status">This match has closed. No results were awarded. <Link href="/games" className="btn-secondary mt-4">Back to games</Link></div>;
   if (room.status === 'lobby') return <>{connectionNotice}<Lobby {...full} code={code} inRoom={inRoom} /></>;
   // Battles stay mounted when they finish so the last shot can land before the results.
@@ -178,16 +178,16 @@ function RoomStage({ full, code, inRoom, connectionNotice }: {
     const results = room.round_state?.view && <LiveResults view={room.round_state.view} players={players} />;
     return <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       {connectionNotice}
-      {isUntimedPairGame(game.type) && results
+      {isUntimedPairGame(game.type) && !view?.variant && results
         ? <>{results}<EndScreen {...full} controlsOnly /></>
         : <EndScreen {...full} podium={results} />}
     </div>;
   }
   if (live && (room.status === 'playing' || finalShot) && inRoom) return (
-    <div className={`mx-auto flex w-full ${game.type === 'whot' ? 'max-w-4xl' : 'max-w-2xl'} flex-col gap-4`}>
+    <div className={`mx-auto flex w-full ${game.type === 'whot' || view?.variant === 'bank' ? 'max-w-4xl' : 'max-w-2xl'} flex-col gap-4`}>
       {connectionNotice}
       <LivePlay key={room.id} onComplete={() => setSeenFinish(true)} code={code} view={room.round_state?.view} userId={userId} refresh={refresh} />
-      {game.type !== 'lagoon' && game.type !== 'racing' && <LeaveButton code={code} status={room.status} isHost={room.host_id === userId} concedes={!isUntimedPairGame(game.type)} />}
+      {game.type !== 'lagoon' && game.type !== 'racing' && <LeaveButton code={code} status={room.status} isHost={room.host_id === userId} concedes={!isUntimedPairGame(game.type) || !!view?.variant} />}
     </div>
   );
   if (room.status === 'finished' && game.type === 'battle') return <>{connectionNotice}<BattleResultBanner room={room} players={players} /><EndScreen {...full} /></>;
